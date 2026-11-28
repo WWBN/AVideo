@@ -250,9 +250,26 @@ $obj->setExternalOptions($externalOptions);
 // Permissions::canAdminVideos() user passes Video::canEdit() above, and a Videos Admin can already delete any video and
 // reassign users_id (the owner) to that same user below, so this field grants nothing new (trusted staff action).
 // If re-reported, see the full triage in the advisory thread instead of re-patching.
+// Anyone else may only pick one of their active affiliation companies, like the "Company" select in
+// view/managerVideos_owner.php and plugin/Live/view/Live_schedule/add.json.php (GHSA-rfxc-w8qf-4w7f).
+// Sending the value already stored keeps it, so a co-owner or a former affiliate can still save the video.
 if (!empty($_REQUEST['users_id_company'])) {
     $rowsPath[] = array('line' => __LINE__, 'ElapsedTime' => getElapsedTime());
-    $obj->setUsers_id_company(@$_REQUEST['users_id_company']);
+    $requestedUsersIdCompany = intval($_REQUEST['users_id_company']);
+    $canSetUsersIdCompany = Permissions::canAdminVideos() || $requestedUsersIdCompany === $obj->getUsers_id_company();
+    if (!$canSetUsersIdCompany) {
+        foreach (CustomizeUser::getAffiliateCompanies(User::getId()) ?: array() as $affiliation) {
+            if (intval($affiliation['users_id_company']) === $requestedUsersIdCompany) {
+                $canSetUsersIdCompany = true;
+                break;
+            }
+        }
+    }
+    if ($canSetUsersIdCompany) {
+        $obj->setUsers_id_company($requestedUsersIdCompany);
+    } else {
+        _error_log('videoAddNew.json.php: users_id_company ' . $requestedUsersIdCompany . ' refused, not an active affiliation of users_id ' . User::getId(), AVideoLog::$SECURITY);
+    }
 }
 
 if ($advancedCustomUser->userCanChangeVideoOwner || Permissions::canAdminVideos() || Users_affiliations::isUserAffiliateOrCompanyToEachOther($obj->getUsers_id(), $_POST['users_id'])) {
