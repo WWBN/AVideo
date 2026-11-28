@@ -916,6 +916,26 @@ Click <a href=\"{link}\">here</a> to join our live.";
         return $domain;
     }
 
+    // Token sent to the standalone restreamer.json.php / control.json.php, which check it with
+    // plugin/Live/verifyToken.json.php. It must not be a plain getToken(): every public page renders
+    // one as globalToken, so anyone could start a relay or drop a live with it (GHSA-m85x-4fv7-xcwp).
+    public static function getStandAloneToken()
+    {
+        return getToken(60, self::getStandAloneTokenSalt());
+    }
+
+    public static function isStandAloneTokenData($data)
+    {
+        global $global;
+        return is_array($data) && isset($data['salt']) && is_string($data['salt'])
+            && hash_equals($global['salt'] . self::getStandAloneTokenSalt(), $data['salt']);
+    }
+
+    private static function getStandAloneTokenSalt()
+    {
+        return 'LiveStandAloneFiles';
+    }
+
     public static function getDropURL($key, $live_servers_id = 0)
     {
         _error_log("getDropURL($key, $live_servers_id)", AVideoLog::$WARNING);
@@ -928,7 +948,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $domain = addQueryStringParameter($domain, 'command', 'drop_publisher');
         $domain = addQueryStringParameter($domain, 'app', $app);
         $domain = addQueryStringParameter($domain, 'name', $key);
-        $domain = addQueryStringParameter($domain, 'token', getToken(60));
+        $domain = addQueryStringParameter($domain, 'token', self::getStandAloneToken());
         return $domain;
     }
 
@@ -942,7 +962,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $domain = addQueryStringParameter($domain, 'command', 'is_recording');
         $domain = addQueryStringParameter($domain, 'app', $app);
         $domain = addQueryStringParameter($domain, 'name', $key);
-        $domain = addQueryStringParameter($domain, 'token', getToken(60));
+        $domain = addQueryStringParameter($domain, 'token', self::getStandAloneToken());
         return $domain;
     }
 
@@ -960,7 +980,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $domain = addQueryStringParameter($domain, 'rec', 'video');
         $domain = addQueryStringParameter($domain, 'app', $app);
         $domain = addQueryStringParameter($domain, 'name', $key);
-        $domain = addQueryStringParameter($domain, 'token', getToken(60));
+        $domain = addQueryStringParameter($domain, 'token', self::getStandAloneToken());
         _error_log("Live::getStartRecordURL: Final URL={$domain}");
         return $domain;
     }
@@ -975,7 +995,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $domain = addQueryStringParameter($domain, 'command', 'record_stop');
         $domain = addQueryStringParameter($domain, 'app', $app);
         $domain = addQueryStringParameter($domain, 'name', $key);
-        $domain = addQueryStringParameter($domain, 'token', getToken(60));
+        $domain = addQueryStringParameter($domain, 'token', self::getStandAloneToken());
         return $domain;
     }
 
@@ -3754,7 +3774,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $obj->m3u8 = $m3u8;
         $obj->restreamerURL = self::getRestreamer($live_servers_id);
         $obj->restreamsDestinations = [Live::getRTMPLink($users_id, $forceIndex)];
-        $obj->token = getToken(60);
+        $obj->token = self::getStandAloneToken();
         $obj->users_id = $users_id;
         return $obj;
     }
@@ -3827,7 +3847,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $obj->m3u8 = self::getM3U8File($key, true);
         $obj->restreamerURL = self::getRestreamer($lth->getLive_servers_id());
         $obj->restreamsDestinations = [];
-        $obj->token = getToken(60);
+        $obj->token = self::getStandAloneToken();
         $obj->users_id = $lth->getUsers_id();
         $obj->liveTransmitionHistory_id = $liveTransmitionHistory_id;
         $obj->key = $key;

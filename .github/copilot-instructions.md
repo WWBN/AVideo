@@ -387,7 +387,9 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   (GHSA-34m8-8x26-hhf7, `tests/Security/LiveRestreamTokenForgeryTest.php`). The same applies to the external FFmpeg
   worker's `notifyCode` (`getFFMPEGNotifyCode()`/`isFFMPEGNotifyCodeValid()`, `<time>-<HMAC>`, echoed back unchanged by
   `plugin/API/standAlone/ffmpeg.json.php`; GHSA-4jfq-4x9v-jhxq, `tests/Security/NotifyFFmpegCodeForgeryTest.php`). `getToken()` is safe only because its
-  plaintext contains `$global['salt']`.
+  plaintext contains `$global['salt']`, and it proves nothing about purpose: every public page renders one
+  (`globalToken`). `plugin/Live/verifyToken.json.php` (the only check of the standalone restreamer/control files)
+  accepts only `Live::getStandAloneToken()` (GHSA-m85x-4fv7-xcwp, `tests/Security/LiveStandAloneTokenTest.php`).
 - **Outbound TLS verification**: connections to admin-configured services (Encoder queue, SMTP,
   WordPress login, CloneSite) verify certificates only when `shouldVerifySSLCertificates()` is true
   (CustomizeAdvanced `verifySSLCertificates`, or `$global['verifySSLCertificates']`, off by default):

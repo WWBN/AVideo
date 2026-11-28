@@ -118,4 +118,10 @@ if (!empty($obj->response)) {
     }
 }
 
+// The standalone credential controls every live; it must stay server-to-server.
+$obj->commandURL = removeQueryStringParameter($obj->commandURL, 'token');
+if (is_object($obj->response) && isset($obj->response->token)) {
+    $obj->response->token = '';
+}
+
 die(json_encode($obj));

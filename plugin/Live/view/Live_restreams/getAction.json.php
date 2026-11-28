@@ -73,4 +73,14 @@ if (empty($obj->json)) {
 
 _error_log("Live_restreams/getAction.json.php: final response=" . json_encode($obj));
 
+// A start action can obtain a site-wide worker credential. Neither that action URL nor the
+// worker's echoed token may reach the browser, including when an older standalone host is used.
+if ($obj->action === 'start') {
+    $obj->url = removeQueryStringParameter($obj->url, 'tokenForAction');
+}
+if (is_object($obj->json) && isset($obj->json->token)) {
+    $obj->json->token = '';
+    $obj->response = json_encode($obj->json);
+}
+
 die(json_encode($obj));

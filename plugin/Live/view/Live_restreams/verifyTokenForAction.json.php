@@ -54,8 +54,10 @@ $obj->users_id = $lr->getUsers_id();
 $obj->restreamsDestinations = array($obj->live_restreams_id=>$lr->getName());
 $obj->restreamsToken = array($obj->live_restreams_id=>Live_restreams::getRestreamsToken($obj->live_restreams_id));
 $obj->m3u8 = Live::getM3U8File($lhistory->getKey(), true, true);
-$obj->token = encryptString(array('users_id' => $obj->users_id, 'time' => time(), 'liveTransmitionHistory_id' => $obj->liveTransmitionHistory_id, 'live_restreams_id' => $obj->live_restreams_id));
-$obj->responseToken = $obj->token;
+$obj->responseToken = encryptString(array('users_id' => $obj->users_id, 'time' => time(), 'liveTransmitionHistory_id' => $obj->liveTransmitionHistory_id, 'live_restreams_id' => $obj->live_restreams_id));
+// Start also passes through the standalone worker's verifyToken.json.php check. Read-only/stop
+// action URLs may be returned to browsers, so they must never mint this site-wide credential.
+$obj->token = $token->action === 'start' ? Live::getStandAloneToken() : $obj->responseToken;
 $obj->restreamStandAloneFFMPEG = $liveObj->restreamStandAloneFFMPEG ;
 
 switch ($token->action) {

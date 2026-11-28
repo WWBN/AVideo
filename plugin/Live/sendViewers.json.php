@@ -38,4 +38,10 @@ $obj->error = false;
 $obj->dropURL = Live::getDropURL($obj->live_key, $obj->live_servers_id);
 $obj->dropURLResponse = _json_decode(url_get_contents($obj->dropURL, '', 0, false, false, false));
 
+// Keep the site-wide standalone credential out of the stream owner's response.
+$obj->dropURL = removeQueryStringParameter($obj->dropURL, 'token');
+if (is_object($obj->dropURLResponse) && isset($obj->dropURLResponse->token)) {
+    $obj->dropURLResponse->token = '';
+}
+
 die(_json_encode($obj));

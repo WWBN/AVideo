@@ -67,6 +67,11 @@ function __($message) { return $message; }
 function header($value) {}
 function debugLog($line) {}
 function _error_log($message, $level = '') { RestreamEndpointState::$messages[] = $message; }
+// Transport-only stub; LiveStandAloneTokenTest exercises the production query-string helper.
+function removeQueryStringParameter($url, $name)
+{
+    return preg_replace('/[?&]' . preg_quote($name, '/') . '=[^&]*/', '', $url);
+}
 function url_get_contents($url, ...$options)
 {
     RestreamEndpointState::$fetched[] = $url;

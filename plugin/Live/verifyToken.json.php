@@ -21,12 +21,14 @@ if (empty($_REQUEST['token'])) {
 
 $array = Live::decryptHash($_REQUEST['token']);
 
-if (!is_array($array)) {
+// Only the token Live::getStandAloneToken() sends to the standalone restreamer/control files is accepted,
+// not the globalToken every public page renders (GHSA-m85x-4fv7-xcwp).
+if (!is_array($array) || !Live::isStandAloneTokenData($array)) {
     $obj->msg = "Token is invalid";
     die(json_encode($obj));
 }
 
-$obj->users_id = intval($array['users_id']);
+$obj->users_id = intval($array['users_id'] ?? 0);
 
 $twelveHours = 43200;
 
@@ -40,7 +42,7 @@ $liveObj = AVideoPlugin::getDataObject('Live');
 _error_log("Live::verifyToken.json.php {$_SERVER['HTTP_REFERER']} ". json_encode($array), AVideoLog::$DEBUG, true);
 
 $trasnmition = LiveTransmition::createTransmitionIfNeed($obj->users_id);
-$obj->key = $trasnmition['key'].'_'.time();
+$obj->key = ($trasnmition['key'] ?? '').'_'.time();
 $lso = new LiveStreamObject($obj->key);
 $obj->RTMPLinkWithOutKey = $lso->getRTMPLinkWithOutKey();
 $obj->restreamStandAloneFFMPEG = $liveObj->restreamStandAloneFFMPEG ;
