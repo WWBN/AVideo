@@ -384,7 +384,9 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   value up to 255 characters, so "it decrypts to the expected shape" proves nothing. Tokens that grant access use an
   HMAC with the server secret: restream `restreamsToken` (`Live_restreams::getRestreamsToken()`) and the
   `signature` field of `Live_restreams_logs` action tokens, both through `Live_restreams::signRestreamTokenData()`
-  (GHSA-34m8-8x26-hhf7, `tests/Security/LiveRestreamTokenForgeryTest.php`). `getToken()` is safe only because its
+  (GHSA-34m8-8x26-hhf7, `tests/Security/LiveRestreamTokenForgeryTest.php`). The same applies to the external FFmpeg
+  worker's `notifyCode` (`getFFMPEGNotifyCode()`/`isFFMPEGNotifyCodeValid()`, `<time>-<HMAC>`, echoed back unchanged by
+  `plugin/API/standAlone/ffmpeg.json.php`; GHSA-4jfq-4x9v-jhxq, `tests/Security/NotifyFFmpegCodeForgeryTest.php`). `getToken()` is safe only because its
   plaintext contains `$global['salt']`.
 - **Outbound TLS verification**: connections to admin-configured services (Encoder queue, SMTP,
   WordPress login, CloneSite) verify certificates only when `shouldVerifySSLCertificates()` is true

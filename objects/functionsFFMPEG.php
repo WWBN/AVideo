@@ -1158,6 +1158,36 @@ function processFFMPEGCallback($callback, $notify) {
     }
 }
 
+/**
+ * notifyCode proves that a plugin/API/notify.ffmpeg.json.php request belongs to a job this Streamer started:
+ * buildFFMPEGRemoteURL() sends it inside the encrypted job and the remote worker sends it back unchanged.
+ * It is "<time>-<HMAC>", not encryptString(time()): encryptString() is deterministic and any streamer gets
+ * encryptString(<own stream key>) back from the API (key_v3), so a stream key set to the current time forged it
+ * (GHSA-4jfq-4x9v-jhxq). Hex digits and "-" survive the worker's raw URL and shell argument unchanged.
+ */
+function getFFMPEGNotifyCode($time = null)
+{
+    global $global;
+    $time = intval($time === null ? time() : $time);
+    $secret = !empty($global['saltV2']) ? $global['saltV2'] : @$global['salt'];
+    if (empty($secret)) {
+        return '';
+    }
+    return $time . '-' . hash_hmac('sha256', 'notifyFFMPEG|' . $time, $secret);
+}
+
+function isFFMPEGNotifyCodeValid($notifyCode, $maxAge = 86400)
+{
+    if (!is_string($notifyCode) || !preg_match('/^([0-9]{1,12})-[0-9a-f]{64}$/', $notifyCode, $matches)) {
+        return false;
+    }
+    $expected = getFFMPEGNotifyCode($matches[1]);
+    if ($expected === '' || !hash_equals($expected, $notifyCode)) {
+        return false;
+    }
+    return abs(time() - intval($matches[1])) <= $maxAge;
+}
+
 function buildFFMPEGRemoteURL($actionParams, $callback='', $standAloneFFMPEG='')
 {
     $obj = AVideoPlugin::getDataObjectIfEnabled('API');
@@ -1170,7 +1200,7 @@ function buildFFMPEGRemoteURL($actionParams, $callback='', $standAloneFFMPEG='')
         $url = "{$obj->standAloneFFMPEG}";
     }
     $actionParams['time'] = time();
-    $actionParams['notifyCode'] = encryptString(time());
+    $actionParams['notifyCode'] = getFFMPEGNotifyCode();
 
     // Callback must be in JSON format: {"action": "actionName", "params": {...}}
     // Use buildSecureFFMPEGCallback() helper function to create valid callbacks
