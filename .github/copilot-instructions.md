@@ -458,6 +458,12 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `Video::getImageFromFilename()` calls `header_remove('Set-Cookie')`, so a response that lists videos never carries
   a new session cookie: app clients must send user/pass on every call. `USER_LOGGED` is `0`, so code inside
   `if ($response) { switch ... case self::USER_LOGGED` in `loginFromRequest()` never runs. Covered by `tests/api-set-csrf-guard-regression.php`.
+- `autoCSRFGuard()` skips every file under `/plugin/api/`, so a `plugin/API/*.json.php` that acts on the browser
+  session (e.g. `User::isAdmin()` alone) must call `forbidIfIsUntrustedRequest()` itself; callers whose own
+  user/pass was checked still pass (`loginFromRequest()` sets `bypassSameDomainCheck`). Done in
+  `kill.ffmpeg.json.php` (GHSA-f9pg-xxfp-ffvp, `tests/Security/KillFFmpegRemoteCsrfTest.php`). Its retained
+  headerless-loopback exemption still permits GET CSRF behind a same-host proxy without a trustworthy
+  forwarded client IP; the maintainer explicitly preserved it, and that path remains a release blocker.
 - Every password check in `User::login()` (form, API, user/pass in any URL, remember-me cookie) has a
   failed-attempt penalty: 10 failures per account+IP and 100 per IP in 15 min (overridable with
   `$global['failedLoginMaxPerAccount']` / `failedLoginMaxPerIP`), successes are refunded, and while
