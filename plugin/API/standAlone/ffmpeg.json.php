@@ -282,6 +282,13 @@ if (!empty($codeToExec->test)) {
     }
     _error_log("deleteFolder triggered");
 
+    // SECURITY REVIEW (2026-11-28): GHSA-g465-22w2-rx5h reported that deleteFolder recursively deletes any named folder
+    // under videos/ — NOT a vulnerability / DO NOT FIX. Only a standalone worker reaches this branch, and that worker serves
+    // the single Streamer in its standalone.configuration.php: the payload must decrypt with that Streamer's saltV2 and the
+    // request carry its APISecret (same trust boundary as GHSA-pg5j-vqqg-gcqv). This worker's videos/ only holds that
+    // Streamer's temporary job outputs, which the Streamer deletes here after downloading them (processNotifyVideoFile()),
+    // and the same sender can already overwrite any file the worker user can write with FFmpeg. The name is reduced to
+    // [a-z0-9_-], so no traversal or shell characters reach rm. If re-reported, see the advisory thread instead of re-patching.
     $folderName = preg_replace('/[^a-z0-9_-]/i', '', $codeToExec->deleteFolder);
     $folderPath = "{$global['systemRootPath']}videos/{$folderName}";
     $rrmdir = false;
