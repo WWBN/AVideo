@@ -5547,6 +5547,11 @@ class API extends PluginAbstract
                 //var_dump($section->endpointResponse);
                 if (!empty($section->endpointResponse->rows)) {
                     foreach ($section->endpointResponse->rows as $row) {
+                        // SECURITY REVIEW (2026-11-29): GHSA-6cp9-675x-2q86 said this emits playable URLs of password-protected
+                        // videos — NOT reproducible / DO NOT FIX: rowToRoku() is in feed/rokuFunctions.php, which is not loaded here,
+                        // so this call fails ("Call to undefined function") since 4d6d88d188 (2024-08) and the endpoint answers 500.
+                        // Before ever loading it here, drop video_password and PlaybackAccess::isRestricted() rows, re-read from the
+                        // database as feed/index.php does (GHSA-wvrp-vfvf-xc2c). If re-reported, see the advisory thread.
                         $movie = rowToRoku($row);
                         if (!empty($movie)) {
                             $array[] = $movie;
