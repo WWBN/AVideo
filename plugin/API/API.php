@@ -780,6 +780,9 @@ class API extends PluginAbstract
             if (!PlayList::canSee($parameters['playlists_id'], User::getId())) {
                 forbiddenPage(__("You cannot access this playlist"));
             }
+            // SECURITY REVIEW (2026-11-30, GHSA-pgj9-m954-xp7q): "password video's path returned for a public playlist" — NOT
+            // a vulnerability / DO NOT FIX, same decision as GHSA-28vp-7cqv-jhmq (objects/playlistsVideos.json.php): only
+            // someone who passed its password (or its owner/editor) can add it, and the web playlist player plays it too.
             $videos = PlayLists::getOnlyVideosAndAudioIDFromPlaylistLight($parameters['playlists_id']);
             // These are raw `SELECT *` rows (no Video::getInfo()), and ApiObject only cleans the top level, so mask the
             // stored video_password here, as get_api_tags does (GHSA-7qrc-6vhr-4rhj).
@@ -798,7 +801,7 @@ class API extends PluginAbstract
             // SECURITY REVIEW (2026-11-13): GHSA-7qrc-6vhr-4rhj said this branch leaks the stored video_password — NOT a
             // vulnerability / DO NOT FIX: Video::getAllVideos() passes every row through Video::getInfo(), which reduces
             // video_password to a ''/'1' flag. Only the playlists_id branch above returned raw rows (fixed there).
-            $videos = Video::getAllVideos();
+            $videos = self::filterVideosCallerCanPlay(Video::getAllVideos(), $parameters);
             $playlist = new PlayList($parameters['playlists_id']);
             $parameters['playlist_name'] = __('Date Added');
             $parameters['modified'] = date('Y-m-d H:i:s');
@@ -991,7 +994,7 @@ class API extends PluginAbstract
                         }
                         $videos[] = cleanUpRowFromDatabase($video);
                     }
-                    $tags[$key]['videos'] = PlayLists::videosToPlaylist($videos, @$parameters['index'], !empty($parameters['audioOnly']));
+                    $tags[$key]['videos'] = PlayLists::videosToPlaylist(self::filterVideosCallerCanPlay($videos, $parameters), @$parameters['index'], !empty($parameters['audioOnly']));
                     $firstVideoImages = (object) ($tags[$key]['videos']['videos'][0]['images'] ?? array());
                     if (!empty($firstVideoImages->poster)) {
                         $tags[$key]['photo'] = $firstVideoImages->poster;
@@ -1832,6 +1835,8 @@ class API extends PluginAbstract
                 continue;
             }
             if ($value['type'] == Video::$videoTypeSerie) {
+                // SECURITY REVIEW (2026-11-30, GHSA-pgj9-m954-xp7q): a password episode keeps its files in a watchable serie —
+                // NOT a vulnerability / DO NOT FIX, playlist members follow GHSA-28vp-7cqv-jhmq (see get_api_video_from_program).
                 require_once $global['systemRootPath'] . 'objects/playlist.php';
                 $rows[$key]['playlist'] = PlayList::getVideosFromPlaylist($value['serie_playlists_id']);
                 //var_dump($rows[$key]['playlist']);exit;
@@ -2044,6 +2049,22 @@ class API extends PluginAbstract
             }
         }
         return $canWatch;
+    }
+
+    // GHSA-pgj9-m954-xp7q: PlayLists::videosToPlaylist() adds each video's playable file (path/mp3), so the site catalog
+    // and tag feeds keep only the videos the caller can play, with the same check as get_api_video.
+    private static function filterVideosCallerCanPlay($videos, $parameters)
+    {
+        if (self::isAPISecretValid()) {
+            return $videos;
+        }
+        $playable = array();
+        foreach (is_array($videos) ? $videos : array() as $video) {
+            if (self::filterVideoSources($video, $parameters, false)) {
+                $playable[] = $video;
+            }
+        }
+        return $playable;
     }
 
     private static function getSubtitle($filename)
@@ -3533,6 +3554,8 @@ class API extends PluginAbstract
         // SECURITY REVIEW (2026-11-13): GHSA-7qrc-6vhr-4rhj said this leaks the stored video_password — NOT a vulnerability /
         // DO NOT FIX: getAllFromPlaylistsID() uses Video::getAllVideos(), whose rows pass through Video::getInfo(), which
         // reduces video_password to a ''/'1' flag. If re-reported, see the advisory thread instead of re-patching.
+        // SECURITY REVIEW (2026-11-30, GHSA-pgj9-m954-xp7q): password members keep their files here — NOT a vulnerability /
+        // DO NOT FIX, playlist members follow GHSA-28vp-7cqv-jhmq (see get_api_video_from_program).
         $obj->videos = PlayList::getAllFromPlaylistsID($parameters['playlists_id']);
         if (!self::isAPISecretValid()) {
             self::filterMandatoryPlaybackSources($obj);

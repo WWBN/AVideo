@@ -13,6 +13,9 @@ class ApiTagsState
     public static $mp3Ids = [];
     public static $query;
     public static $imageMode = 'object';
+    // true = the caller sent a valid APISecret, so the listing is not reduced to the videos the caller can play
+    public static $apiSecret = true;
+    public static $cannotWatch = [];
 }
 
 class AVideoPlugin
@@ -58,10 +61,23 @@ class User
 {
     public static function getId() { return 99; }
     public static function isAdmin() { return ApiTagsState::$isAdmin; }
+    public static function canWatchVideoWithAds($id) { return !in_array($id, ApiTagsState::$cannotWatch, true); }
 }
 
 class VideoDependencies
 {
+    private $fixtureId;
+    public function __construct($title = '', $filename = '', $id = 0) { $this->fixtureId = $id; }
+    public function getVideo_password()
+    {
+        foreach (ApiTagsState::$rows as $row) {
+            if ($row['videos_id'] === $this->fixtureId) {
+                return $row['video_password'];
+            }
+        }
+        return '';
+    }
+    public static function canViewStatus($id) { return true; }
     const SORT_TYPE_VIEWABLE = 'viewable';
     const SORT_TYPE_VIEWABLENOTUNLISTED = 'viewableNotUnlisted';
     public static function userGroupAndVideoGroupMatch($users_id, $videos_id) { return !empty(ApiTagsState::$groupAllowed[$videos_id]); }
@@ -129,9 +145,14 @@ eval('namespace ' . __NAMESPACE__ . '; class Video extends VideoDependencies {
     const STATUS_ACTIVE = "a", STATUS_ACTIVE_AND_ENCODING = "k", STATUS_FANS_ONLY = "f",
         STATUS_UNLISTED = "u", STATUS_UNLISTED_BUT_SEARCHABLE = "s", STATUS_SCHEDULED_RELEASE_DATE = "h";
     ' . $apiTagsExtract('objects/video.php', 'public static function getViewableStatus(') . '
+    ' . $apiTagsExtract('objects/video.php', 'public static function verifyVideoPassword(') . '
 }');
 eval('namespace ' . __NAMESPACE__ . '; class PlayLists { ' . $apiTagsExtract('plugin/PlayLists/PlayLists.php', 'static function videosToPlaylist(') . ' }');
-eval('namespace ' . __NAMESPACE__ . '; class API { ' . $apiTagsExtract('plugin/API/API.php', 'public function get_api_tags($parameters)') . ' }');
+eval('namespace ' . __NAMESPACE__ . '; use stdClass; class API {
+    public static function isAPISecretValid() { return ApiTagsState::$apiSecret; } '
+    . $apiTagsExtract('plugin/API/API.php', 'private static function filterVideoSources(&$row, $parameters, $hasAPISecret)')
+    . $apiTagsExtract('plugin/API/API.php', 'private static function filterVideosCallerCanPlay($videos, $parameters)')
+    . $apiTagsExtract('plugin/API/API.php', 'public function get_api_tags($parameters)') . ' }');
 unset($apiTagsExtract);
 
 namespace Tests\Security;
@@ -161,6 +182,8 @@ class ApiTagsVideoListingTest extends TestCase
         ApiTagsState::$hidePrivateVideos = false;
         ApiTagsState::$isAdmin = false;
         ApiTagsState::$groupAllowed = [1 => true, 2 => true, 3 => true, 4 => false];
+        ApiTagsState::$apiSecret = true;
+        ApiTagsState::$cannotWatch = [];
         foreach (ApiTagsState::$rows as &$row) {
             $row += ['filename' => 'video_' . $row['videos_id'], 'duration' => '00:01:00', 'categories_id' => 7, 'type' => 'video'];
         }
@@ -288,6 +311,35 @@ class ApiTagsVideoListingTest extends TestCase
         $this->assertSame('media/2.mp4', $tag['videos']['path']);
         $this->assertSame(['video_id' => 2], $tag['videos']['videos'][1]['media_session']);
         $this->assertSame('video_1.jpg', $tag['photo']);
+    }
+
+    /**
+     * GHSA-pgj9-m954-xp7q: the tag feed adds each video's playable file (path/mp3), so without an APISecret it lists
+     * only the videos the caller can play.
+     */
+    public function testWithoutAPISecretPasswordVideosAndTheirFilesAreOmitted()
+    {
+        ApiTagsState::$apiSecret = false;
+        $tag = (new API())->get_api_tags(['index' => 1, 'audioOnly' => true])->response[0];
+        $this->assertSame([1, 4], array_column($tag['videos']['videos'], 'id'));
+        $this->assertSame([1, 4], ApiTagsState::$mp3Ids);
+        $this->assertSame(4, $tag['videos']['videos_id']);
+        $this->assertStringNotContainsString('media/2.', json_encode($tag));
+        $this->assertStringNotContainsString('media/3.', json_encode($tag));
+    }
+
+    public function testWithoutAPISecretTheVideoPasswordKeepsItsVideo()
+    {
+        ApiTagsState::$apiSecret = false;
+        $tag = (new API())->get_api_tags(['video_password' => 'SuperSecret!'])->response[0];
+        $this->assertSame([1, 2, 4], array_column($tag['videos']['videos'], 'id'));
+    }
+
+    public function testWithoutAPISecretVideosTheCallerCannotWatchAreOmitted()
+    {
+        ApiTagsState::$apiSecret = false;
+        ApiTagsState::$cannotWatch = [4];
+        $this->assertSame([1], array_column($this->videos(), 'id'));
     }
 
     public function testPhotoAcceptsImageObjectsAndArraysAndKeepsThePlaceholderWithoutAPoster()

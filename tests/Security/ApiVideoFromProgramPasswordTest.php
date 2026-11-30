@@ -12,6 +12,8 @@ class ApiVideoFromProgramState
     public static $cache = [];
     public static $lastCacheSuffix;
     public static $lastSectionURL;
+    public static $apiSecret = false;
+    public static $cannotWatch = [];
 }
 
 class ForbiddenPageException extends \RuntimeException
@@ -59,6 +61,7 @@ class PlayList
     public function getNameOrSerieTitle() { return 'Program'; }
     public function getModified() { return '2026-11-13 00:00:00'; }
     public function getUsers_id() { return 5; }
+    public static function getVideosIDFromPlaylistLight($playlists_id) { return array_column(ApiVideoFromProgramState::$rows, 'id'); }
 }
 
 class User
@@ -67,6 +70,7 @@ class User
     public static function getId() { return 0; }
     public static function isLogged() { return false; }
     public static function isAdmin() { return false; }
+    public static function canWatchVideoWithAds($id) { return !in_array($id, ApiVideoFromProgramState::$cannotWatch, true); }
     public function getChannelName() { return 'channel'; }
     public function getPhotoDB() { return 'photo.jpg'; }
     public function getBackground() { return 'bg.jpg'; }
@@ -78,8 +82,35 @@ class Category
     public static function getCategory($id) { return ['id' => $id]; }
 }
 
+class AVideoConf
+{
+    public function getWebSiteTitle() { return 'Site'; }
+    public function getFavicon($url = false) { return 'favicon.png'; }
+}
+
 class VideoDependencies
 {
+    private $fixtureId;
+    public function __construct($title = '', $filename = '', $id = 0) { $this->fixtureId = $id; }
+    public function getVideo_password()
+    {
+        foreach (ApiVideoFromProgramState::$rows as $row) {
+            if ($row['id'] === $this->fixtureId) {
+                return $row['video_password'];
+            }
+        }
+        return '';
+    }
+    public static function canViewStatus($id) { return true; }
+    // The real catalog rows pass through Video::getInfo(), which reduces video_password to a ''/'1' flag.
+    public static function getAllVideos()
+    {
+        $rows = [];
+        foreach (ApiVideoFromProgramState::$rows as $row) {
+            $rows[] = cleanUpRowFromDatabase($row);
+        }
+        return $rows;
+    }
     public static function getHigherVideoPathFromID($id) { return 'media/' . $id . '.mp4'; }
     public static function getTags($id) { return []; }
     public static function getMediaSession($id) { return []; }
@@ -154,6 +185,7 @@ eval('namespace ' . __NAMESPACE__ . '; class Video extends VideoDependencies {
         STATUS_UNLISTED = "u", STATUS_UNLISTED_BUT_SEARCHABLE = "s", STATUS_SCHEDULED_RELEASE_DATE = "h";
     ' . $apiVideoFromProgramExtract('objects/video.php', 'public static function getViewableStatus(') . '
     ' . $apiVideoFromProgramExtract('objects/video.php', 'public static function getRelatedMovies(') . '
+    ' . $apiVideoFromProgramExtract('objects/video.php', 'public static function verifyVideoPassword(') . '
 }');
 // Exercise the real catalog key and lookup, with an in-memory cache backend.
 $apiVideoFromProgramCacheSource = file_get_contents(dirname(__DIR__, 2) . '/objects/Object.php');
@@ -165,7 +197,10 @@ eval('namespace ' . __NAMESPACE__ . '; class PlayLists {
     ' . $apiVideoFromProgramExtract('plugin/PlayLists/PlayLists.php', 'static function getOnlyVideosAndAudioIDFromPlaylistLight(') . '
     ' . $apiVideoFromProgramExtract('plugin/PlayLists/PlayLists.php', 'static function videosToPlaylist(') . '
 }');
-eval('namespace ' . __NAMESPACE__ . '; class API { '
+eval('namespace ' . __NAMESPACE__ . '; use stdClass; class API {
+    public static function isAPISecretValid() { return ApiVideoFromProgramState::$apiSecret; } '
+    . $apiVideoFromProgramExtract('plugin/API/API.php', 'private static function filterVideoSources(&$row, $parameters, $hasAPISecret)')
+    . $apiVideoFromProgramExtract('plugin/API/API.php', 'private static function filterVideosCallerCanPlay($videos, $parameters)')
     . $apiVideoFromProgramExtract('plugin/API/API.php', 'public function get_api_video_from_program($parameters)')
     . $apiVideoFromProgramExtract('plugin/API/API.php', 'public function get_api_audio_from_program($parameters)') . ' }');
 eval('namespace ' . __NAMESPACE__ . '; use stdClass; class SectionFirstPage { '
@@ -209,6 +244,60 @@ class ApiVideoFromProgramPasswordTest extends TestCase
         ApiVideoFromProgramState::$canSee = true;
         ApiVideoFromProgramState::$forbidden = false;
         ApiVideoFromProgramState::$cache = [];
+        ApiVideoFromProgramState::$apiSecret = false;
+        ApiVideoFromProgramState::$cannotWatch = [];
+        $this->previousGlobal = $GLOBALS['global'] ?? null;
+        $GLOBALS['global']['webSiteRootURL'] = 'https://fixture/';
+    }
+
+    private $previousGlobal;
+
+    protected function tearDown(): void
+    {
+        $GLOBALS['global'] = $this->previousGlobal;
+    }
+
+    /**
+     * GHSA-pgj9-m954-xp7q: without playlists_id the feed lists the site catalog with each video's playable file.
+     */
+    public function testCatalogFeedOmitsPasswordVideosWithoutThePassword()
+    {
+        $response = (new API())->get_api_video_from_program(['playlists_id' => 0])->response;
+        $this->assertSame([1], array_column($response['videos'], 'id'));
+        $this->assertSame('media/1.mp4', $response['path']);
+        $this->assertSame('Date Added', $response['playlist_name']);
+        $this->assertStringNotContainsString('media/2.', json_encode($response));
+        $this->assertStringNotContainsString('media/3.', json_encode($response));
+    }
+
+    public function testCatalogAudioFeedOmitsPasswordVideosAndTheirMp3()
+    {
+        $response = (new API())->get_api_audio_from_program(['playlists_id' => 0, 'index' => 1])->response;
+        $this->assertSame(['media/1.mp3'], array_column($response['videos'], 'mp3'));
+        $this->assertSame(0, $response['index']);
+    }
+
+    public function testCatalogFeedKeepsAPasswordVideoWhenItsPasswordIsGiven()
+    {
+        $response = (new API())->get_api_video_from_program(['playlists_id' => 0, 'video_password' => 'SuperSecret!', 'index' => 1])->response;
+        $this->assertSame([1, 2], array_column($response['videos'], 'id'));
+        $this->assertSame('media/2.mp4', $response['path']);
+    }
+
+    public function testCatalogFeedOmitsVideosTheCallerCannotWatch()
+    {
+        ApiVideoFromProgramState::$rows[1]['video_password'] = '';
+        ApiVideoFromProgramState::$cannotWatch = [2];
+        $response = (new API())->get_api_video_from_program(['playlists_id' => 0])->response;
+        $this->assertSame([1], array_column($response['videos'], 'id'));
+    }
+
+    public function testCatalogFeedIsUnchangedWithAValidAPISecret()
+    {
+        ApiVideoFromProgramState::$apiSecret = true;
+        $response = (new API())->get_api_video_from_program(['playlists_id' => 0])->response;
+        $this->assertSame([1, 2, 3], array_column($response['videos'], 'id'));
+        $this->assertSame(['media/1.mp4', 'media/2.mp4', 'media/3.mp4'], array_column($response['videos'], 'path'));
     }
 
     private function response()
