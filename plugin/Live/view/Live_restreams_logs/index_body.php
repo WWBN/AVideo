@@ -82,8 +82,10 @@ if (!User::isAdmin()) {
                     render: function (data, type, row) {
                         var viewerUrl = webSiteRootURL + 'plugin/Live/view/Live_restreams/logViewer.php';
                         viewerUrl = addQueryStringParameter(viewerUrl, 'live_restreams_logs_id', row.id);
+                        // logFile is stored from the restreamer callback (add.json.php), so render it as text (GHSA-g7xq-rcwq-267r)
+                        var logFileText = $('<span>').text(data === null || data === undefined ? '' : String(data)).html();
                         return '<a href="javascript:void(0)" onclick="avideoModalIframe(\'' + viewerUrl + '\')">'
-                             + '<i class="fas fa-terminal"></i> ' + data + '</a>';
+                             + '<i class="fas fa-terminal"></i> ' + logFileText + '</a>';
                     }
                 },
                 {"data": "live_transmitions_history_id"},

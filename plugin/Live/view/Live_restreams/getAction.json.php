@@ -78,6 +78,10 @@ _error_log("Live_restreams/getAction.json.php: final response=" . json_encode($o
 if ($obj->action === 'start') {
     $obj->url = removeQueryStringParameter($obj->url, 'tokenForAction');
 }
+// SECURITY REVIEW (2026-11-30): GHSA-g7xq-rcwq-267r reported that responseToken reaches the browser here — DO NOT FIX
+// here: the restreamer answers log/logContent/stop/start without it, and stripping it would not help because the
+// add.json.php log callback trusts an unsigned encryptString() token that any streamer can obtain (GHSA-g8rx-7xx3-rjf4
+// tracks that endpoint). The stored-XSS impact was closed at the render sink in Live_restreams_logs/index_body.php.
 if (is_object($obj->json) && isset($obj->json->token)) {
     $obj->json->token = '';
     $obj->response = json_encode($obj->json);
