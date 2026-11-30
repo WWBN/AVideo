@@ -41,6 +41,12 @@ if(!User::isAdmin()){
 _error_log('add.json.php restream log POST '.json_encode($_POST), AVideoLog::$DEBUG, true);
 _error_log('add.json.php restream log token '.json_encode($token), AVideoLog::$DEBUG, true);
 
+// The token is not bound to a destination, so only accept one this site put in it (GHSA-g8rx-7xx3-rjf4)
+if (!Live_restreams_logs::isLiveRestreamsIdAllowedByResponseToken($token, @$_POST['live_restreams_id'])) {
+    _error_log('add.json.php restream log refused: live_restreams_id=' . intval(@$_POST['live_restreams_id']) . ' is not in the responseToken', AVideoLog::$SECURITY);
+    forbiddenPage('Invalid live_restreams_id');
+}
+
 // SSRF protection: validate restreamerURL host+port against every admin-configured
 // restreamer endpoint. The submitted URL is the restreamer's own self-reported address
 // (built from $_SERVER['HTTP_HOST'] in restreamer.json.php), so it must match one of
@@ -93,10 +99,11 @@ if (!empty($_POST['restreamerURL']) && !empty($plugin)) {
     }
 }
 
-$o = new Live_restreams_logs(@$_POST['id']);
+// The restreamer never sends an id: each callback is a new row, never an update of an existing one
+$o = new Live_restreams_logs(0);
 $o->setRestreamer($_POST['restreamerURL']);
 $o->setM3u8($_POST['m3u8']);
-$o->setLogFile($_POST['logFile']);
+$o->setLogFile(Live_restreams_logs::getLogFileAllowedByResponseToken($token, @$_POST['logFile']));
 $o->setJson(json_encode($_POST));
 $o->setLive_transmitions_history_id($token->liveTransmitionHistory_id);
 $o->setLive_restreams_id($_POST['live_restreams_id']);

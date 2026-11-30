@@ -257,6 +257,46 @@ class Live_restreams_logs extends ObjectYPT
         return Live_restreams::signRestreamTokenData('Live_restreams_logs_action', json_encode($fields));
     }
 
+    /**
+     * add.json.php trusts a responseToken that is only encryptString() and that any streamer gets for their own live,
+     * so the destination must be one this site put in the token (GHSA-g8rx-7xx3-rjf4). 0 = all destinations in one
+     * FFmpeg or a one-off destination. Destinations of other accounts are legitimate when the site chose them.
+     */
+    static function isLiveRestreamsIdAllowedByResponseToken($token, $live_restreams_id)
+    {
+        $live_restreams_id = intval($live_restreams_id);
+        if (empty($live_restreams_id)) {
+            return true;
+        }
+        if (!is_object($token)) {
+            return false;
+        }
+        if (isset($token->live_restreams_ids) && is_array($token->live_restreams_ids)) {
+            return in_array($live_restreams_id, array_map('intval', $token->live_restreams_ids), true);
+        }
+        if (isset($token->live_restreams_id) && is_scalar($token->live_restreams_id)) {
+            return intval($token->live_restreams_id) === $live_restreams_id;
+        }
+        return false;
+    }
+
+    /**
+     * The restreamer names its logs ffmpeg_restreamer_<users_id>_..., with the users_id of this same token, and the
+     * log/logContent/stop actions use the stored name, so a name of another user's log is not kept (GHSA-g8rx-7xx3-rjf4).
+     */
+    static function getLogFileAllowedByResponseToken($token, $logFile)
+    {
+        if (!is_object($token) || empty($token->users_id) || !is_scalar($token->users_id) || !is_scalar($logFile)) {
+            return '';
+        }
+        $logFile = basename((string) $logFile);
+        $prefix = 'ffmpeg_restreamer_' . preg_replace('/[^a-z0-9_.-]/i', '', (string) $token->users_id) . '_';
+        if (strpos($logFile, $prefix) !== 0) {
+            return '';
+        }
+        return $logFile;
+    }
+
     static function verifyToken($token, $secondsValid = 3600)
     {
         $string = decryptString($token);

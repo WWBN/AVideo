@@ -4055,7 +4055,8 @@ Click <a href=\"{link}\">here</a> to join our live.";
             $curlTimeout = empty($obj->test) ? 300 : 10;
             set_time_limit($curlTimeout + 30);
 
-            $obj->responseToken = encryptString(array('users_id' => $obj->users_id, 'time' => time(), 'liveTransmitionHistory_id' => $obj->liveTransmitionHistory_id));
+            // live_restreams_ids: the restreamer's log callback (add.json.php) is accepted only for these destinations
+            $obj->responseToken = encryptString(array('users_id' => $obj->users_id, 'time' => time(), 'liveTransmitionHistory_id' => $obj->liveTransmitionHistory_id, 'live_restreams_ids' => array_values(array_map('intval', array_keys($obj->restreamsDestinations)))));
             $obj->doNotNotifyStreamer = $doNotNotifyStreamer;
 
             $data_string = json_encode($obj);

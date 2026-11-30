@@ -390,6 +390,9 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   plaintext contains `$global['salt']`, and it proves nothing about purpose: every public page renders one
   (`globalToken`). `plugin/Live/verifyToken.json.php` (the only check of the standalone restreamer/control files)
   accepts only `Live::getStandAloneToken()` (GHSA-m85x-4fv7-xcwp, `tests/Security/LiveStandAloneTokenTest.php`).
+  The restreamer's log-callback `responseToken` is still unsigned (every streamer gets one), so
+  `Live_restreams_logs/add.json.php` only inserts rows, for a destination listed in the token and a log name with
+  the token user's prefix (GHSA-g8rx-7xx3-rjf4, `tests/Security/LiveRestreamLogsCallbackBindingTest.php`).
 - **Outbound TLS verification**: connections to admin-configured services (Encoder queue, SMTP,
   WordPress login, CloneSite) verify certificates only when `shouldVerifySSLCertificates()` is true
   (CustomizeAdvanced `verifySSLCertificates`, or `$global['verifySSLCertificates']`, off by default):
