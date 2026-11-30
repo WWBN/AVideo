@@ -123,7 +123,8 @@ function getImageAndButton(json) {
     imageAndButton += '<img src="' + webSiteRootURL + 'user/' + users_id + '/foto.png" class="img img-circle img-responsive incomeCallImage glowBox">';
     imageAndButton += '</center>';
     imageAndButton += '<div class="clearfix"></div>';
-    var _jsonStr = JSON.stringify(json).replace(/'/g, '&#39;');
+    // Escape & first: the browser decodes entities in the attribute before compiling the handler (GHSA-3rwg-4wfq-73v2).
+    var _jsonStr = JSON.stringify(json).replace(/&/g, '&amp;').replace(/'/g, '&#39;');
     imageAndButton += '<button class="btn btn-danger btn-circle incomeCallBtn" onclick=\'hangUpCall(' + _jsonStr + ')\'><i class="fas fa-phone-slash"></i></button>';
     if (isJsonReceivingCall(json)) {
         imageAndButton += '<button class="btn btn-success btn-circle incomeCallBtn" onclick=\'acceptCall(' + _jsonStr + ')\'><i class="fas fa-phone"></i></button>';

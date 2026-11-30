@@ -222,3 +222,39 @@ test('PHP presence titles keep their text without double encoding and remain esc
     await c.updateSocketUserCard({ users_id: 1, resourceId: 'node-id', selfURI: '/video/1', page_title: title }, 'other', new Set(), 'a1');
     assert.ok(appended.join('').includes(c.socketEscapeHtml(title)));
 });
+
+// GHSA-3rwg-4wfq-73v2: the call JSON is embedded in a single-quoted onclick attribute, and the browser decodes
+// character references in that attribute before compiling the handler, so the handler must receive the exact JSON.
+function decodeCallAttributeValue(value) {
+    // Decode only the two references emitted by this encoder, once. Reject any raw
+    // ampersand instead of approximating the browser's full HTML attribute parser.
+    assert.doesNotMatch(value, /&(?!(?:amp|#39);)/);
+    return value.replace(/&(amp|#39);/g, (match, ref) => ref === 'amp' ? '&' : "'");
+}
+
+for (const file of ['../caller.js', '../../WebRTC/call/caller.js']) {
+    test(`call toast buttons pass the call JSON unchanged to their handlers (${file})`, () => {
+        const jq = () => new Proxy({}, { get: () => () => jq() });
+        const c = { console: { log: () => {} }, $: jq, document: {}, webSiteRootURL: 'https://test.invalid/', my_users_id: 2 };
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), c);
+        for (const name of ['x&quot;});alert(1);//', 'x&quot});alert(1);//', 'x&#34;});alert(1);//', 'x&#x22;});alert(1);//',
+            "O'Brien", 'Tom & Jerry', '&amp;quot;', '&quotx &quot= &QuOt; &apos', '&#0; &#x110000; &#128;',
+            '<img src=x onerror=alert(1)>', 'João 日本語 😀 "quoted" \\ path', 'plain']) {
+          for (const outgoing of [false, true]) {
+            const json = { from_users_id: outgoing ? 2 : 7, to_users_id: outgoing ? 7 : 2,
+                from_identification: name, to_identification: name, from_socketResourceId: name, to_socketResourceId: name,
+                nested: { value: name }, playCallBusySound: 1 };
+            const html = c.getImageAndButton(json);
+            const handlers = [...html.matchAll(/onclick='([^']*)'/g)].map(m => decodeCallAttributeValue(m[1]));
+            const expected = JSON.stringify(json);
+            assert.equal(json.playCallBusySound, 0);
+            assert.deepEqual(handlers, outgoing ? [`hangUpCall(${expected})`] : [`hangUpCall(${expected})`, `acceptCall(${expected})`], name);
+            for (const handler of handlers) {
+                const calls = [];
+                vm.runInNewContext(handler, { hangUpCall: value => calls.push(value), acceptCall: value => calls.push(value) });
+                assert.deepEqual(JSON.parse(JSON.stringify(calls)), [json], name);
+            }
+          }
+        }
+    });
+}
