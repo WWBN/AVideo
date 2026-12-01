@@ -122,6 +122,9 @@ Options All -Indexes
     RewriteRule ^(.*)$ - [env=proto:http]
 
     RewriteEngine on
+    # Reject malformed infinite-scroll pagination before PHP; allow encoded decimal digits.
+    RewriteCond %{QUERY_STRING} "(^|&)(?:i|%69)(?:s|%73)(?:I|%49)(?:n|%6[eE])(?:f|%66)(?:i|%69)(?:n|%6[eE])(?:i|%69)(?:t|%74)(?:e|%65)(?:S|%53)(?:c|%63)(?:r|%72)(?:o|%6[fF])(?:l|%6[cC])(?:l|%6[cC])(?:=(?!(?:[0-9]|%3[0-9])+(?:&|$))|(?=\[|%5[bB]|&|$))"
+    RewriteRule ^ - [E=AVIDEO_MALFORMED_SCROLL:1,F,L]
     # Block dot-files/dot-folders (e.g. .env, .git) but allow video/audio/article short IDs that start with a dot
     RewriteCond %{REQUEST_URI} !^/(v|video|vEmbed|videoEmbeded|videoEmbed|audio|audioEmbed|article|articleEmbed)/\.
     RewriteCond %{REQUEST_URI} !^/channel/[^/]+/(video|audio|audioEmbed|videoEmbed|article|articleEmbed)/\.
