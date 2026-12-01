@@ -568,7 +568,13 @@ function fetchWebSocketToken(onSuccess, onFail) {
 
 function attemptTokenRefresh() {
     fetchWebSocketToken(
-        function () { if (socketReady) scheduleTokenRefresh(); },
+        function () {
+            // Renew the server-side deadline using the existing non-mutating echo message.
+            if (socketReady) {
+                sendSocketMessage({ type: webSocketTypes.TESTING, msg: webSocketTypes.TESTING });
+                scheduleTokenRefresh();
+            }
+        },
         function () {
             if (socketReady) tokenRefreshTimeout = setTimeout(attemptTokenRefresh, 30 * 60 * 1000);
         }

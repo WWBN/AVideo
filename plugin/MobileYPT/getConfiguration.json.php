@@ -103,7 +103,8 @@ $objMM->translations = $t;
 if (!empty($objMM->YPTSocket)) {
     $refl = new ReflectionClass('SocketMessageType');
     $objMM->webSocketTypes = json_encode($refl->getConstants());
-    $objMM->webSocketURL = addQueryStringParameter(YPTSocket::getWebSocketURL(false), 'page_title', 'Mobile APP');
+    // Mobile clients reuse this URL and do not consume administrative presence data.
+    $objMM->webSocketURL = addQueryStringParameter(YPTSocket::getWebSocketURL(false, getEncryptedInfo(0, '', 'browser', false)), 'page_title', 'Mobile APP');
 }
 $objMM->tabMenuItems = [];
 $objMM->leftMenuItems = [];

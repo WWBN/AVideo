@@ -1,6 +1,6 @@
 <?php
 
-function getEncryptedInfo($timeOut = 0, $send_to_uri_pattern = "", $sentFrom = 'browser') {
+function getEncryptedInfo($timeOut = 0, $send_to_uri_pattern = "", $sentFrom = 'browser', $includeAdmin = true) {
     if (empty($timeOut)) {
         $timeOut = 43200; // valid for 12 hours
     }
@@ -8,7 +8,7 @@ function getEncryptedInfo($timeOut = 0, $send_to_uri_pattern = "", $sentFrom = '
     $msgObj->isCommandLineInterface = isCommandLineInterface();
     $msgObj->sentFrom = $sentFrom;
     $msgObj->from_users_id = User::getId();
-    $msgObj->isAdmin = User::isAdmin();
+    $msgObj->isAdmin = $includeAdmin && User::isAdmin();
     $msgObj->user_name = User::getNameIdentification();
     $msgObj->browser = get_browser_name();
     $msgObj->os = getOS();
@@ -51,7 +51,10 @@ function getDecryptedInfo($string) {
     $decriptedString = decryptString($string);
     $json = _json_decode($decriptedString);
     if (!empty($json) && !empty($json->token)) {
-        if (verifyTokenSocket($json->token)) {
+        if (verifyTokenSocket($json->token, !empty($json->isAdmin))) {
+            if (!empty($json->isAdmin)) {
+                $json->socketTokenExpiresAt = (int) _json_decode(decryptString($json->token))->timeout;
+            }
             return $json;
         } else {
             _error_log("socket:getDecryptedInfo: token is invalid ");
@@ -62,7 +65,7 @@ function getDecryptedInfo($string) {
     return false;
 }
 
-function verifyTokenSocket($token) {
+function verifyTokenSocket($token, $enforceTimeout = false) {
     global $global;
     $obj = _json_decode(decryptString($token));
     if (empty($obj)) {
@@ -75,14 +78,39 @@ function verifyTokenSocket($token) {
     }
     $time = time();
     if (!($time >= $obj->time && $time <= $obj->timeout)) {
-        // Localhost (worker.php running via PHPWorker/CLI) is trusted — skip timeout check
-        if (getRealIpAddr() === '127.0.0.1') {
+        // Localhost (worker.php running via PHPWorker/CLI) is trusted — skip timeout check.
+        // Admin tokens always expire (GHSA-g3p9-f8wp-3wj4): they receive every online user's IP/location/page,
+        // and browsers fetch a new token before reconnecting.
+        // SECURITY REVIEW (2026-12-01): GHSA-g3p9-f8wp-3wj4 also reported that expired ordinary/anonymous tokens are
+        // accepted (both socket servers check tokens in a CLI process, always 127.0.0.1) — DO NOT FIX by maintainer
+        // decision: long-lived clients such as the Mobile App keep their configuration token, and an ordinary token
+        // only carries that user's own socket identity. If re-reported, see the triage in the advisory thread.
+        if (empty($enforceTimeout) && getRealIpAddr() === '127.0.0.1') {
             return true;
         }
-        _error_log("Socket:verifyToken token timout time = $time; obj->time = $obj->time;  obj->timeout = $obj->timeout IP: ".getRealIpAddr().' UserAgent: '.$_SERVER['HTTP_USER_AGENT']);
+        _error_log("Socket:verifyToken token timout time = $time; obj->time = $obj->time;  obj->timeout = $obj->timeout IP: ".getRealIpAddr().' UserAgent: '.($_SERVER['HTTP_USER_AGENT'] ?? ''));
         return false;
     }
     return true;
+}
+
+function refreshSocketAdminTimeout($conn, $info) {
+    // An ordinary token must never extend a connection's existing admin authorization.
+    if (empty($info->isAdmin) || empty($info->socketTokenExpiresAt)) {
+        return;
+    }
+    clearSocketAdminTimeout($conn);
+    $delay = max(0, $info->socketTokenExpiresAt + 1 - time());
+    $conn->socketAdminTimer = \React\EventLoop\Loop::addTimer($delay, function () use ($conn) {
+        $conn->close();
+    });
+}
+
+function clearSocketAdminTimeout($conn) {
+    if (isset($conn->socketAdminTimer)) {
+        \React\EventLoop\Loop::cancelTimer($conn->socketAdminTimer);
+        unset($conn->socketAdminTimer);
+    }
 }
 
 class SocketMessageType {

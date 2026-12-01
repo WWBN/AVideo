@@ -66,6 +66,22 @@ test('token request has a timeout, shares concurrent refreshes and retries on fa
     requests[1].success({ error: false }); advance(4000); assert.equal(requests.length, 3);
 });
 
+test('proactive refresh renews server authorization without interrupting the connection', () => {
+    const { c, ready, requests, advance, sockets } = browser();
+    const old = ready();
+    advance(11 * 60 * 60 * 1000);
+    assert.equal(requests.length, 1);
+    requests[0].success({ webSocketToken: 'renewed', webSocketURL: 'https://test.invalid' });
+    advance(0);
+    assert.equal(old.connected, true);
+    assert.equal(sockets.length, 1);
+    assert.equal(c.socketReady, true);
+    assert.equal(old.emitted.at(-1)[1].webSocketToken, 'renewed');
+    assert.equal(old.emitted.at(-1)[1].type, 'TESTING');
+    advance(11 * 60 * 60 * 1000);
+    assert.equal(requests.length, 2);
+});
+
 test('connected status and queued messages wait for authentication, preserving resource ID', () => {
     const { c, sockets, statuses, advance, events } = browser();
     c.sendSocketMessageToUser('hello', 'test', 7); c.socketConnectIO();

@@ -59,8 +59,10 @@ class Message implements MessageComponentInterface
         $json = getDecryptedInfo($wsocketGetVars['webSocketToken']);
         if (empty($json)) {
             _log_message("Invalid websocket token [{$global['webSiteRootURL']}] [{$wsocketGetVars['webSocketToken']}]");
+            $conn->close();
             return false;
         }
+        refreshSocketAdminTimeout($conn, $json);
 
         $live_key = object_to_array(@$json->live_key);
         if (empty($live_key)) {
@@ -173,6 +175,7 @@ class Message implements MessageComponentInterface
         if (empty($conn)) {
             return false;
         }
+        clearSocketAdminTimeout($conn);
         $client = dbGetRowFromResourcesId($conn->resourceId);
         if (empty($client)) {
             $client = array('users_id' => 0);
@@ -295,6 +298,7 @@ class Message implements MessageComponentInterface
             _log_message("onMessage ERROR: could not decrypt webSocketToken");
             return false;
         }
+        refreshSocketAdminTimeout($from, $msgObj);
 
         switch ($json->msg) {
             case \SocketMessageType::TESTING:

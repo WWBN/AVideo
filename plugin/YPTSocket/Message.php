@@ -48,8 +48,10 @@ class Message implements MessageComponentInterface {
         $json = getDecryptedInfo($wsocketGetVars['webSocketToken']);
         if (empty($json)) {
             _log_message("Invalid websocket token [{$global['webSiteRootURL']}] [{$wsocketGetVars['webSocketToken']}]");
+            $conn->close();
             return false;
         }
+        refreshSocketAdminTimeout($conn, $json);
 
         $client = array();
         $client['conn'] = $conn;
@@ -158,6 +160,7 @@ class Message implements MessageComponentInterface {
     }
 
     public function onClose(ConnectionInterface $conn) {
+        clearSocketAdminTimeout($conn);
         global $onMessageSentTo, $SocketGetTotals;
         $SocketGetTotals = null;
         $onMessageSentTo = array();
@@ -221,6 +224,7 @@ class Message implements MessageComponentInterface {
             _log_message("onMessage ERROR: could not decrypt webSocketToken");
             return false;
         }
+        refreshSocketAdminTimeout($from, $msgObj);
 
         switch ($json->msg) {
             case "webSocketToken":
