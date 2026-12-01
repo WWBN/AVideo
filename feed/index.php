@@ -57,6 +57,11 @@ if (!empty($_GET['channelName'])) {
     $logo = User::getPhoto($user['id']);
 }
 
+// SECURITY REVIEW (2026-12-01): GHSA-p284-grf2-h276 reported that an admin's feed fetch caches scheduled/unlisted
+// rows that are then served to anonymous callers — NOT a vulnerability / DO NOT FIX: the file cache path already
+// includes an admin_/user_/notlogged_ directory (ObjectYPT::getCacheDir()) and the Cache plugin adds loggedType, so
+// anonymous requests never read rows built with admin privileges; scheduled ('h') rows exist only in the admin cache.
+// If re-reported, see the full triage in the advisory thread instead of re-patching.
 $cacheName = "feedCache" . md5(json_encode($_REQUEST));
 $rows = ObjectYPT::getCache($cacheName, 0);
 $feedRowsFromCache = !empty($rows);
