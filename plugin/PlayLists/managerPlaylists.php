@@ -5,6 +5,7 @@ if (!isset($global['systemRootPath'])) {
 }
 $maxItemsInPlaylist = 5;
 require_once $global['systemRootPath'] . 'objects/user.php';
+require_once $global['systemRootPath'] . 'plugin/PlayLists/PlayLists.php';
 if (!User::isLogged()) {
     gotToLoginAndComeBackHere('');
 }
@@ -12,7 +13,8 @@ _session_write_close();
 $global['laodPlaylistScript'] = 1;
 function getPlaylistOwnerUsersId()
 {
-    if (!empty($_REQUEST['PlaylistOwnerUsersId'])) {
+    // Another user's playlists (private, Favorites, Watch Later) only for whoever gets the owner selector below (GHSA-5qvx-p4hr-jg4m)
+    if (!empty($_REQUEST['PlaylistOwnerUsersId']) && PlayLists::canManageAllPlaylists()) {
         return intval($_REQUEST['PlaylistOwnerUsersId']);
     } else if (User::isAdmin() && !empty($_REQUEST['users_id'])) {
         return intval($_REQUEST['users_id']);
