@@ -175,9 +175,9 @@ if (User::canSeeCommentTextarea()) {
                         avideoAlertError(result.msg);
                     }
                 },
-                error: function() {
+                error: function(xhr) {
                     modal.hidePleaseWait();
-                    avideoAlertError('An error occurred while uploading the image');
+                    avideoAlertError((xhr && xhr.responseJSON && xhr.responseJSON.msg) || 'An error occurred while uploading the image');
                 }
             });
         }

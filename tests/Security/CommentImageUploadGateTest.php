@@ -38,6 +38,12 @@ class User
 
 class Video
 {
+    // Keep the former gate executable when checking that the regression test fails before the fix.
+    public static function canEdit($id)
+    {
+        return false;
+    }
+
     public static function getVideoLight($id, $refreshCache = false)
     {
         return UploadGateState::$videos[$id] ?? false;
