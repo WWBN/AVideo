@@ -162,6 +162,9 @@ class VideoLogoOverlay extends PluginAbstract {
             $class .= ' VideoLogoOverlay-URL';
         }
         //$logoOverlay = "{$global['webSiteRootURL']}videos/logoOverlay.png";
+        // SECURITY REVIEW (2026-12-01): GHSA-52fg-vpch-j7fg reported the stored overlay URL printed unescaped here — NOT a
+        // vulnerability / DO NOT FIX: only an admin writes it (page/editorSave.php, now origin-checked, or the .json.php
+        // plugin settings save), so this is admin self-action. If re-reported, see the advisory thread instead of re-patching.
         $html .= '<div style="' . $style . '" class="' . $class . '"><a href="' . $url . '" target="_blank"> <img src="' . $logoOverlay . '" alt="Logo"  class="img img-responsive ' . $cols . '" ></a></div>';
         $js .= "$('{$html}').appendTo('#mainVideo');";
         PlayerSkins::addOnPlayerReady($js);

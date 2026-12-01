@@ -6,6 +6,9 @@ header('Content-Type: application/json');
 if (!User::isAdmin()) {
     forbiddenPage(__("You can not manager plugin logo overlay"));
 }
+// this file doesn't match the *.json.php pattern autoCSRFGuard() protects automatically (include_config.php)
+forbidIfIsUntrustedRequest("VideoLogoOverlay::editorSave");
+forbidIfNotPost();
 require_once $global['systemRootPath'] . 'plugin/VideoLogoOverlay/VideoLogoOverlay.php';
 
 $plugin = new VideoLogoOverlay();
