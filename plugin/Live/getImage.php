@@ -21,6 +21,7 @@ if (empty($_REQUEST['format'])) {
     header('Content-Type: image/x-png');
 }
 
+// SECURITY REVIEW (2026-12-01, GHSA-rhv6-q8cw-66rp): shared, user-less cache on purpose — see the comment after getFromRequest() below.
 $f = md5(@$_REQUEST['u'] . '_' . @$_REQUEST['live_servers_id'] . '_' . @$_REQUEST['live_index'] . '_' . @$_REQUEST['playlists_id_live']);
 $cacheFileImageName = dirname(__FILE__) . "/../../videos/cache/liveImage_{$f}.{$_REQUEST['format']}";
 $cacheFileImageNameResized = dirname(__FILE__) . "/../../videos/cache/liveImage_{$f}_{$facebookSizeRecomendationW}X{$facebookSizeRecomendationH}.{$_REQUEST['format']}";
@@ -59,6 +60,11 @@ if (!empty($_GET['c'])) {
     }
 }
 $livet = LiveTransmition::getFromRequest();
+// SECURITY REVIEW (2026-12-01, GHSA-rhv6-q8cw-66rp): reported as "group-restricted live leaks still frames, no
+// userCanSeeTransmition() here" — real, Low, DO NOT FIX. Only a preview frame (max every 300 s), not the stream or key;
+// AVideo treats previews of restricted content as public (static video thumbnails, the password page background,
+// PPV listings). The per-user check was dropped on purpose in 649ae284e6 (2021, shared user-less cache), and adding it
+// back means no pre-config file cache, a DB load per poster request and posters with no session (Mobile App, CDN).
 //header('Content-Type: text/plain');var_dump(Live::isLive($livet['users_id']), $livet);exit;
 if (!empty($_REQUEST['live_schedule']) && !empty($livet['scheduled_time']) && isTimeForFuture($livet['scheduled_time'], $livet['timezone'])) {
     $array = Live_schedule::getPosterPaths($_REQUEST['live_schedule'], 0);
