@@ -8,15 +8,16 @@ if (!User::isLogged()) {
 $videoId = intval($_POST['videos_id']); // Get the video ID from the POST data
 $users_id = User::getId(); // Get the current user's ID
 
-if ($videoId <= 0) {
+if ($videoId <= 0 || empty(Video::getVideoLight($videoId))) {
     die(json_encode(['error' => true, 'msg' => 'Invalid video ID']));
 }
 
-// SECURITY: Enforce authorization - user must be able to edit the video
-// This prevents IDOR attacks where users could upload to other users' video directories
-if (!Video::canEdit($videoId)) {
+// Comment attachments go to videos/uploads/comments/<id>/ under a new random name, so the gate is the
+// same as posting the comment (objects/commentAddNew.json.php), not editing the video (issue #10707).
+if (!User::canComment()) {
     die(json_encode(['error' => true, 'msg' => 'Unauthorized: You do not have permission to upload images for this video']));
 }
+forbiddenPageIfCannotWatchVideo($videoId);
 
 $targetDir = "{$global['systemRootPath']}videos/uploads/comments/{$videoId}/";
 make_path($targetDir);
