@@ -228,6 +228,12 @@ class API extends PluginAbstract
                 }
             }
         }
+        if (($parameters['APIName'] ?? '') === 'firstPage'
+            && in_array($parameters['APIPlugin'] ?? '', ['Gallery', 'YouPHPFlix2'], true)
+            && isset($object->response)) {
+            // Homepage snapshots contain cached video responses without calling get_api_video() again.
+            self::filterSeriePlaylistVisibility($object->response);
+        }
         return $object;
     }
 
@@ -1703,6 +1709,7 @@ class API extends PluginAbstract
 
     public function get_api_video($parameters)
     {
+        global $global;
         $start = microtime(true);
         /*
         $cacheParameters = array('noRelated', 'APIName', 'catName', 'rowCount', 'APISecret', 'sort', 'searchPhrase', 'current', 'tags_id', 'channelName', 'videoType', 'is_serie', 'user', 'videos_id', 'playlist');
@@ -1720,6 +1727,8 @@ class API extends PluginAbstract
             //$obj = ObjectYPT::getCacheGlobal($cacheName, 3600);
             $obj = $videosListCache->getCacheWithAutoSuffix(3600);
             if (!empty($obj)) {
+                // Recheck playlist privacy on old snapshots and after a public playlist becomes private.
+                self::filterSeriePlaylistVisibility($obj);
                 // Apply newly saved mandatory rules even to an older catalog cache.
                 if (!self::isAPISecretValid()) {
                     self::filterMandatoryPlaybackSources($obj);
@@ -1729,7 +1738,6 @@ class API extends PluginAbstract
             }
         }
 
-        global $global;
         require_once $global['systemRootPath'] . 'objects/video.php';
         $obj = $this->startResponseObject($parameters);
         if (!empty($parameters['videos_id'])) {
@@ -1838,7 +1846,7 @@ class API extends PluginAbstract
                 // SECURITY REVIEW (2026-11-30, GHSA-pgj9-m954-xp7q): a password episode keeps its files in a watchable serie —
                 // NOT a vulnerability / DO NOT FIX, playlist members follow GHSA-28vp-7cqv-jhmq (see get_api_video_from_program).
                 require_once $global['systemRootPath'] . 'objects/playlist.php';
-                $rows[$key]['playlist'] = PlayList::getVideosFromPlaylist($value['serie_playlists_id']);
+                $rows[$key]['playlist'] = self::canSeeSeriePlaylist($value['serie_playlists_id']) ? PlayList::getVideosFromPlaylist($value['serie_playlists_id']) : array();
                 //var_dump($rows[$key]['playlist']);exit;
             }
             $images = Video::getImageFromFilename($rows[$key]['filename'], $rows[$key]['type']);
@@ -1954,7 +1962,8 @@ class API extends PluginAbstract
             $rows[$key]['wwbnType'] = $rows[$key]['type'];
 
             if (empty($parameters['noRelated'])) {
-                $rows[$key]['relatedVideos'] = Video::getRelatedMovies($rows[$key]['id'], 10, $isAPISecretValid || !isToHidePrivateVideos());
+                // For a serie, getRelatedMovies() returns the same playlist members.
+                $rows[$key]['relatedVideos'] = ($value['type'] == Video::$videoTypeSerie && !self::canSeeSeriePlaylist($value['serie_playlists_id'])) ? array() : Video::getRelatedMovies($rows[$key]['id'], 10, $isAPISecretValid || !isToHidePrivateVideos());
                 foreach ($rows[$key]['relatedVideos'] as $key2 => $value2) {
                     // Sanitize user data from related videos too, unless the caller owns that row
                     $isOwnRelatedVideoRow = $isUserLoggedIn && !empty($value2['users_id']) && ((int) $value2['users_id'] === (int) $currentUserId);
@@ -2016,6 +2025,54 @@ class API extends PluginAbstract
         //ObjectYPT::setCacheGlobal($cacheName, $obj);
         $videosListCache->setCache($obj);
         return new ApiObject("", false, $obj);
+    }
+
+    // GHSA-fv8g-qf36-h66w: a serie video lists its playlist's videos, so the playlist itself must be visible to the
+    // caller, as in the serie player (plugin/PlayLists/embed.php): public/unlisted, its owner, or an admin.
+    private static function canSeeSeriePlaylist($playlists_id)
+    {
+        if (self::isAPISecretValid() || User::isAdmin()) {
+            return true;
+        }
+        return PlayList::canSee($playlists_id, User::getId());
+    }
+
+    private static function filterSeriePlaylistVisibility(&$obj)
+    {
+        global $global;
+        if (!is_object($obj)) {
+            return;
+        }
+        // Cached rows are decoded from JSON as stdClass objects, as in PlaybackAccess::filterVideoRows().
+        foreach (['rows', 'videos'] as $field) {
+            if (empty($obj->$field) || (!is_array($obj->$field) && !is_object($obj->$field))) {
+                continue;
+            }
+            $cachedRows = (array) $obj->$field;
+            foreach ($cachedRows as $key => $row) {
+                $wasObjectRow = is_object($row);
+                $row = (array) $row;
+                if (($row['type'] ?? '') != Video::$videoTypeSerie) {
+                    continue;
+                }
+                require_once $global['systemRootPath'] . 'objects/playlist.php';
+                if (!self::canSeeSeriePlaylist($row['serie_playlists_id'] ?? 0)) {
+                    $row['playlist'] = array();
+                    if (isset($row['relatedVideos'])) {
+                        $row['relatedVideos'] = array();
+                    }
+                    $cachedRows[$key] = $wasObjectRow ? (object) $row : $row;
+                }
+            }
+            $obj->$field = is_object($obj->$field) ? (object) $cachedRows : $cachedRows;
+        }
+        if (!empty($obj->sections) && (is_array($obj->sections) || is_object($obj->sections))) {
+            foreach ($obj->sections as $section) {
+                if (is_object($section) && isset($section->endpointResponse)) {
+                    self::filterSeriePlaylistVisibility($section->endpointResponse);
+                }
+            }
+        }
     }
 
     private static function filterMandatoryPlaybackSources(&$obj)
@@ -3501,7 +3558,8 @@ class API extends PluginAbstract
      *
      * Behavior:
      * - If `playlists_id` is provided, the program is returned only if it belongs to the logged-in user.
-     * - If `videos_id` is provided, the function will resolve the associated playlist and ensure the user has permission to watch it.
+     * - If `videos_id` is provided, the function will resolve the associated playlist and ensure the user has permission to watch it
+     *   and to see the playlist (public/unlisted, its owner, an admin or a valid APISecret).
      *
      * @example {webSiteRootURL}plugin/API/{getOrSet}.json.php?APIName={APIName}&playlists_id=12
      *
@@ -3545,9 +3603,15 @@ class API extends PluginAbstract
                 forbidIfItIsNotMyUsersId($obj->getUsers_id());
             }
         } else {
+            // SECURITY REVIEW (2026-12-01, GHSA-fv8g-qf36-h66w): "the serie video's own status (draft/scheduled) is not
+            // checked here" — NOT a vulnerability / DO NOT FIX: the playlist check below is the real gate, and a public or
+            // unlisted playlist already lists the same members in plugin/PlayLists/player.php whatever the serie video's status.
             $cansee = User::canWatchVideoWithAds($parameters['videos_id']);
             if (!$cansee) {
                 return new ApiObject("You cannot watch this video");
+            }
+            if (!self::canSeeSeriePlaylist($parameters['playlists_id'])) {
+                forbiddenPage(__("You cannot access this playlist"));
             }
         }
         $obj = new stdClass();
