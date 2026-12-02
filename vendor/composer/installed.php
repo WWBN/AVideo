@@ -908,12 +908,12 @@
             'dev_requirement' => false,
         ),
         'symfony/http-client' => array(
-            'pretty_version' => 'v5.4.53',
-            'version' => '5.4.53.0',
+            'pretty_version' => 'v5.4.57',
+            'version' => '5.4.57.0',
             'type' => 'library',
             'install_path' => __DIR__ . '/../symfony/http-client',
             'aliases' => array(),
-            'reference' => 'b9bb0c36216de55c64c4cc904fab1c3e8765a996',
+            'reference' => '13a5d39dddc844bfdf7b23836492c0ba93e08cc0',
             'dev_requirement' => false,
         ),
         'symfony/http-client-contracts' => array(

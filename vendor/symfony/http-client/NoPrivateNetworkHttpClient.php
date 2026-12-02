@@ -25,6 +25,9 @@ use Symfony\Contracts\Service\ResetInterface;
 /**
  * Decorator that blocks requests to private networks by default.
  *
+ * Behind an HTTP proxy, the proxy resolves the hosts of the requests itself,
+ * so it must block private destinations on its own.
+ *
  * @author Hallison Boaventura <hallisonboaventura@gmail.com>
  * @author Nicolas Grekas <p@tchwork.com>
  */
@@ -37,27 +40,37 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, LoggerAwa
         '127.0.0.0/8',
         '10.0.0.0/8',
         '192.168.0.0/16',
+        '192.0.2.0/24',    // Documentation Ranges TEST-NET-1 (RFC 5737)
+        '198.51.100.0/24', // Documentation Ranges TEST-NET-2 (RFC 5737)
+        '203.0.113.0/24',  // Documentation Ranges TEST-NET-3 (RFC 5737)
         '172.16.0.0/12',
         '169.254.0.0/16',
+        '198.18.0.0/15',   // IPv4 Benchmarking (RFC 2544)
         '0.0.0.0/8',
         '240.0.0.0/4',
+        '100.64.0.0/10',   // Shared Address Space (RFC 6598)
         '::1/128',
         'fc00::/7',
         'fe80::/10',
+        'fec0::/10',       // Site-Local Addresses, deprecated by RFC 3879
         '::ffff:0:0/96',
         '::/128',
         '::/96',
         '2002::/16',
         '2001::/32',
+        '2001:db8::/32',   // Documentation Ranges (RFC 3849)
+        '2001:2::/48',     // IPv6 Benchmarking (RFC 5180 and corrections)
         '64:ff9b::/96',
         '64:ff9b:1::/48',
     ];
 
     private $defaultOptions = self::OPTIONS_DEFAULTS;
+    private $configuredOptions = [];
     private $client;
     private $subnets;
     private $ipFlags;
     private $dnsCache;
+    private $noAuthOptions = ['auth_basic' => null, 'auth_bearer' => null];
 
     /**
      * @param string|array|null $subnets String or array of subnets using CIDR notation that should be considered private.
@@ -88,8 +101,21 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, LoggerAwa
 
         $this->client = $client;
         $this->subnets = null !== $subnets ? (array) $subnets : null;
+
+        if (\FILTER_FLAG_IPV6 === $ipFlags) {
+            // Block IPv4-mapped addresses too, since they reach IPv4 hosts
+            $this->subnets[] = '::ffff:0:0/96';
+        }
+
         $this->ipFlags = $ipFlags;
         $this->dnsCache = new \ArrayObject();
+
+        try {
+            $client->withOptions(['auth_ntlm' => null]);
+            $this->noAuthOptions['auth_ntlm'] = null;
+        } catch (\InvalidArgumentException $e) {
+            // The decorated client doesn't support NTLM
+        }
     }
 
     /**
@@ -97,9 +123,19 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, LoggerAwa
      */
     public function request(string $method, string $url, array $options = []): ResponseInterface
     {
+        $givenOptions = $options;
         [$url, $options] = self::prepareRequest($method, $url, $options, $this->defaultOptions, true);
 
+        // Pass only the options given to this decorator and the ones it needs, so that the decorated client applies its default options to the others
+        $options = array_intersect_key($options, $givenOptions + $this->configuredOptions + ['headers' => true, 'normalized_headers' => true, 'body' => true, 'resolve' => true, 'max_redirects' => true]);
+
+        if (!isset(self::normalizeHeaders($givenOptions['headers'] ?? [])['accept'])) {
+            unset($options['normalized_headers']['accept']);
+            $options['headers'] = array_merge([], ...array_values($options['normalized_headers']));
+        }
+
         $redirectHeaders = parse_url($url['authority']);
+        $redirectHeaders['scheme'] = $url['scheme'];
         $host = $redirectHeaders['host'];
         $url = implode('', $url);
         $dnsCache = $this->dnsCache;
@@ -125,6 +161,8 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, LoggerAwa
             return new AsyncResponse($this->client, $method, $url, $options);
         }
 
+        // $url already contains the query: it must not be added again to redirect targets
+        unset($options['query']);
         $options['max_redirects'] = 0;
         $redirectHeaders['with_auth'] = $redirectHeaders['no_auth'] = $options['headers'];
 
@@ -134,7 +172,9 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, LoggerAwa
             });
         }
 
-        return new AsyncResponse($this->client, $method, $url, $options, static function (ChunkInterface $chunk, AsyncContext $context) use (&$method, &$options, $maxRedirects, &$redirectHeaders, $subnets, $ipFlags, $dnsCache): \Generator {
+        $noAuthOptions = $this->noAuthOptions;
+
+        return new AsyncResponse($this->client, $method, $url, $options, static function (ChunkInterface $chunk, AsyncContext $context) use (&$method, &$options, $maxRedirects, &$redirectHeaders, $noAuthOptions, $subnets, $ipFlags, $dnsCache): \Generator {
             if (null !== $chunk->getError() || $chunk->isTimeout() || !$chunk->isFirst()) {
                 yield $chunk;
 
@@ -164,19 +204,25 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, LoggerAwa
                     $filterContentHeaders = static function ($h) {
                         return 0 !== stripos($h, 'Content-Length:') && 0 !== stripos($h, 'Content-Type:') && 0 !== stripos($h, 'Transfer-Encoding:');
                     };
-                    $options['header'] = array_filter($options['header'], $filterContentHeaders);
+                    $options['headers'] = array_filter($options['headers'], $filterContentHeaders);
                     $redirectHeaders['no_auth'] = array_filter($redirectHeaders['no_auth'], $filterContentHeaders);
                     $redirectHeaders['with_auth'] = array_filter($redirectHeaders['with_auth'], $filterContentHeaders);
                 }
             }
 
-            // Authorization and Cookie headers MUST NOT follow except for the initial host name
-            $options['headers'] = $redirectHeaders['host'] === $host ? $redirectHeaders['with_auth'] : $redirectHeaders['no_auth'];
+            // Authorization and Cookie headers MUST NOT follow except for the initial scheme, host and port
+            $port = parse_url($url, \PHP_URL_PORT);
+            $sameOrigin = parse_url($url, \PHP_URL_SCHEME).':' === $redirectHeaders['scheme'] && $redirectHeaders['host'] === $host && ($redirectHeaders['port'] ?? null) === $port;
+            $options['headers'] = $sameOrigin ? $redirectHeaders['with_auth'] : $redirectHeaders['no_auth'];
 
             static $redirectCount = 0;
             $context->setInfo('redirect_count', ++$redirectCount);
 
-            $context->replaceRequest($method, $url, $options);
+            // The decorated client must not add its default credentials either
+            $context->replaceRequest($method, $url, $sameOrigin ? $options : [
+                'headers' => $options['headers'] + ['Authorization' => [], 'Cookie' => []],
+                'extra' => ['skip_default_credentials' => true] + ($options['extra'] ?? []),
+            ] + $noAuthOptions + $options);
 
             if ($redirectCount >= $maxRedirects) {
                 $context->passthru();
@@ -202,6 +248,7 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, LoggerAwa
         $clone = clone $this;
         $clone->client = $this->client->withOptions($options);
         $clone->defaultOptions = self::mergeDefaultOptions($options, $this->defaultOptions);
+        $clone->configuredOptions = $options + $this->configuredOptions;
 
         return $clone;
     }
@@ -222,7 +269,7 @@ final class NoPrivateNetworkHttpClient implements HttpClientInterface, LoggerAwa
         }
 
         if ($dnsCache->offsetExists($host)) {
-            return $dnsCache[$host];
+            return $options['resolve'][$host] = $dnsCache[$host];
         }
 
         if ((\FILTER_FLAG_IPV4 & $ipFlags) && $ip = gethostbynamel($host)) {
