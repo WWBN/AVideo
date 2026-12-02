@@ -1249,7 +1249,8 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         var externalOptionsObject = {};
         $('.externalOptions').each(function(i, obj) {
             var name = $(this).attr('id');
-            eval('externalOptionsObject.' + name + '="' + $(this).val() + '"');
+            // The stored value comes from videos.externalOptions, which the video owner can set (GHSA-m8f6-j929-7gm2): never build code from it.
+            externalOptionsObject[name] = $(this).val();
         });
         var externalOptions = JSON.stringify(externalOptionsObject);
         console.trace();
@@ -1968,7 +1969,12 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                         } else {
                             nextVideoTitle = row.next_video.title;
                         }
-                        nextIsSet = "<span class='label label-success' data-toggle='tooltip' title='" + row.next_video.title + "'>Next video: " + nextVideoTitle + "</span>";
+                        var nextVideoLabel = document.createElement('span');
+                        nextVideoLabel.className = 'label label-success';
+                        nextVideoLabel.setAttribute('data-toggle', 'tooltip');
+                        nextVideoLabel.title = row.next_video.title;
+                        nextVideoLabel.textContent = 'Next video: ' + nextVideoTitle;
+                        nextIsSet = nextVideoLabel.outerHTML;
                     }
 
                     var suggestBtn = '';
