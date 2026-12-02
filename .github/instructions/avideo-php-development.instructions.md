@@ -221,6 +221,9 @@ Key utility functions to reuse (check `objects/functions*.php` before writing ne
 - Use static methods for "current user" lookups (following `User::isAdmin()` pattern).
 - Do not add a new class if existing classes already cover the need.
 - Do not create standalone helper classes when a global function already exists.
+- A value used in more than one place (type/status codes and similar) is a class constant on the owning class
+  (e.g. `LiveLinksTable::TYPE_LOGGED_ONLY`), also in form `<option value>` markup and test stubs. Reuse an existing
+  constant first (`Video::SORT_TYPE_*`); leave literals in released SQL migrations unchanged.
 
 ---
 

@@ -5,6 +5,10 @@ require_once dirname(__FILE__) . '/../../../objects/user.php';
 
 class LiveLinksTable extends ObjectYPT {
 
+    const TYPE_PUBLIC = 'public';
+    const TYPE_UNLISTED = 'unlisted';
+    const TYPE_LOGGED_ONLY = 'logged_only';
+
     protected $id, $title, $description, $link, $start_date, $end_date, $type, $status, $users_id, $categories_id, $timezone, $start_php_time, $end_php_time;
     protected $isRebroadcast;
 

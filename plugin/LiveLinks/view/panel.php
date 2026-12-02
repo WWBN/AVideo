@@ -91,9 +91,9 @@ $obj = AVideoPlugin::getDataObject("LiveLinks");
                                     <div class="form-group col-sm-6">
                                         <label for="linkType"><?php echo __("Type"); ?>:</label>
                                         <select class="form-control input-sm" name="type" id="linkType">
-                                            <option value="public"><?php echo __("Public"); ?></option>
-                                            <option value="unlisted"><?php echo __("Unlisted"); ?></option>
-                                            <option value="logged_only"><?php echo __("Logged Users Only"); ?></option>
+                                            <option value="<?php echo LiveLinksTable::TYPE_PUBLIC; ?>"><?php echo __("Public"); ?></option>
+                                            <option value="<?php echo LiveLinksTable::TYPE_UNLISTED; ?>"><?php echo __("Unlisted"); ?></option>
+                                            <option value="<?php echo LiveLinksTable::TYPE_LOGGED_ONLY; ?>"><?php echo __("Logged Users Only"); ?></option>
                                         </select>
                                     </div>
                                     <div class="form-group col-sm-6">

@@ -18,7 +18,7 @@ if (!empty($_GET['link'])) {
     $liveLink = new LiveLinksTable($_GET['link']);
 
     $isLiveLink = $liveLink->getId();
-    if ($liveLink->getType() == 'logged_only' && !User::isLogged()) {
+    if ($liveLink->getType() == LiveLinksTable::TYPE_LOGGED_ONLY && !User::isLogged()) {
         die('Link for logged only');
     }
 

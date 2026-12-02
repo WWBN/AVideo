@@ -12,6 +12,10 @@ if ($t['id'] > 0) {
     if(!LiveLinks::userCanWatch(User::getId(), $t['id'])){
         forbiddenPage('Live is private');
     }
+    // Every includer gets the "Logged Users Only" check, not only view/Live.php (GHSA-jxh2-j9xc-6w68).
+    if ($liveLinkObj->getType() == LiveLinksTable::TYPE_LOGGED_ONLY && !User::isLogged()) {
+        forbiddenPage('Link for logged only');
+    }
 } else {
     // dynamic links (play.php?url=) carry the raw request URL; stored links are filtered by security.php
     $liveLink = isValidURL($t['link']) ? $t['link'] : '';

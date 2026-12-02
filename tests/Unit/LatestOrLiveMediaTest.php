@@ -14,8 +14,11 @@ class LiveLinks
 }
 class LiveLinksTable
 {
+    const TYPE_PUBLIC = 'public';
+    const TYPE_LOGGED_ONLY = 'logged_only';
     public function __construct($id) {}
     public function getEnd_date() { return date('Y-m-d H:i:s', time() + 3600); }
+    public function getType() { return self::TYPE_PUBLIC; }
 }
 class User { public static function getId() { return 7; } }
 class Video { public static $iframeAllowAttributes = 'allow="autoplay; fullscreen"'; }

@@ -164,10 +164,10 @@ class LiveLinks extends PluginAbstract {
         $array = array();
         foreach ($rows as $value) {
 
-            if ($value['type'] == 'unlisted') {
+            if ($value['type'] == LiveLinksTable::TYPE_UNLISTED) {
                 continue;
             }
-            if ($value['type'] == 'logged_only') {
+            if ($value['type'] == LiveLinksTable::TYPE_LOGGED_ONLY) {
                 if (!User::isLogged()) {
                     continue;
                 }

@@ -160,7 +160,19 @@ if (!$liveFound && AVideoPlugin::isEnabledByName('LiveLinks')) {
     $_POST['rowCount'] = 1;
     $_POST['sort']['created'] = 'DESC';
     $liveVideo = LiveLinks::getAllActive(false, true, false, $users_id, $categories_id);
-    $video = !empty($liveVideo) ? $liveVideo[0] : false;
+    $video = false;
+    // Skip links this viewer may not watch, like plugin/LiveLinks/view/Live.php does, so the widget
+    // falls back to the next link or to a video (GHSA-jxh2-j9xc-6w68: "Logged Users Only" links).
+    foreach ($liveVideo as $liveLinkRow) {
+        if ($liveLinkRow['type'] == LiveLinksTable::TYPE_LOGGED_ONLY && !User::isLogged()) {
+            continue;
+        }
+        if (!LiveLinks::userCanWatch(User::getId(), $liveLinkRow['id'])) {
+            continue;
+        }
+        $video = $liveLinkRow;
+        break;
+    }
     if (!empty($video) && !empty($video['link']) && isValidURL($video['link'])) {
         $poster = LiveLinks::getImage($video['id']);
         $sources = "<source src=\"{$video['link']}\" type=\"application/x-mpegURL\">";
