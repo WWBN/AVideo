@@ -6,6 +6,9 @@ if (!User::isAdmin()) {
     header("Location: {$global['webSiteRootURL']}?error=" . __("You can not manager plugin logo overlay"));
     exit;
 }
+// this file doesn't match the *.json.php pattern autoCSRFGuard() protects automatically (include_config.php)
+forbidIfIsUntrustedRequest("PredefinedCategory::editorSave");
+forbidIfNotPost();
 header('Content-Type: application/json');
 require_once $global['systemRootPath'] . 'plugin/PredefinedCategory/PredefinedCategory.php';
 
