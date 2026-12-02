@@ -270,7 +270,9 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   client-chosen `MSG_BATCH`. Presence data (`selfURI` from the token, which anonymous callers choose via
   `webSocketSelfURI`; `page_title`, raw on the Node path) reaches the admin panel unfiltered, so
   `updateSocketUserCard()` escapes it and keeps only http(s)/relative links (GHSA-87w3-h5xx-x49x).
-  Covered by `plugin/YPTSocket/tests/client.test.js` (`node --test`).
+  Covered by `plugin/YPTSocket/tests/client.test.js` (`node --test`). `sendSocketMessage(..., 0)` /
+  `sendSocketMessageToAll()` reach every socket, including anonymous ones (`getWebSocket.json.php` is public): send
+  only the fields the callback reads, never a DB row (e.g. `Live::getSendViewersSocketMessage()`, GHSA-63r9-79gw-7r9m).
 - **HLS / VideoHLS**: HLS packaging, encryption keys, and download protection
   (`plugin/VideoHLS/`) gate access to on-demand and live content; do not weaken key/token checks
   when touching this path.

@@ -321,9 +321,9 @@ class Message implements MessageComponentInterface
                     $this->msgToResourceId($json, $json['resourceId']);
                 } else if (!empty($json['to_users_id'])) {
                     $this->msgToUsers_id($json, $json['to_users_id']);
-                } else if (!empty($json['json']['redirectLive'])) {
-                    _log_message("onMessage:msgToAllSameLive: " . json_encode($json));
-                    $this->msgToAllSameLive($json['json']['redirectLive']['live_key'], $json['json']['redirectLive']['live_servers_id'], $json);
+                } else if (is_array($json['json'] ?? null) && array_key_exists('redirectLive', $json['json'])) {
+                    _log_message("onMessage:redirectLive: " . json_encode($json));
+                    $this->msgRedirectLive($json);
                 } else {
                     $this->msgToAll($json);
                 }
@@ -704,6 +704,21 @@ class Message implements MessageComponentInterface
             }
             $this->msgToResourceId($msg, $client['resourceId'], \SocketMessageType::ON_VIDEO_MSG, $totals);
         }
+    }
+
+    private function msgRedirectLive($json)
+    {
+        $redirect = $json['json']['redirectLive'] ?? null;
+        if (empty($redirect) || !is_array($redirect) || (isset($redirect['live_key']) && !is_scalar($redirect['live_key']))) {
+            return false;
+        }
+        if (empty($redirect['live_key'])) {
+            // Send Viewers no longer puts the stream key in the message (GHSA-63r9-79gw-7r9m). Like the Node server,
+            // send it to every client; each page acts on it only when users_id is the owner of the live it shows.
+            // Batch delivery preserves nested envelopes, so queue only callback data, never the sender's token.
+            return $this->msgToAll(['callback' => $json['callback'] ?? '', 'msg' => $json['json']]);
+        }
+        return $this->msgToAllSameLive($redirect['live_key'], $redirect['live_servers_id'] ?? 0, $json);
     }
 
     public function msgToAllSameLive($live_key, $live_servers_id, $msg)

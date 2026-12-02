@@ -193,6 +193,80 @@ function userCardBrowser() {
     return { ...env, appended };
 }
 
+function liveRedirectBrowser() {
+    const env = browser(), dialogs = [];
+    let confirmation, intervals = 0;
+    env.c.URL = URL;
+    Object.assign(env.c.webSocketTypes, { UNDEFINED: 'UNDEFINED', ON_VIDEO_MSG: 'ON_VIDEO_MSG',
+        ON_LIVE_MSG: 'ON_LIVE_MSG', NEW_CONNECTION: 'NEW_CONNECTION', NEW_DISCONNECTION: 'NEW_DISCONNECTION' });
+    env.c.window.location = { href: 'https://test.invalid/live/0/owner' };
+    env.c.document.addEventListener = () => {};
+    env.c.__ = value => value;
+    env.c.isLive = () => ({ users_id: 9 });
+    const jq = env.c.$;
+    env.c.$ = selector => selector === '<div>' ? {
+        text(value) { this.value = value == null ? '' : String(value); return this; },
+        html() { return this.value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    } : jq(selector);
+    env.c.setInterval = () => ++intervals;
+    env.c.clearInterval = () => {};
+    env.c.avideoConfirmHTML = html => {
+        dialogs.push(html);
+        return { then(callback) { confirmation = callback; } };
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../Live/view/socket.js'), 'utf8'), env.c);
+    env.c.window.redirectLive = env.c.redirectLive;
+    return { ...env, dialogs, confirm: value => confirmation(value), intervals: () => intervals };
+}
+
+test('minimal live redirects display text safely and navigate only after confirmation', () => {
+    const { c, dialogs, confirm, intervals } = liveRedirectBrowser();
+    const viewerUrl = 'https://example.invalid/next?q=<b>next</b>&label=&lt;next&gt;';
+    c.processSocketJson({ type: 'MSG_TO_ALL', callback: 'redirectLive', msg: { redirectLive: {
+        viewerUrl, customMessage: '<img src=x onerror=1> &lt;b&gt;', users_id: 9,
+        live_servers_id: 3, row: { users_id: 9 }
+    } } });
+    assert.equal(dialogs.length, 1);
+    assert.match(dialogs[0], /&lt;img src=x onerror=1&gt; &amp;lt;b&amp;gt;/);
+    assert.ok(dialogs[0].includes(new URL(viewerUrl).href));
+    assert.doesNotMatch(dialogs[0], /<img|<b>next/);
+    assert.equal(intervals(), 0);
+    confirm(false);
+    assert.equal(c.window.location.href, 'https://test.invalid/live/0/owner');
+    confirm(true);
+    assert.equal(c.window.location.href, new URL(viewerUrl).href);
+});
+
+test('redirect callbacks ignore another live owner and unsupported destination protocols', () => {
+    const { c, dialogs, intervals } = liveRedirectBrowser();
+    for (const redirectLive of [
+        { viewerUrl: 'https://example.invalid/next', users_id: 8 },
+        { viewerUrl: 'javascript:alert(1)', users_id: 9 },
+        { viewerUrl: 'data:text/html,example', users_id: 9 }
+    ]) {
+        c.processSocketJson({ type: 'MSG_TO_ALL', callback: 'redirectLive', msg: { redirectLive } });
+    }
+    assert.equal(dialogs.length, 0);
+    assert.equal(intervals(), 0);
+});
+
+test('legacy broadcast batches dispatch the canonical redirect callback data', () => {
+    const { c, dialogs, legacy, intervals } = liveRedirectBrowser();
+    c.useSocketIO = false;
+    c.socketConnectOld();
+    const ws = legacy[0];
+    ws.readyState = 1;
+    ws.onopen();
+    ws.onmessage({ data: JSON.stringify({ type: 'MSG_TO_ALL', msg: [{ type: 'UNDEFINED', msg: {
+        callback: 'redirectLive', msg: { redirectLive: {
+            viewerUrl: 'https://example.invalid/next', customMessage: 'Watch next', users_id: 9
+        } }
+    } }] }) });
+    assert.equal(dialogs.length, 1);
+    assert.match(dialogs[0], /Watch next/);
+    assert.equal(intervals(), 0);
+});
+
 test('presence card escapes selfURI, page_title and user name relayed from the socket token (GHSA-87w3-h5xx-x49x)', async () => {
     const { c, appended } = userCardBrowser(); const hrefs = new Set();
     await c.updateSocketUserCard({ users_id: '5', resourceId: 'r1', user_name: '<b>name</b>', page_title: '<img src=x onerror=1>',

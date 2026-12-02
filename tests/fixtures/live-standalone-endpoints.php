@@ -13,6 +13,10 @@ class EndpointState
     public static $callbackToken;
     public static $body = '';
     public static $transmissions = [];
+    public static $keyRowExtra = [];
+    public static $socketMessages = [];
+    public static $keyExists = true;
+    public static $redirectCustomUrl = [];
 }
 
 class AVideoLog
@@ -44,6 +48,7 @@ class User
     public static function getId() { return 5; }
     public static function canStream() { return true; }
     public static function isAdmin() { return EndpointState::$admin; }
+    public static function getRedirectCustomUrl($id) { return EndpointState::$redirectCustomUrl; }
 }
 
 class LiveTransmition
@@ -52,7 +57,7 @@ class LiveTransmition
     public function loadByKey($key) {}
     public function getUsers_id() { return EndpointState::$owner; }
     public static function resetTransmitionKey($id) { return 'new-fixture-key'; }
-    public static function keyExists($key) { return ['users_id' => EndpointState::$owner]; }
+    public static function keyExists($key) { return EndpointState::$keyExists ? array_merge(['users_id' => EndpointState::$owner], EndpointState::$keyRowExtra) : false; }
     public static function createTransmitionIfNeed($id)
     {
         EndpointState::$transmissions[] = $id;
@@ -99,7 +104,11 @@ function isValidURL($url) { return filter_var($url, FILTER_VALIDATE_URL) !== fal
 function forbidIfNotPost() {}
 function forbidIfInvalidToken() {}
 function forbiddenPage($message) { throw new ForbiddenEndpoint($message); }
-function sendSocketMessage(...$args) { return true; }
+function sendSocketMessage(...$args)
+{
+    EndpointState::$socketMessages[] = $args;
+    return true;
+}
 function sanitizeRestreamFifoConfig($config) { return $config; }
 function _json_encode($value) { return json_encode($value); }
 function php_sapi_name() { return 'fpm-fcgi'; }

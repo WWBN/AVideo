@@ -31,7 +31,9 @@ $obj->customMessage = $_REQUEST['customMessage'];
 $obj->live_key = $_REQUEST['live_key'];
 $obj->live_servers_id = intval(@$_REQUEST['live_servers_id']);
 
-$obj->sendSocketMessage = sendSocketMessage(array('redirectLive'=>$obj), 'redirectLive', 0);
+// The socket message goes to every connected client; the full $row stays in the owner's response only.
+$socketMessage = Live::getSendViewersSocketMessage($row['users_id'], $obj->viewerUrl, $obj->customMessage, $obj->live_servers_id);
+$obj->sendSocketMessage = sendSocketMessage($socketMessage, 'redirectLive', 0);
 
 $obj->msg = '';
 $obj->error = false;

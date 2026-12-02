@@ -4966,17 +4966,30 @@ Click <a href=\"{link}\">here</a> to join our live.";
                     $lt = new LiveTransmitionHistory($live_transmitions_history_id);
                     $key = $lt->getKey();
                     $row = LiveTransmition::keyExists($key);
-                    $obj = new stdClass();
-                    $obj->row = $row;
-                    $obj->viewerUrl = $custom['url'];
-                    $obj->customMessage = $custom['msg'];
-                    $obj->live_key = $key;
-                    $obj->live_servers_id = intval($live_servers_id);
-                    $obj->sendSocketMessage = sendSocketMessage(array('redirectLive' => $obj), 'redirectLive', 0);
-                    _error_log('on_publish_done::redirectLive ' . json_encode($obj));
+                    $ownerUsersId = !empty($row['users_id']) ? $row['users_id'] : $users_id;
+                    $message = self::getSendViewersSocketMessage($ownerUsersId, $custom['url'], $custom['msg'] ?? '', $live_servers_id);
+                    $sendSocketMessage = sendSocketMessage($message, 'redirectLive', 0);
+                    _error_log('on_publish_done::redirectLive ' . json_encode(['message' => $message, 'sendSocketMessage' => $sendSocketMessage]));
                 }
             }
         }
+    }
+
+    /**
+     * Socket message for "Send Viewers" and the end-of-live auto redirect. It goes to every connected
+     * socket (anonymous visitors included), so it carries only what redirectLive() needs: never the
+     * LiveTransmition::keyExists() row (owner profile, live password) or the stream key (GHSA-63r9-79gw-7r9m).
+     */
+    public static function getSendViewersSocketMessage($users_id, $viewerUrl, $customMessage, $live_servers_id)
+    {
+        $users_id = intval($users_id);
+        return ['redirectLive' => [
+            'viewerUrl' => (string) $viewerUrl,
+            'customMessage' => (string) $customMessage,
+            'users_id' => $users_id,
+            'live_servers_id' => intval($live_servers_id),
+            'row' => ['users_id' => $users_id],
+        ]];
     }
 
     /**

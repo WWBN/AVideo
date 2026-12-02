@@ -71,6 +71,8 @@ eval('namespace ' . __NAMESPACE__ . '; use stdClass; '
     . productionFunction('plugin/Live/Live.php', 'getStartRecordURL', true)
     . productionFunction('plugin/Live/Live.php', 'getStopRecordURL', true)
     . productionFunction('plugin/Live/Live.php', 'getIsRecording', true)
+    . productionFunction('plugin/Live/Live.php', 'getSendViewersSocketMessage', true)
+    . productionFunction('plugin/Live/Live.php', 'on_publish_done', true)
     . 'public static function getControlOrPublic(...$args) { return "https://live.invalid/control.json.php"; }'
     . 'public static function getAPPName() { return "live"; }'
     . 'public static function getLiveParametersFromKey($key) { return ["cleanKey" => $key]; }'
@@ -100,6 +102,10 @@ class LiveStandAloneTokenTest extends TestCase
         EndpointState::$callbackToken = null;
         EndpointState::$body = '';
         EndpointState::$transmissions = [];
+        EndpointState::$keyRowExtra = [];
+        EndpointState::$socketMessages = [];
+        EndpointState::$keyExists = true;
+        EndpointState::$redirectCustomUrl = [];
     }
 
     protected function tearDown(): void
@@ -198,6 +204,79 @@ class LiveStandAloneTokenTest extends TestCase
         $this->assertStringNotContainsString('token=', $response['dropURL']);
         $this->assertSame('', $response['dropURLResponse']['token']);
         $this->assertCount(1, EndpointState::$fetched);
+    }
+
+    /**
+     * GHSA-63r9-79gw-7r9m: the redirect goes to every connected socket (to_users_id 0, anonymous visitors
+     * included), so it must carry only what redirectLive() reads, never the keyExists() row or the stream key.
+     */
+    public function testSendViewersSocketMessageCarriesOnlyTheRedirectFields()
+    {
+        EndpointState::$keyRowExtra = ['email' => 'owner@example.invalid', 'phone' => '555-0100',
+            'address' => 'Street 1', 'birth_date' => '1990-01-01', 'live_password' => 'live-secret',
+            'key' => 'own-live', 'externalOptions' => '{"x":1}'];
+        $response = runEndpoint('sendViewers.json.php', ['viewerUrl' => 'https://example.invalid/next', 'customMessage' => 'Watch next', 'live_key' => 'own-live', 'live_servers_id' => 3]);
+        $this->assertFalse($response['error']);
+        $this->assertCount(1, EndpointState::$socketMessages);
+        $this->assertSame('owner@example.invalid', $response['row']['email']);
+        $this->assertSame('own-live', $response['live_key']);
+        [$message, $callback, $to] = EndpointState::$socketMessages[0];
+        $this->assertSame('redirectLive', $callback);
+        $this->assertSame(0, $to);
+        $this->assertSame(['redirectLive' => [
+            'viewerUrl' => 'https://example.invalid/next',
+            'customMessage' => 'Watch next',
+            'users_id' => 5,
+            'live_servers_id' => 3,
+            'row' => ['users_id' => 5],
+        ]], $message);
+        $encoded = json_encode($message);
+        foreach (['owner@example.invalid', '555-0100', 'Street 1', '1990-01-01', 'live-secret', 'own-live', 'externalOptions'] as $private) {
+            $this->assertStringNotContainsString($private, $encoded);
+        }
+    }
+
+    public function testAdminSendViewersTargetsTheLiveOwner()
+    {
+        EndpointState::$admin = true;
+        EndpointState::$owner = 9;
+        $response = runEndpoint('sendViewers.json.php', ['viewerUrl' => 'https://example.invalid/next', 'customMessage' => '', 'live_key' => 'foreign-live']);
+        $this->assertFalse($response['error']);
+        $this->assertSame(9, EndpointState::$socketMessages[0][0]['redirectLive']['users_id']);
+    }
+
+    public function testAutoRedirectAtEndOfLiveUsesTheSameMinimalMessage()
+    {
+        EndpointState::$owner = 9;
+        EndpointState::$keyRowExtra = ['email' => 'owner@example.invalid', 'live_password' => 'live-secret', 'key' => 'own-live'];
+        EndpointState::$redirectCustomUrl = ['url' => 'https://example.invalid/next', 'msg' => 'Watch next', 'autoRedirect' => 1];
+        (new Live())->on_publish_done(43, 5, 'own-live', 3);
+        $this->assertSame([[Live::getSendViewersSocketMessage(9, 'https://example.invalid/next', 'Watch next', 3), 'redirectLive', 0]], EndpointState::$socketMessages);
+    }
+
+    public function testAutoRedirectFallsBackToHistoryOwnerWithoutAMessageOrCurrentKey()
+    {
+        EndpointState::$keyExists = false;
+        EndpointState::$redirectCustomUrl = ['url' => 'https://example.invalid/next', 'autoRedirect' => 1];
+        (new Live())->on_publish_done(43, 9, 'old-live', 3);
+        $this->assertSame([[Live::getSendViewersSocketMessage(9, 'https://example.invalid/next', '', 3), 'redirectLive', 0]], EndpointState::$socketMessages);
+    }
+
+    public function testAutoRedirectRequiresAnEnabledSettingAndAValidUrl()
+    {
+        foreach ([['url' => 'https://example.invalid/next', 'autoRedirect' => 0], ['url' => '', 'autoRedirect' => 1]] as $settings) {
+            EndpointState::$redirectCustomUrl = $settings;
+            (new Live())->on_publish_done(43, 5, 'own-live', 3);
+        }
+        $this->assertSame([], EndpointState::$socketMessages);
+    }
+
+    public function testAutoRedirectSourceUsesTheMessageBuilder()
+    {
+        $source = productionFunction('plugin/Live/Live.php', 'on_publish_done', true);
+        $this->assertStringContainsString('self::getSendViewersSocketMessage(', $source);
+        $this->assertStringNotContainsString('->row = $row', $source);
+        $this->assertDoesNotMatchRegularExpression('/sendSocketMessage\(\s*array\(\s*[\'"]redirectLive/', $source);
     }
 
     public function testForeignLiveCannotObtainAControlToken()
