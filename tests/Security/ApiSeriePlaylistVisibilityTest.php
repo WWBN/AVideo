@@ -134,8 +134,11 @@ if (!preg_match('/\$rows\[\$key\]\[\'playlist\'\] = ([^;]+);/', $seriePlaylistSo
 if (!preg_match('/\$rows\[\$key\]\[\'relatedVideos\'\] = ([^;]+);/', $seriePlaylistSource, $serieRelatedAssignment)) {
     throw new \RuntimeException('Production related videos assignment not found');
 }
+eval('namespace ' . __NAMESPACE__ . '; ' . $seriePlaylistExtract('objects/functionsSecurity.php', 'function getSensitiveUserFields()'));
+eval('namespace ' . __NAMESPACE__ . '; ' . $seriePlaylistExtract('objects/functionsSecurity.php', 'function removeSensitiveUserFields(&$data)'));
 eval('namespace ' . __NAMESPACE__ . '; use stdClass; class API {
     public static function isAPISecretValid() { return SeriePlaylistState::$apiSecret; } '
+    . $seriePlaylistExtract('plugin/API/API.php', 'private static function removeSensitiveUserFieldsFromVideoRows($videos)')
     . $seriePlaylistExtract('plugin/API/API.php', 'public function get($parameters)')
     . $seriePlaylistExtract('plugin/API/API.php', 'private static function canSeeSeriePlaylist($playlists_id)')
     . $seriePlaylistExtract('plugin/API/API.php', 'private static function filterSeriePlaylistVisibility(&$obj)')

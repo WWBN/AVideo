@@ -197,8 +197,11 @@ eval('namespace ' . __NAMESPACE__ . '; class PlayLists {
     ' . $apiVideoFromProgramExtract('plugin/PlayLists/PlayLists.php', 'static function getOnlyVideosAndAudioIDFromPlaylistLight(') . '
     ' . $apiVideoFromProgramExtract('plugin/PlayLists/PlayLists.php', 'static function videosToPlaylist(') . '
 }');
+eval('namespace ' . __NAMESPACE__ . '; ' . $apiVideoFromProgramExtract('objects/functionsSecurity.php', 'function getSensitiveUserFields()'));
+eval('namespace ' . __NAMESPACE__ . '; ' . $apiVideoFromProgramExtract('objects/functionsSecurity.php', 'function removeSensitiveUserFields(&$data)'));
 eval('namespace ' . __NAMESPACE__ . '; use stdClass; class API {
     public static function isAPISecretValid() { return ApiVideoFromProgramState::$apiSecret; } '
+    . $apiVideoFromProgramExtract('plugin/API/API.php', 'private static function removeSensitiveUserFieldsFromVideoRows($videos)')
     . $apiVideoFromProgramExtract('plugin/API/API.php', 'private static function filterVideoSources(&$row, $parameters, $hasAPISecret)')
     . $apiVideoFromProgramExtract('plugin/API/API.php', 'private static function filterVideosCallerCanPlay($videos, $parameters)')
     . $apiVideoFromProgramExtract('plugin/API/API.php', 'public function get_api_video_from_program($parameters)')

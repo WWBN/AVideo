@@ -829,6 +829,7 @@ class API extends PluginAbstract
             $parameters['channel_link'] = $user->getChannelLink();
         }
 
+        $videos = self::removeSensitiveUserFieldsFromVideoRows($videos);
         $parameters = array_merge($parameters, PlayLists::videosToPlaylist($videos, @$parameters['index'], !empty($parameters['audioOnly'])));
 
         return new ApiObject("", false, $parameters);
@@ -2106,6 +2107,28 @@ class API extends PluginAbstract
             }
         }
         return $canWatch;
+    }
+
+    /**
+     * Same rule as get_api_video(): rows built from Video::getAllVideos()/getVideo() carry the owner's joined users
+     * columns; keep them only for a valid APISecret or for the caller's own rows (GHSA-4mrv-gh93-hp2h).
+     */
+    private static function removeSensitiveUserFieldsFromVideoRows($videos)
+    {
+        if (!is_array($videos) || self::isAPISecretValid()) {
+            return $videos;
+        }
+        $currentUserId = (int) User::getId();
+        foreach ($videos as $key => $video) {
+            if (!is_array($video)) {
+                continue;
+            }
+            if (!empty($currentUserId) && !empty($video['users_id']) && (int) $video['users_id'] === $currentUserId) {
+                continue;
+            }
+            removeSensitiveUserFields($videos[$key]);
+        }
+        return $videos;
     }
 
     // GHSA-pgj9-m954-xp7q: PlayLists::videosToPlaylist() adds each video's playable file (path/mp3), so the site catalog
@@ -3620,7 +3643,7 @@ class API extends PluginAbstract
         // reduces video_password to a ''/'1' flag. If re-reported, see the advisory thread instead of re-patching.
         // SECURITY REVIEW (2026-11-30, GHSA-pgj9-m954-xp7q): password members keep their files here — NOT a vulnerability /
         // DO NOT FIX, playlist members follow GHSA-28vp-7cqv-jhmq (see get_api_video_from_program).
-        $obj->videos = PlayList::getAllFromPlaylistsID($parameters['playlists_id']);
+        $obj->videos = self::removeSensitiveUserFieldsFromVideoRows(PlayList::getAllFromPlaylistsID($parameters['playlists_id']));
         if (!self::isAPISecretValid()) {
             self::filterMandatoryPlaybackSources($obj);
         }

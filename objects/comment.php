@@ -594,6 +594,8 @@ class Comment {
         $row['total_replies'] = Comment::getTotalComments($row['videos_id'], $row['id']);
         $row['video'] = Video::getVideo($row['videos_id']);
         unset($row['video']['description']);
+        // The video row carries its owner's joined users columns (email, PII, flags); comment readers only use title/link/id (GHSA-4mrv-gh93-hp2h).
+        removeSensitiveUserFields($row['video']);
         $row['poster'] = Video::getImageFromFilename($row['video']['filename']);
         $row['userCanAdminComment'] = Comment::userCanAdminComment($row['id']);
         $row['userCanEditComment'] = Comment::userCanEditComment($row['id']);
