@@ -87,6 +87,7 @@ class Message implements MessageComponentInterface {
         } else {
             $client['selfURI'] = $json->selfURI;
         }
+        $client['selfURI'] = removeSocketSelfURICredentials($client['selfURI']);
         $client['isCommandLine'] = @$wsocketGetVars['isCommandLine'];
         $client['page_title'] = @utf8_encode(@$wsocketGetVars['page_title']);
         $client['ip'] = $json->ip;
@@ -407,6 +408,7 @@ class Message implements MessageComponentInterface {
 
         //$obj['users_uri'] = $return['users_uri'];
         $obj['resourceId'] = $resourceId;
+        // SECURITY REVIEW (2026-12-03, GHSA-8372-493j-w5px): see the comment above dbGetUniqueUsers() in db.php.
         $obj['users_id_online'] = dbGetUniqueUsers();
         $obj['mem'] = Message::$mem;
 

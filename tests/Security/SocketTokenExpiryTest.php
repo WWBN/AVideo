@@ -79,7 +79,7 @@ namespace Tests\Security {
             }
             $source = str_replace("\r\n", "\n", file_get_contents(\APP_ROOT . '/plugin/YPTSocket/functions.php'));
             $code = '';
-            foreach (['getEncryptedInfo', 'getDecryptedInfo', 'verifyTokenSocket', 'refreshSocketAdminTimeout', 'clearSocketAdminTimeout'] as $name) {
+            foreach (['getEncryptedInfo', 'removeSocketSelfURICredentials', 'getDecryptedInfo', 'verifyTokenSocket', 'refreshSocketAdminTimeout', 'clearSocketAdminTimeout'] as $name) {
                 $start = strpos($source, "function {$name}(");
                 self::assertNotFalse($start, "{$name}() not found");
                 $end = strpos($source, "\n}\n", $start);
@@ -124,6 +124,18 @@ namespace Tests\Security {
         {
             $this->assertNotFalse(SocketTokenExpiry\getDecryptedInfo($this->envelope(true, 3600)));
             $this->assertNotFalse(SocketTokenExpiry\getDecryptedInfo($this->envelope(false, 3600)));
+        }
+
+        public function testPreviouslyIssuedTokensAreCleanedBeforeWorkerOrPHPUse()
+        {
+            foreach ([true, false] as $isAdmin) {
+                $info = SocketTokenExpiry\_json_decode(SocketTokenExpiry\decryptString($this->envelope($isAdmin, 3600)));
+                $info->selfURI = '/plugin/Chat2/?room_users_id=5&pass=secret#chat';
+                $decoded = SocketTokenExpiry\getDecryptedInfo(SocketTokenExpiry\encryptString($info));
+                $this->assertSame('/plugin/Chat2/?room_users_id=5#chat', $decoded->selfURI);
+                $this->assertSame($info->from_users_id, $decoded->from_users_id);
+                $this->assertSame($isAdmin, $decoded->isAdmin);
+            }
         }
 
         public function testAdminDeadlineComesFromTheValidatedInnerToken()

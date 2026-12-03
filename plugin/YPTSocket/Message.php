@@ -63,6 +63,7 @@ class Message implements MessageComponentInterface {
         $client['yptDeviceId'] = $json->yptDeviceId;
         $client['client'] = deviceIdToObject($json->yptDeviceId);
         $client['selfURI'] = !empty($wsocketGetVars['webSocketSelfURI']) ? $wsocketGetVars['webSocketSelfURI'] : $json->selfURI;
+        $client['selfURI'] = removeSocketSelfURICredentials($client['selfURI']);
         $client['isCommandLine'] = @$wsocketGetVars['isCommandLine'];
         $client['page_title'] = @utf8_encode(@$wsocketGetVars['page_title']);
         $client['videos_id'] = $json->videos_id;

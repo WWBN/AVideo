@@ -285,6 +285,10 @@ function dbGetTotalConnections() {
     return $result['total'];
 }
 
+// SECURITY REVIEW (2026-12-03, GHSA-8372-493j-w5px): selfURI/page_title of every logged-in user reach all
+// clients (users_id_online) — app login and password recovery parameters are removed when tokens are issued/validated
+// and after PHP handshake URL selection (removeSocketSelfURICredentials()). The page/title presence itself is NOT removed here:
+// the debugAllUsersSocket option shows it to non-admins. Changing that is a product decision, not a local fix.
 function dbGetUniqueUsers() {
     global $db;
     $sql = "SELECT distinct(users_id),

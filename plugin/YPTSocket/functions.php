@@ -23,6 +23,7 @@ function getEncryptedInfo($timeOut = 0, $send_to_uri_pattern = "", $sentFrom = '
     } else {
         $msgObj->selfURI = getSelfURI();
     }
+    $msgObj->selfURI = removeSocketSelfURICredentials($msgObj->selfURI);
     if (empty($msgObj->videos_id)) {
         if (!empty($_REQUEST['webSocketVideos_id'])) {
             $msgObj->videos_id = $_REQUEST['webSocketVideos_id'];
@@ -46,12 +47,54 @@ function getEncryptedInfo($timeOut = 0, $send_to_uri_pattern = "", $sentFrom = '
     return encryptString(json_encode($msgObj));
 }
 
+// The socket server relays selfURI to every connected client (users_id_online), anonymous ones included.
+// App login and password recovery URLs carry credentials (GHSA-8372-493j-w5px).
+// Keep other query fields verbatim: rebuilding them can change socket URI routing.
+function removeSocketSelfURICredentials($selfURI) {
+    if (empty($selfURI) || !is_string($selfURI)) {
+        return $selfURI;
+    }
+    $parts = explode('#', $selfURI, 2);
+    $queryStart = strpos($parts[0], '?');
+    if ($queryStart === false) {
+        return $selfURI;
+    }
+    $query = substr($parts[0], $queryStart + 1);
+    $fields = preg_split('/([' . preg_quote(ini_get('arg_separator.input'), '/') . '])/', $query, -1, PREG_SPLIT_DELIM_CAPTURE);
+    $kept = [];
+    $separator = '';
+    $removed = false;
+    foreach ($fields as $index => $field) {
+        if ($index % 2) {
+            $separator = $field;
+            continue;
+        }
+        // Parse one field at a time so max_input_vars cannot hide a later credential.
+        parse_str($field, $params);
+        if (array_intersect(['pass', 'password', 'encodedPass', 'recoverpass'], array_keys($params))) {
+            $removed = true;
+            continue;
+        }
+        $kept[] = (count($kept) ? $separator : '') . $field;
+    }
+    if (!$removed) {
+        return $selfURI;
+    }
+    $query = implode('', $kept);
+    return substr($parts[0], 0, $queryStart) . ($query !== '' ? '?' . $query : '')
+        . (isset($parts[1]) ? '#' . $parts[1] : '');
+}
+
 function getDecryptedInfo($string) {
     global $global;
     $decriptedString = decryptString($string);
     $json = _json_decode($decriptedString);
     if (!empty($json) && !empty($json->token)) {
         if (verifyTokenSocket($json->token, !empty($json->isAdmin))) {
+            // Previously issued tokens can still be held by long-lived mobile clients.
+            if (isset($json->selfURI)) {
+                $json->selfURI = removeSocketSelfURICredentials($json->selfURI);
+            }
             if (!empty($json->isAdmin)) {
                 $json->socketTokenExpiresAt = (int) _json_decode(decryptString($json->token))->timeout;
             }
