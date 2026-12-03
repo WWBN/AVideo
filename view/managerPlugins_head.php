@@ -10,6 +10,7 @@ if (!User::isAdmin()) {
 }
 require_once $global['systemRootPath'] . 'objects/plugin.php';
 ?>
+<link href="<?php echo getURL('view/css/pluginParametersForm.css'); ?>" rel="stylesheet" type="text/css"/>
 <style>
     .panel:hover { box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4), 0 1px 5px rgba(130, 130, 130, 0.35); }
 

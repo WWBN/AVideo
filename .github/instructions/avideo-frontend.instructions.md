@@ -260,6 +260,8 @@ $('#myElement').toggleClass('hidden');
 
 Use current jQuery APIs. Do not use deprecated jQuery methods such as `.live()`, `.die()`, or `$.parseJSON()`.
 
+In `$('<input/>', {...})` a key that is also a jQuery method is called as that method, not set as an attribute: `{autocomplete: 'off'}` runs jQuery UI's `.autocomplete('off')` and throws ("cannot call methods on autocomplete prior to initialization"). Set such attributes with `.attr()`.
+
 ---
 
 ## Video.js

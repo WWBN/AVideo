@@ -1,0 +1,246 @@
+/* Plugin parameters form: the "Edit parameters" modal of the plugin manager (view/managerPlugins_body.php),
+   built by jsonToForm() in view/js/form2JSON.js. Colors come from Bootstrap classes (label-*, text-*) or from
+   the custom properties below, so every theme in view/css/custom/ (light and dark) keeps its own palette. */
+:root {
+    --plugin-param-advanced-color: #5bc0de;
+    --plugin-param-experimental-color: #f0ad4e;
+    --plugin-param-deprecated-color: #d9534f;
+    --plugin-param-changed-color: #337ab7;
+    --plugin-param-separator-color: rgba(128, 128, 128, 0.25);
+}
+
+/* A modal whose header, toolbar and footer stay on screen while only the body scrolls. */
+.modal-scrollable-body .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 20px);
+}
+
+.modal-scrollable-body .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.modal-scrollable-body .modal-header,
+.modal-scrollable-body .modal-footer,
+.modal-scrollable-body .modal-toolbar {
+    flex: 0 0 auto;
+}
+
+@media (min-width: 768px) {
+    .modal-scrollable-body .modal-content {
+        max-height: calc(100vh - 60px);
+    }
+}
+
+.modal-toolbar {
+    padding: 10px 15px 0;
+    border-bottom: 1px solid var(--plugin-param-separator-color);
+}
+
+.modal-toolbar .nav-tabs {
+    margin-top: 10px;
+    border-bottom: 0;
+}
+
+.plugin-params-title small {
+    margin-left: 5px;
+}
+
+.plugin-params-search {
+    margin-bottom: 8px;
+}
+
+.plugin-params-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.plugin-params-filters .btn {
+    border-left-width: 4px;
+}
+
+.plugin-params-filters .btn.active {
+    box-shadow: inset 0 3px 5px rgba(0, 0, 0, 0.2);
+}
+
+.plugin-params-filters .btn .plugin-param-filter-state {
+    margin-right: 3px;
+}
+
+.plugin-params-filters .btn[data-category="advanced"] {
+    border-left-color: var(--plugin-param-advanced-color);
+}
+
+.plugin-params-filters .btn[data-category="experimental"] {
+    border-left-color: var(--plugin-param-experimental-color);
+}
+
+.plugin-params-filters .btn[data-category="deprecated"] {
+    border-left-color: var(--plugin-param-deprecated-color);
+}
+
+.plugin-params-count {
+    margin-left: auto;
+}
+
+/* One setting */
+.plugin-param {
+    position: relative;
+    padding: 10px 10px 10px 14px;
+    border-bottom: 1px solid var(--plugin-param-separator-color);
+    border-left: 4px solid transparent;
+}
+
+.plugin-param:last-child {
+    border-bottom: 0;
+}
+
+.plugin-param.is_advanced {
+    border-left-color: var(--plugin-param-advanced-color);
+}
+
+.plugin-param.is_experimental {
+    border-left-color: var(--plugin-param-experimental-color);
+}
+
+.plugin-param.is_deprecated {
+    border-left-color: var(--plugin-param-deprecated-color);
+}
+
+.plugin-param.is_deprecated .plugin-param-label,
+.plugin-param.is_deprecated .plugin-param-help {
+    opacity: 0.75;
+}
+
+.plugin-param-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.plugin-param-head-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.plugin-param-label {
+    margin: 0;
+    word-break: break-word;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.plugin-param-key {
+    font-size: 85%;
+    opacity: 0.7;
+    word-break: break-all;
+}
+
+.plugin-param-help {
+    margin: 6px 0 0;
+    word-break: break-word;
+}
+
+.plugin-param-help:empty {
+    display: none;
+}
+
+.plugin-param-changed-badge {
+    display: none;
+}
+
+.plugin-param.plugin-param-is-changed {
+    box-shadow: inset 3px 0 0 var(--plugin-param-changed-color);
+}
+
+.plugin-param.plugin-param-is-changed .plugin-param-changed-badge {
+    display: inline-block;
+}
+
+/* Boolean settings: the switch sits before the label, on the same line */
+.plugin-param-boolean .plugin-param-head {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    margin-bottom: 0;
+}
+
+.plugin-param-boolean .material-switch {
+    flex: 0 0 auto;
+    width: 48px;
+    padding-top: 9px;
+}
+
+/* Keep the native checkbox in the Tab order; sr-only hides it without display:none. */
+.plugin-param-boolean .material-switch > input[type="checkbox"] {
+    display: block;
+}
+
+.plugin-param-boolean .material-switch > input[type="checkbox"]:focus + label::before {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+
+.plugin-param-boolean .plugin-param-head-text {
+    flex: 1 1 auto;
+}
+
+.plugin-param-boolean .plugin-param-help {
+    margin-left: 54px;
+}
+
+.plugin-param textarea.form-control {
+    resize: vertical;
+}
+
+.plugin-param-readonly pre {
+    max-height: 200px;
+    overflow: auto;
+    margin: 0;
+}
+
+.plugin-param-html {
+    padding: 0 10px;
+}
+
+.plugin-params-intro {
+    margin-bottom: 10px;
+}
+
+.plugin-params-empty {
+    padding: 30px 10px;
+    text-align: center;
+}
+
+.plugin-params-code {
+    font-family: Menlo, Monaco, Consolas, "Courier New", monospace;
+    font-size: 12px;
+    min-height: 300px;
+    resize: vertical;
+}
+
+.plugin-params-footer-status {
+    float: left;
+    padding-top: 7px;
+    text-align: left;
+}
+
+@media (max-width: 767px) {
+    .plugin-params-count {
+        margin-left: 0;
+        width: 100%;
+    }
+
+    .plugin-params-footer-status {
+        float: none;
+        padding: 0 0 8px;
+    }
+}

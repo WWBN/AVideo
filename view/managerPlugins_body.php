@@ -46,19 +46,6 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
         height: 1.75em;
         line-height: 1.75;
     }
-
-    #jsonElements .is_deprecated,
-    #jsonElements .is_experimental,
-    #jsonElements .is_advanced {
-        display: none;
-        padding: 5px;
-    }
-
-    #jsonElements .is_deprecated.forceShow,
-    #jsonElements .is_experimental.forceShow,
-    #jsonElements .is_advanced.forceShow {
-        display: block;
-    }
 </style>
 <div class="container-fluid">
     <div class="panel panel-default">
@@ -121,53 +108,58 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
                                 </thead>
                             </table>
                             </div>
-                            <div id="pluginsFormModal" class="modal fade" tabindex="-1" role="dialog">
-                                <div class="modal-dialog" role="document">
+                            <div id="pluginsFormModal" class="modal fade modal-scrollable-body" tabindex="-1" role="dialog" aria-labelledby="pluginsFormModalTitle">
+                                <div class="modal-dialog modal-lg" role="document">
                                     <div class="modal-content">
                                         <div class="modal-header">
-                                            <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-                                            <h4 class="modal-title"><?php echo __("Plugin Form"); ?></h4>
+                                            <button type="button" class="close" data-dismiss="modal" aria-label="<?php echo __("Close"); ?>"><span aria-hidden="true">&times;</span></button>
+                                            <h4 class="modal-title plugin-params-title" id="pluginsFormModalTitle">
+                                                <i class="fas fa-plug"></i> <span id="pluginsFormModalName"><?php echo __("Plugin Form"); ?></span>
+                                                <small><?php echo __("Parameters"); ?></small>
+                                            </h4>
+                                        </div>
+                                        <div class="modal-toolbar">
+                                            <div id="pluginParamsVisualTools">
+                                                <div class="input-group plugin-params-search">
+                                                    <span class="input-group-addon"><i class="fas fa-search"></i></span>
+                                                    <input type="search" class="form-control" id="pluginParamsSearch" autocomplete="off" placeholder="<?php echo __("Search"); ?>" aria-label="<?php echo __("Search"); ?>">
+                                                </div>
+                                                <div class="plugin-params-filters">
+                                                    <button type="button" class="btn btn-default btn-sm plugin-param-filter hidden" id="is_advanced" data-category="advanced" aria-pressed="false" title="<?php echo __("Advanced: change only if you know what it does"); ?>">
+                                                        <i class="plugin-param-filter-state far fa-square"></i> <?php echo __("Show Advanced Options"); ?> <span class="badge">0</span>
+                                                    </button>
+                                                    <button type="button" class="btn btn-default btn-sm plugin-param-filter hidden" id="is_experimental" data-category="experimental" aria-pressed="false" title="<?php echo __("Experimental: may change or not work as expected"); ?>">
+                                                        <i class="plugin-param-filter-state far fa-square"></i> <?php echo __("Show Experimental Options"); ?> <span class="badge">0</span>
+                                                    </button>
+                                                    <button type="button" class="btn btn-default btn-sm plugin-param-filter hidden" id="is_deprecated" data-category="deprecated" aria-pressed="false" title="<?php echo __("Deprecated: no longer recommended and may be removed"); ?>">
+                                                        <i class="plugin-param-filter-state far fa-square"></i> <?php echo __("Show Deprecated Options"); ?> <span class="badge">0</span>
+                                                    </button>
+                                                    <small class="text-muted plugin-params-count" id="pluginParamsCount"></small>
+                                                </div>
+                                            </div>
+                                            <ul class="nav nav-tabs">
+                                                <li class="active"><a data-toggle="tab" href="#visual" id="pluginParamsVisualTab"><i class="fas fa-list"></i> <?php echo __("Visual"); ?></a></li>
+                                                <li><a data-toggle="tab" href="#code" id="pluginParamsCodeTab"><i class="fas fa-code"></i> <?php echo __("Code"); ?></a></li>
+                                            </ul>
                                         </div>
                                         <div class="modal-body">
-                                            <ul class="nav nav-tabs">
-                                                <li class="active"><a data-toggle="tab" href="#visual">Visual</a></li>
-                                                <li><a data-toggle="tab" href="#code">Code</a></li>
-                                                <li class="pull-right">
-                                                    <label>
-                                                        <input type="checkbox" id="is_advanced" onclick="tooglePluginForceShow(this);">
-                                                        <?php echo __('Show Advanced Options'); ?>
-                                                        <span class="badge">0</span>
-                                                    </label>
-                                                    <div class="clearfix"></div>
-                                                    <label>
-                                                        <input type="checkbox" id="is_deprecated" onclick="tooglePluginForceShow(this);">
-                                                        <?php echo __('Show Deprecated Options'); ?>
-                                                        <span class="badge">0</span>
-                                                    </label>
-                                                    <div class="clearfix"></div>
-                                                    <label>
-                                                        <input type="checkbox" id="is_experimental" onclick="tooglePluginForceShow(this);">
-                                                        <?php echo __('Show Experimental Options'); ?>
-                                                        <span class="badge">0</span>
-                                                    </label>
-                                                </li>
-                                            </ul>
                                             <div class="tab-content">
                                                 <div id="visual" class="tab-pane fade in active">
-                                                    <div class="row" id="jsonElements" style="padding: 10px;">Some content.</div>
+                                                    <div id="jsonElements"></div>
                                                 </div>
                                                 <div id="code" class="tab-pane fade">
-                                                    <form class="form-compact" id="updatePluginForm" onsubmit="">
+                                                    <form class="form-compact" id="updatePluginForm" onsubmit="return false;">
                                                         <input type="hidden" id="inputPluginId">
-                                                        <label for="inputData" class="sr-only">Object Data</label>
-                                                        <textarea class="form-control" id="inputData" rows="5" placeholder="Object Data"></textarea>
+                                                        <label for="inputData" class="sr-only"><?php echo __('Object Data'); ?></label>
+                                                        <textarea class="form-control plugin-params-code" id="inputData" rows="20" spellcheck="false" placeholder="<?php echo __('Object Data'); ?>"></textarea>
                                                     </form>
                                                 </div>
                                             </div>
                                         </div>
                                         <div class="modal-footer">
+                                            <small class="plugin-params-footer-status" id="pluginParamsStatus" aria-live="polite"></small>
                                             <button type="button" class="btn btn-default" data-dismiss="modal"><?php echo __("Close"); ?></button>
-                                            <button type="button" class="btn btn-primary" id="savePluginBtn"><?php echo __("Save changes"); ?></button>
+                                            <button type="button" class="btn btn-primary" id="savePluginBtn" title="Ctrl+S"><i class="fas fa-save"></i> <?php echo __("Save changes"); ?></button>
                                         </div>
                                     </div><!-- /.modal-content -->
                                 </div><!-- /.modal-dialog -->
@@ -424,16 +416,196 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
     }
 
 
-    function tooglePluginForceShow(t) {
-        var id = $(t).attr('id');
-        var selector = '#jsonElements .' + id;
-        if ($(t).is(":checked")) {
-            $(selector).addClass('forceShow');
-            avideoTooltip(selector, id.replace('_', ' ').toUpperCase());
-        } else {
-            $(selector).removeClass('forceShow');
+    // Texts of the plugin parameters form (view/js/form2JSON.js reads them when it renders).
+    var pluginParametersFormText = <?php echo json_encode([
+        'advanced' => __('Advanced', true),
+        'experimental' => __('Experimental', true),
+        'deprecated' => __('Deprecated', true),
+        'advancedHelp' => __('Advanced: change only if you know what it does', true),
+        'experimentalHelp' => __('Experimental: may change or not work as expected', true),
+        'deprecatedHelp' => __('Deprecated: no longer recommended and may be removed', true),
+        'changed' => __('Changed', true),
+        'changedSettings' => __('changed setting(s)', true),
+        'unsavedChanges' => __('Unsaved changes', true),
+        'discardChanges' => __('You have unsaved changes. Close without saving?', true),
+        'help' => __('Help', true),
+        'showing' => __('Showing', true),
+        'noMatch' => __('No settings match your search.', true),
+        'currentValue' => __('current value', true),
+        'codeOnly' => __('This value can only be edited in the Code tab.', true),
+        'showPassword' => __('Show password', true),
+        'mustBeNumber' => __('Please enter a number.', true),
+        'invalidJSON' => __('The Code tab does not contain valid JSON.', true),
+        'saved' => __('Saved', true),
+        'saveError' => __('Settings not saved. Please try again.', true),
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+
+    // The text to send to objects/pluginAddDataObject.json.php, or false when the form cannot be saved as it is.
+    function getPluginParametersPayload() {
+        if ($('#code').hasClass('active')) {
+            var text = $('#inputData').val();
+            if (String(text).trim() === '') {
+                // Documented reset (wiki How-to-Reset-an-AVideo-Plugin): an empty Code tab erases the saved
+                // settings, so the plugin goes back to its defaults.
+                return '';
+            }
+            var parsed = null;
+            try {
+                parsed = JSON.parse(text);
+            } catch (e) {
+                avideoAlertError(pluginParametersFormText.invalidJSON + ' ' + e.message);
+                return false;
+            }
+            if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                avideoAlertError(pluginParametersFormText.invalidJSON);
+                return false;
+            }
+            return text;
+        }
+        var invalid = pluginParametersFormFirstInvalid();
+        if (invalid) {
+            avideoToastError(pluginParametersFormText.mustBeNumber);
+            return false;
+        }
+        return JSON.stringify(formToJson());
+    }
+
+    function getPluginParametersSaveError(response) {
+        if (response && typeof response.error === 'string' && response.error !== '') {
+            return response.error;
+        }
+        if (response && typeof response.msg === 'string' && response.msg !== '') {
+            return response.msg;
+        }
+        return pluginParametersFormText.saveError;
+    }
+
+    // The grid reload after a save can take seconds; until it ends, reopening the plugin must show what was just
+    // saved, or saving again would send the old values back. The reload then replaces this with the server's data.
+    function updatePluginRowDataObject(pluginId, payload) {
+        try {
+            var saved = JSON.parse(payload);
+            $('#grid').DataTable().rows().every(function() {
+                var row = this.data();
+                if (!row || String(row.id) !== String(pluginId) || !row.data_object) {
+                    return;
+                }
+                var keys = Object.keys(saved);
+                Object.keys(row.data_object).forEach(function(key, index) {
+                    // display-only avideoPluginHTML_* blocks are not sent; keep them for the form
+                    if (!Object.prototype.hasOwnProperty.call(saved, key) && key.indexOf('avideoPluginHTML_') === 0) {
+                        keys.splice(Math.min(index, keys.length), 0, key);
+                    }
+                });
+                var merged = {};
+                keys.forEach(function(key) {
+                    Object.defineProperty(merged, key, {
+                        value: Object.prototype.hasOwnProperty.call(saved, key) ? saved[key] : row.data_object[key],
+                        enumerable: true,
+                        writable: true,
+                        configurable: true
+                    });
+                });
+                row.data_object = merged;
+            });
+        } catch (e) {
+            console.log('updatePluginRowDataObject', e);
         }
     }
+
+    var pluginParametersFormAllowClose = false;
+    var pluginParametersFormSaving = false;
+
+    function savePluginParameters() {
+        if (pluginParametersFormSaving) {
+            return;
+        }
+        var payload = getPluginParametersPayload();
+        if (payload === false) {
+            return;
+        }
+        pluginParametersFormSaving = true;
+        modal.showPleaseWait();
+        $.ajax({
+            url: webSiteRootURL + 'objects/pluginAddDataObject.json.php',
+            data: {
+                "id": $('#inputPluginId').val(),
+                "object_data": payload
+            },
+            type: 'post',
+            dataType: 'json',
+            success: function(response) {
+                // Success is {"status":"<id>"}; a failed save() gives an empty status, refusals give {"error":"..."}.
+                if (!response || response.error || response.status === '') {
+                    avideoAlertError(getPluginParametersSaveError(response));
+                    return;
+                }
+                updatePluginRowDataObject($('#inputPluginId').val(), payload);
+                pluginParametersFormAllowClose = true;
+                $('#pluginsFormModal').modal('hide');
+                avideoToastSuccess(pluginParametersFormText.saved);
+                $("#grid").bootgrid('reload');
+            },
+            error: function(xhr) {
+                avideoAlertError(getPluginParametersSaveError(xhr.responseJSON));
+            },
+            complete: function() {
+                pluginParametersFormSaving = false;
+                modal.hidePleaseWait();
+            }
+        });
+    }
+
+    $(function() {
+        var $formModal = $('#pluginsFormModal');
+        $('#savePluginBtn').on('click', savePluginParameters);
+        $formModal.on('keydown', function(e) {
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 's') {
+                e.preventDefault();
+                savePluginParameters();
+            }
+        });
+        // Leaving the Code tab applies its JSON to the form; invalid JSON keeps the user there.
+        $('#pluginParamsVisualTab').on('show.bs.tab', function(e) {
+            var error = pluginParametersFormApplyCode();
+            if (error) {
+                e.preventDefault();
+                avideoAlertError(error);
+            }
+        });
+        $('#pluginParamsVisualTab').on('shown.bs.tab', function() {
+            $('#pluginParamsVisualTools').removeClass('hidden');
+            pluginParametersFormRefreshStatus();
+        });
+        $('#pluginParamsCodeTab').on('show.bs.tab', function() {
+            pluginParametersFormSyncCode();
+        });
+        $('#pluginParamsCodeTab').on('shown.bs.tab', function() {
+            $('#pluginParamsVisualTools').addClass('hidden');
+            pluginParametersFormRefreshStatus();
+        });
+        $formModal.on('hide.bs.modal', function(e) {
+            if (e.target !== this || pluginParametersFormAllowClose) {
+                return;
+            }
+            var codeChanged = $('#code').hasClass('active') && $('#inputData').val() !== pluginParametersForm.codeSynced;
+            if (!codeChanged && !pluginParametersFormIsDirty()) {
+                return;
+            }
+            e.preventDefault();
+            avideoConfirm(pluginParametersFormText.discardChanges).then(function(confirmed) {
+                if (confirmed) {
+                    pluginParametersFormAllowClose = true;
+                    $formModal.modal('hide');
+                }
+            });
+        });
+        $formModal.on('hidden.bs.modal', function(e) {
+            if (e.target === this) {
+                pluginParametersFormAllowClose = false;
+            }
+        });
+    });
 
     function pluginPermissionsBtn(plugins_id) {
         modal.showPleaseWait();
@@ -710,13 +882,13 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
         grid.off('click.pluginmgr', '.command-edit').on('click.pluginmgr', '.command-edit', function(e) {
             var row = grid.DataTable().row($(this).closest('tr')).data();
             $('#inputPluginId').val(row.id);
-            var json = JSON.stringify(row.data_object);
-            //console.log(json);
-            //console.log(row.data_object);
+            $('#pluginsFormModalName').text(row.name);
+            $('#pluginParamsSearch').val('');
+            // jsonToForm() also fills the Code tab (#inputData), so going back to the Visual tab applies nothing.
             jsonToForm(row.data_object, row.data_object_helper, row.data_object_info);
-            $('#inputData').val(json);
-            $('#pluginsFormModal').modal();
-            $('#is_advanced').prop('checked', false);
+            $('#pluginParamsVisualTab').tab('show');
+            $('#pluginsFormModal').modal('show');
+            $('#pluginsFormModal .modal-body').scrollTop(0);
         });
         grid.off('click.pluginmgr', '.command-sql').on('click.pluginmgr', '.command-sql', function(e) {
             var row = grid.DataTable().row($(this).closest('tr')).data();
@@ -787,26 +959,6 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
                 include("{$global['systemRootPath']}plugin/WWBNIndex/script.js");
             }
             ?>
-        });
-        $('#savePluginBtn').click(function(evt) {
-            modal.showPleaseWait();
-            $.ajax({
-                url: webSiteRootURL + 'objects/pluginAddDataObject.json.php',
-                data: {
-                    "id": $('#inputPluginId').val(),
-                    "object_data": $('#inputData').val()
-                },
-                type: 'post',
-                success: function(response) {
-                    modal.hidePleaseWait();
-                    if (response && response.error) {
-                        avideoAlertError(response.error);
-                        return;
-                    }
-                    $("#grid").bootgrid('reload');
-                    $('#pluginsFormModal').modal('hide');
-                }
-            });
         });
         $('#upload').click(function(evt) {
             //$('#pluginsImportFormModal').modal();
