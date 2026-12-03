@@ -120,10 +120,25 @@ function cloneSocketCallbackDetails(value, depth) {
     return clone;
 }
 
+// Quotes must be escaped too: callers put these values inside quoted attributes (GHSA-xmc9-vj2h-rhhm).
 function escapeSocketCallbackHTML(value) {
-    var element = document.createElement('div');
-    element.textContent = value === null || typeof value === 'undefined' ? '' : String(value);
-    return element.innerHTML;
+    return socketEscapeHtml(value);
+}
+
+// Escapes every string at any depth: sinks turn arrays into text ('' + array, String.replace(re, array)).
+function escapeSocketCallbackStringsDeep(value) {
+    if (typeof value === 'string') {
+        return escapeSocketCallbackHTML(value);
+    }
+    if (Array.isArray(value)) {
+        return value.map(escapeSocketCallbackStringsDeep);
+    }
+    if (value && typeof value === 'object') {
+        Object.keys(value).forEach(function (key) {
+            value[key] = escapeSocketCallbackStringsDeep(value[key]);
+        });
+    }
+    return value;
 }
 
 function sanitizeSocketCallbackObject(details) {
@@ -139,12 +154,7 @@ function sanitizeSocketCallbackStrings(details) {
     if (!sanitized || typeof sanitized !== 'object') {
         return {};
     }
-    Object.keys(sanitized).forEach(function (key) {
-        if (typeof sanitized[key] === 'string') {
-            sanitized[key] = escapeSocketCallbackHTML(sanitized[key]);
-        }
-    });
-    return sanitized;
+    return escapeSocketCallbackStringsDeep(sanitized);
 }
 
 function sanitizeSocketUserNotification(details) {

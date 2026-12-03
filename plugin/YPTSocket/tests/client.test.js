@@ -28,6 +28,10 @@ function browser() {
             sockets.push(socket); return socket;
         }
     };
+    c.document.createElement = () => ({
+        textContent: '',
+        get innerHTML() { return String(this.textContent).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    });
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../script.js'), 'utf8'), c);
     c.setSocketIconStatus = status => statuses.push(status);
     c.realParseSocketResponse = c.parseSocketResponse;
@@ -348,3 +352,162 @@ for (const file of ['../caller.js', '../../WebRTC/call/caller.js']) {
         }
     });
 }
+
+// GHSA-xmc9-vj2h-rhhm: the escaping sanitizers must cover strings at any depth and double/single quotes,
+// because the notification template puts values inside quoted attributes and the sinks turn arrays into text.
+function notificationBrowser() {
+    const t = browser(), c = t.c;
+    Object.assign(c, {
+        empty: value => value === undefined || value === null || value === '' || value === 0 || value === false || (Array.isArray(value) && value.length === 0),
+        user_notification_template: fs.readFileSync(path.join(__dirname, '../../UserNotifications/template.html'), 'utf8'),
+        user_notification_template_placeholder_image: 'https://test.invalid/placeholder.png',
+        requiredUserNotificationTemplateFields: ['href', 'onclick', 'status', 'element_class', 'element_id', 'type', 'image', 'icon', 'title', 'msg', 'html', 'id', 'created']
+    });
+    const globals = fs.readFileSync(path.join(__dirname, '../../../view/js/script.js'), 'utf8');
+    vm.runInContext(globals.slice(globals.indexOf('function isValidURL('), globals.indexOf('function blobToURL(')), c);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../../UserNotifications/script.js'), 'utf8'), c);
+    return t;
+}
+
+test('socket callback string sanitizers escape nested values and quotes (GHSA-xmc9-vj2h-rhhm)', () => {
+    const { c } = browser();
+    const markup = '<img src="x" onerror="alert(1)">';
+    const ai = c.sanitizeSocketCallbackStrings({ type: [markup], nested: { list: [{ deep: markup }] }, count: 3, ok: true });
+    assert.equal('AI ' + ai.type + ' received', 'AI ' + c.socketEscapeHtml(markup) + ' received');
+    assert.equal(ai.nested.list[0].deep, c.socketEscapeHtml(markup));
+    assert.equal(ai.count, 3);
+    assert.equal(ai.ok, true);
+
+    const n = c.sanitizeSocketUserNotification({ id: '5', title: [markup], image: 'https://x.test/a.png" onload="alert(1)" x="', icon: "fa' x='1", html: markup, onclick: 'alert(1)' });
+    assert.equal(String(n.title).includes('<'), false);
+    assert.equal(n.image.includes('"'), false);
+    assert.equal(n.icon.includes("'"), false);
+    assert.equal(n.html, '');
+    assert.equal(n.onclick, '');
+    assert.equal(n.id, 5);
+});
+
+test('notification template stays well formed for crafted socket notifications (GHSA-xmc9-vj2h-rhhm)', () => {
+    const { c } = notificationBrowser();
+    const render = details => c.getTemplateFromArray(c.sanitizeSocketUserNotification(details));
+    const markup = '<img src="x" onerror="alert(1)">';
+    for (const details of [
+        { id: 1, msg: 'poc', title: [markup] },
+        { id: 2, msg: 'poc', title: 'poc', image: 'https://127.0.0.1/x.png" id="q" onload="alert(1)" x="' },
+        { id: 3, msg: 'poc', title: 'poc', href: 'https://x.test/" onmouseover="alert(1)', element_class: 'a" onclick="alert(1)', type: ['b" x="'] },
+        { id: 4, msg: "$` $' $&", title: '$`', image: "$'", type: '$&' }
+    ]) {
+        const html = render(details);
+        assert.equal((html.match(/<img /g) || []).length, 1, JSON.stringify(details));
+        assert.equal((html.match(/<div class="userNotifications /g) || []).length, 1, JSON.stringify(details));
+        assert.doesNotMatch(html, /\son(error|load|mouseover|click)="(?!deleteUserNotification|")/, JSON.stringify(details));
+    }
+    assert.match(render({ id: 4, msg: 'Earn $$ and $`', title: 't' }), /<p>Earn \$\$ and \$`<\/p>/);
+
+    // A legitimate server notification keeps its fields.
+    const html = render({ id: 7, title: 'New video', msg: 'Tom & Jerry "Live"', type: 'success', icon: 'fas fa-video',
+        image: 'https://test.invalid/img.jpg?a=1&b=2', href: 'https://test.invalid/v/7', element_class: 'n', element_id: 'el7', priority: 2 });
+    assert.match(html, /data-src="https:\/\/test\.invalid\/img\.jpg\?a=1&amp;b=2"/);
+    assert.match(html, /href="https:\/\/test\.invalid\/v\/7"/);
+    assert.match(html, /<i class="fas fa-video"><\/i>/);
+    assert.match(html, /<p>Tom &amp; Jerry &quot;Live&quot;<\/p>/);
+    assert.match(html, /class="userNotifications n UserNotificationsJS_7 success" id="el7"/);
+});
+
+test('notification fields use exact placeholder names and never expand inserted values', () => {
+    const { c } = notificationBrowser();
+    const render = details => c.getTemplateFromArray(c.sanitizeSocketUserNotification(details));
+    const html = render({ 'oncli[c]k': 'unexpected()', 'i[d]': 'unexpected()', title: '{icon}',
+        type: '{icon}', icon: 'fas fa-video', msg: 'Keep {created} and $& literally', id: 9 });
+    assert.doesNotMatch(html, /unexpected\(\)/);
+    assert.match(html, /class="userNotifications  \{icon\}"/);
+    assert.match(html, /<p>Keep \{created\} and \$&amp; literally<\/p>/);
+    assert.match(html, /\{icon\}\s*<\/strong>/);
+    assert.match(html, /deleteUserNotification\(9, this\)/);
+});
+
+test('notification filters keep DOM attribute values out of parsed markup', () => {
+    const { c } = notificationBrowser();
+    const attributes = [], parsed = [], appended = [];
+    // Model the jQuery operations at the second rendering boundary. Attribute setters
+    // receive text; only strings passed to $()/append() are interpreted as markup.
+    const node = () => ({
+        attr(name, value) { attributes.push([name, value]); return this; },
+        append(value) { if (typeof value === 'string') parsed.push(value); return this; },
+        empty() { return this; }
+    });
+    c.$ = value => {
+        if (typeof value === 'string' && value.startsWith('<')) parsed.push(value);
+        if (value === '#userNotificationsFilterButtons') return {
+            empty() {}, append(value) { appended.push(value); if (typeof value === 'string') parsed.push(value); }
+        };
+        return node();
+    };
+    // These are the decoded .attr('class') values returned by getCountNotificationIcons().
+    const icon = 'fas fa-video" data-review="icon', type = 'success" data-review="type';
+    c.getCountNotificationIcons = () => ({ first: [['n1', type, icon]], second: [['n2', 'info', 'fas fa-info']] });
+    c.setCheckboxOnChange = () => {};
+    c.createFilterButtons();
+    assert.equal(appended.length, 1);
+    assert.ok(parsed.every(html => !html.includes('data-review')), parsed.join('\n'));
+    assert.ok(attributes.some(([name, value]) => name === 'value' && value === icon));
+    assert.ok(attributes.some(([name, value]) => name === 'class' && value === 'btn btn-' + type + ' btn-xs label-for-check'));
+    assert.ok(attributes.some(([name, value]) => name === 'class' && value === icon));
+});
+
+test('notification rendering preserves dates, relative URLs, AJAX markup and socket toast text', () => {
+    const { c } = notificationBrowser();
+    const moment = require('moment-timezone');
+    Object.assign(c, { moment, _serverSystemTimezone: 'UTC' });
+    const fields = { id: 7, created: '2020-01-01 12:00:00', href: 'video/7', image: 'images/photo.png',
+        title: 'New video', msg: '<strong>Creator</strong> liked your video', icon: 'fas fa-video', type: 'success',
+        element_class: 'canDelete', element_id: 'notice_7', priority: 2, status: 'a' };
+    const ajax = c.getTemplateFromArray(fields);
+    assert.match(ajax, /<p><strong>Creator<\/strong> liked your video<\/p>/);
+    assert.match(ajax, /href="https:\/\/test.invalid\/video\/7"/);
+    assert.match(ajax, /data-src="https:\/\/test.invalid\/images\/photo.png"/);
+    assert.ok(ajax.includes(moment.tz(fields.created, 'UTC').local().fromNow()));
+    const safe = c.sanitizeSocketUserNotification(fields);
+    assert.equal(safe.created, fields.created);
+    assert.equal(safe.element_id, fields.element_id);
+    assert.equal(safe.type, fields.type);
+    const toasts = [];
+    c.addTemplateFromArray = () => {};
+    c.avideoToastSuccess = value => toasts.push(value);
+    c.socketUserNotificationCallback(c.sanitizeSocketUserNotification({ ...fields, toast: true, customTitle: 'Tom & Jerry "Live"' }));
+    assert.deepEqual(toasts, ['Tom &amp; Jerry &quot;Live&quot;']);
+});
+
+test('AI completion types and Bitcoin invoice identities still reach their real listeners', () => {
+    const { c, events } = browser(), seen = [], toasts = [], calls = [];
+    Object.assign(c.webSocketTypes, { UNDEFINED: 'UNDEFINED', ON_VIDEO_MSG: 'ON_VIDEO_MSG', ON_LIVE_MSG: 'ON_LIVE_MSG',
+        NEW_CONNECTION: 'NEW_CONNECTION', NEW_DISCONNECTION: 'NEW_DISCONNECTION' });
+    const ai = fs.readFileSync(path.join(__dirname, '../../AI/AI.php'), 'utf8');
+    const types = Object.fromEntries([...ai.matchAll(/static \$(type\w+) = '([^']+)';/g)].map(match => [match[1], match[2]]));
+    const footer = fs.readFileSync(path.join(__dirname, '../../AI/footer.php'), 'utf8')
+        .replace(/<\/?script>/g, '').replace(/<\?php echo AI::\$(\w+); \?>/g, (_, name) => types[name]);
+    for (const name of ['loadLangs', 'loadAIBasic', 'loadAITranscriptions', 'loadAIShorts', 'loadAIImage', 'loadAIUsage']) {
+        c[name] = () => calls.push(name);
+    }
+    c.avideoToastSuccess = value => toasts.push(value);
+    vm.runInContext(footer, c);
+    c.window.aiSocketMessage = c.aiSocketMessage;
+    for (const type of ['typeTranslation', 'typeBasic', 'typeTranscription', 'typeShorts', 'typeImage']) {
+        c.processSocketJson({ callback: 'aiSocketMessage', msg: { type: types[type] } });
+    }
+    assert.equal(calls.filter(name => name === 'loadAIUsage').length, 5);
+    assert.equal(calls.length, 10);
+    assert.equal(toasts.length, 5);
+    c.document.addEventListener = (name, callback) => { if (name === 'BTCPayments') seen.push(callback); };
+    c.BTCPaymentsTexts = { settled: 'Payment confirmed' };
+    c.updateYPTWallet = () => calls.push('wallet');
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../../BTCPayments/script.js'), 'utf8'), c);
+    c.processSocketJson({ callback: 'BTCPayments', msg: { id: 'InvoiceABC123', status: 'Settled', metadata: { note: 'Tom & Jerry' } } });
+    const event = events.at(-1);
+    assert.equal(event.detail.id, 'InvoiceABC123');
+    assert.equal(event.detail.status, 'Settled');
+    assert.equal(event.detail.metadata.note, 'Tom &amp; Jerry');
+    seen[0](event);
+    assert.equal(calls.at(-1), 'wallet');
+    assert.equal(toasts.at(-1), 'Payment confirmed');
+});

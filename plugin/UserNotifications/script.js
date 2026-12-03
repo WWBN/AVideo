@@ -3,8 +3,8 @@ function getTemplateFromArray(itemsArray) {
         return false;
     }
     var template = user_notification_template;
+    var replacements = Object.create(null);
     //console.log('getTemplateFromArray', itemsArray);
-    template = template.replace(new RegExp('{placeholder}', 'g'), user_notification_template_placeholder_image);
     for (var search in itemsArray) {
         var replace = itemsArray[search];
         if (typeof replace == 'function') {
@@ -26,10 +26,17 @@ function getTemplateFromArray(itemsArray) {
         } else if (search == 'href' && !empty(replace) && !isValidURL(replace)) {
             replace = webSiteRootURL + replace;
         }
-        template = template.replace(new RegExp('{' + search + '}', 'g'), replace);
+        replacements[search] = replace;
     }
-    template = cleanUpTemplate(template);
-    return template;
+    replacements.placeholder = user_notification_template_placeholder_image;
+    // Match exact field names once: neither keys nor inserted values are template code.
+    template = template.replace(/\{([^{}]+)\}/g, function (match, field) {
+        if (Object.prototype.hasOwnProperty.call(replacements, field)) {
+            return replacements[field];
+        }
+        return requiredUserNotificationTemplateFields.indexOf(field) !== -1 ? '' : match;
+    });
+    return template.replace(/<img src="" class="media-object">/g, '');
 }
 
 function addTemplateFromArray(itemsArray, prepend) {
@@ -229,7 +236,7 @@ function getCountNotificationIcons() {
 function createFilterButtons() {
 
     var icons = getCountNotificationIcons();
-    var buttons = '<div class="btn-group btn-group-justified">';
+    var buttons = $('<div class="btn-group btn-group-justified">');
 
     var count = 0;
     for (var i in icons) {
@@ -239,10 +246,14 @@ function createFilterButtons() {
         }
         count++;
         var id = 'uNotfFilter_' + count;
-        //buttons += '<button class="btn btn-'+icon[0][1]+' btn-sm" onclick=""><i class="'+icon[0][2]+'"></i> <span class="badge">'+icon.length+'</span></button>';
-        buttons += '<input type="checkbox" value="' + icon[0][2] + '" id="' + id + '" class="hidden check-with-label" checked><label for="' + id + '" class="btn btn-' + icon[0][1] + ' btn-xs label-for-check"><i class="' + icon[0][2] + '"></i> <span class="badge">' + icon.length + '</span></label>';
+        // DOM attributes have already decoded character references; do not parse them as HTML again.
+        buttons.append($('<input type="checkbox" class="hidden check-with-label" checked>')
+            .attr('value', icon[0][2]).attr('id', id));
+        buttons.append($('<label>')
+            .attr('for', id).attr('class', 'btn btn-' + icon[0][1] + ' btn-xs label-for-check')
+            .append($('<i>').attr('class', icon[0][2]))
+            .append(' <span class="badge">' + icon.length + '</span>'));
     }
-    buttons += '</div>';
 
     $('#userNotificationsFilterButtons').empty();
     if (count > 1) {

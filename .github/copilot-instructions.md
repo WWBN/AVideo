@@ -273,6 +273,9 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `users_id_online` (with `selfURI`/`page_title`) goes to every client, anonymous included (only `users_uri` is
   admin-only), so `getEncryptedInfo()` strips `pass`/`password`/`encodedPass` from `selfURI`: app pages carry
   `user` + `_user_hash_` in the URL (GHSA-8372-493j-w5px, `tests/Security/SocketSelfURICredentialsTest.php`).
+  Any peer can send every callback in the `registerSocketCallback()` allowlist, so its sanitizer is the only
+  filter: `sanitizeSocketCallbackStrings()` escapes strings at every depth, quotes included (sinks turn arrays into
+  text, the UserNotifications template puts values in quoted attributes; GHSA-xmc9-vj2h-rhhm).
   Covered by `plugin/YPTSocket/tests/client.test.js` (`node --test`). `sendSocketMessage(..., 0)` /
   `sendSocketMessageToAll()` reach every socket, including anonymous ones (`getWebSocket.json.php` is public): send
   only the fields the callback reads, never a DB row (e.g. `Live::getSendViewersSocketMessage()`, GHSA-63r9-79gw-7r9m).
