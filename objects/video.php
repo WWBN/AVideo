@@ -1458,10 +1458,13 @@ if (!class_exists('Video')) {
             } else {
                 $sql .= ", 0 as myVote ";
             }
+            // next_videos_id is chosen by the video owner, so the next_* columns only describe a next video
+            // that passes this user's status/group SQL (GHSA-pfxh-vphp-6687); otherwise they are NULL.
+            $nextVideoJoinSQL = " AND nv.status IN ('" . implode("','", Video::getViewableStatus()) . "')" . self::getUserGroupsCanSeeSQL('nv.');
             $sql .= " FROM videos as v "
                 . "LEFT JOIN categories c ON categories_id = c.id "
                 . "LEFT JOIN users u ON v.users_id = u.id "
-                . "LEFT JOIN videos nv ON v.next_videos_id = nv.id "
+                . "LEFT JOIN videos nv ON v.next_videos_id = nv.id {$nextVideoJoinSQL} "
                 . " WHERE 1=1 ";
             if ($status === Video::SORT_TYPE_CHANNELSUGGESTED) {
                 $sql .= " AND v.isChannelSuggested = 1 ";
@@ -2388,6 +2391,8 @@ if (!class_exists('Video')) {
                 $obj = object_to_array($cache);
             }
             if (!empty($obj) && is_array($obj)) {
+                // Joined next-video visibility belongs to the current query, not the shared detail cache.
+                unset($obj['next_id'], $obj['next_title'], $obj['next_clean_title'], $obj['next_filename']);
                 foreach ($row as $key => $value) {
                     $obj[$key] = $value;
                 }
@@ -2506,7 +2511,14 @@ if (!class_exists('Video')) {
             $oneToFiveHours = rand(3600, 18000); // 1 to 5 hours
             $cache = $videoCache->getCache($cacheSuffix, $oneToFiveHours);
             if (!empty($cache)) {
-                return object_to_array($cache);
+                $cachedRow = object_to_array($cache);
+                foreach (['next_id', 'next_title', 'next_clean_title', 'next_filename'] as $column) {
+                    unset($cachedRow[$column]);
+                    if (array_key_exists($column, $row)) {
+                        $cachedRow[$column] = $row[$column];
+                    }
+                }
+                return $cachedRow;
             }
 
             $row = cleanUpRowFromDatabase($row); // video_password is reduced to '' / '1' flag inside

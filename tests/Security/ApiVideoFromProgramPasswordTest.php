@@ -392,6 +392,54 @@ class ApiVideoFromProgramPasswordTest extends TestCase
         $this->assertSame($currentSnapshot, (new VideosListCacheHandler())->getCacheWithAutoSuffix(3600));
     }
 
+    public function testCatalogDoesNotReuseSnapshotsContainingUnfilteredNextVideoColumns()
+    {
+        $source = file_get_contents(dirname(__DIR__, 2) . '/objects/Object.php');
+        $this->assertSame(1, preg_match('/\$cacheParameters = (array\(.*?\));/s', $source, $matches));
+        $parameters = eval('return ' . $matches[1] . ';');
+        $legacyVars = ['users_id' => 0, 'requestUniqueString' => 'fixture-request',
+            'listingVisibility' => 'fixture-visibility', 'tagFormatVersion' => 2,
+            'videoPasswordFormatVersion' => 1, 'liveUserFieldsFormatVersion' => 1];
+        foreach ($parameters as $name) {
+            $legacyVars[$name] = $_REQUEST[$name] ?? null;
+        }
+        ApiVideoFromProgramState::$cache[md5(json_encode($legacyVars))] = (object) [
+            'rows' => [['id' => 50, 'next_title' => 'Restricted title', 'next_filename' => 'restricted-file']],
+        ];
+        $this->assertNull((new VideosListCacheHandler())->getCacheWithAutoSuffix(3600));
+        $currentSnapshot = (object) ['rows' => [['id' => 50]]];
+        ApiVideoFromProgramState::$cache[ApiVideoFromProgramState::$lastCacheSuffix] = $currentSnapshot;
+        $this->assertSame($currentSnapshot, (new VideosListCacheHandler())->getCacheWithAutoSuffix(3600));
+    }
+
+    public function testSectionsDoNotReuseHttpSnapshotsContainingUnfilteredNextVideoColumns()
+    {
+        $endpoint = 'https://fixture/plugin/API/get.json.php?APIName=video';
+        $legacyURL = $endpoint;
+        foreach (['current' => 1, 'videoType' => 'audio_and_video_and_serie', 'noRelated' => 1,
+            'rowCount' => 10, '_listingContext' => 'fixture-visibility_videoPassword_v1'] as $name => $value) {
+            $legacyURL = addQueryStringParameter($legacyURL, $name, $value);
+        }
+        ApiVideoFromProgramState::$cache[$legacyURL] = json_encode(['response' => [
+            'rows' => [['next_filename' => 'restricted-file']], 'totalRows' => 1,
+        ]]);
+        $section = new SectionFirstPage('Video', 'Catalog', $endpoint, 10);
+        $this->assertNotSame($legacyURL, ApiVideoFromProgramState::$lastSectionURL);
+        $this->assertSame(0, $section->totalRows);
+    }
+
+    public function testFlixFirstPageDoesNotReuseSnapshotsContainingUnfilteredNextVideoColumns()
+    {
+        $parameters = ['rowCount' => 10];
+        $legacyKey = 'YouPHPFlix2_API_get_firstPage_videoPassword_v1_' . md5(json_encode($parameters)) . '_fixture-visibility';
+        try {
+            YouPHPFlix2::API_get_firstPage($parameters);
+            $this->fail('The cache lookup was not exercised');
+        } catch (CacheReadException $read) {
+            $this->assertNotSame($legacyKey, $read->getMessage());
+        }
+    }
+
     public function testSectionsDoNotReuseHttpSnapshotsContainingRawPlaylistPasswords()
     {
         $endpoint = 'https://fixture/plugin/API/get.json.php?APIName=video_from_program&playlists_id=9';

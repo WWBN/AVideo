@@ -53,9 +53,10 @@ $obj->sprits = "{$global['webSiteRootURL']}videos/{$video['filename']}_thumbsSpr
 $obj->title = $video['title'];
 $obj->userPhoto = User::getPhoto($video['users_id']);
 
-if (!empty($video['next_videos_id'])) {
-    $obj->nextURL = Video::getURLFriendly($video['next_videos_id']);
-    $obj->nextURLEmbed = Video::getURLFriendly($video['next_videos_id'], true);
+// next_id is set only when the next video passes this user's status/group SQL (Video::getVideo()).
+if (!empty($video['next_id'])) {
+    $obj->nextURL = Video::getURLFriendly($video['next_id']);
+    $obj->nextURLEmbed = Video::getURLFriendly($video['next_id'], true);
 } else {
     $catName = @$_REQUEST['catName'];
     $cat = new Category($video['categories_id']);

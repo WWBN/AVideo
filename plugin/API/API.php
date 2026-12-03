@@ -2264,6 +2264,9 @@ class API extends PluginAbstract
             return new ApiObject('Video not found');
         }
 
+        // SECURITY REVIEW (2026-12-03): reported as "next_videos_id accepts any video id" (GHSA-pfxh-vphp-6687) —
+        // DO NOT FIX here: storing the id exposes nothing; Video::getVideo() only describes a next video the
+        // reader could open. Rejecting ids here would break saves of existing values. See that join instead.
         if (isset($parameters['next_videos_id'])) {
             $obj->setNext_videos_id($parameters['next_videos_id']);
         }
@@ -6675,7 +6678,7 @@ class SectionFirstPage
         }
         $start = microtime(true);
         //$endPointResponse = url_get_contents($endpointURL, '', 5, false, true);
-        $endpointURL = addQueryStringParameter($endpointURL, '_listingContext', getVideoListVisibilityCacheKey() . '_videoPassword_v1');
+        $endpointURL = addQueryStringParameter($endpointURL, '_listingContext', getVideoListVisibilityCacheKey() . '_videoPassword_v1_nextVideo_v1');
         $endPointResponse = url_get_contents_with_cache($endpointURL, 300, '', 5, false, true);
         $this->executionTime = microtime(true) - $start;
         //_error_log(gettype($endPointResponse).' '.json_encode($endPointResponse));

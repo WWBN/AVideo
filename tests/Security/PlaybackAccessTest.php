@@ -105,7 +105,7 @@ class Video
     public function getCategories_id() { return 91; }
     public function getCan_download() { return 1; }
     public static function getURLFriendly($id, $embed = false) { return 'https://fixture/video/' . $id; }
-    public static function getVideo($id) { return ['id' => $id, 'filename' => 'fixture', 'type' => 'video', 'title' => 'Fixture title', 'next_videos_id' => 3306, 'users_id' => 1]; }
+    public static function getVideo($id) { return ['id' => $id, 'filename' => 'fixture', 'type' => 'video', 'title' => 'Fixture title', 'next_videos_id' => 3306, 'next_id' => 3306, 'users_id' => 1]; }
     public static function getCleanFilenameFromFile($filename) { return $filename; }
 }
 class Category { public function __construct($id) {} public function getAllow_download() { return true; } }

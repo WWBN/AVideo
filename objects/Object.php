@@ -1422,7 +1422,9 @@ class VideosListCacheHandler extends CacheHandler
             // Exclude API snapshots containing raw related-video passwords (GHSA-7qrc-6vhr-4rhj).
             'videoPasswordFormatVersion' => 1,
             // Exclude API snapshots containing unsanitized live user fields (GHSA-75v5-gj76-crfw).
-            'liveUserFieldsFormatVersion' => 1
+            'liveUserFieldsFormatVersion' => 1,
+            // Exclude catalog snapshots containing unfiltered next-video columns (GHSA-pfxh-vphp-6687).
+            'nextVideoFormatVersion' => 1
         );
         foreach ($cacheParameters as $value) {
             $cacheVars[$value] = @$_REQUEST[$value];
