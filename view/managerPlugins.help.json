@@ -1,0 +1,8 @@
+[
+    {"element": ".plugin-manager-intro", "intro": "Enable only the features your site needs. The Plugin guide explains installation, updates and dependencies."},
+    {"element": "#pluginSearch", "intro": "Search by plugin name, description or category. You can combine search with status and category filters."},
+    {"element": "#pluginStatusFilter", "intro": "Show enabled, disabled or deprecated plugins. Needs attention highlights pending updates, missing tables and missing required plugins."},
+    {"element": ".plugin-manager-filter-tools", "intro": "Open Categories for additional filters. Selected categories must all match. Clear filters returns to the complete list."},
+    {"element": "#grid", "intro": "Green On switches mean enabled. Gray Off switches and shaded rows mean disabled. Red-tinted rows identify deprecated plugins; avoid them for new setups. Locked switches are always enabled."},
+    {"element": ".plugin-actions-cell", "intro": "Use Edit parameters to configure a plugin. Other actions open its own tools. Install tables before enabling a plugin that requires them. Update applies database changes from files already installed; it does not download newer files."}
+]

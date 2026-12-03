@@ -1,52 +1,15 @@
 <?php
 $uuids = AVideoPlugin::getPluginsOnByDefault();
-$rowId = [];
-foreach ($uuids as $value) {
-    $rowId[] = " row.uuid != '{$value}' ";
-}
-$uuidJSCondition = implode(" && ", $rowId);
 $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
+// Category filter buttons, one per PluginTags constant (Free and Premium first: the most common question).
+$pluginTagsList = array_values((new ReflectionClass('PluginTags'))->getStaticProperties());
+usort($pluginTagsList, function ($a, $b) {
+    $first = ['FREE' => 0, 'PREMIUM' => 1];
+    $orderA = isset($first[$a[3]]) ? $first[$a[3]] : 2;
+    $orderB = isset($first[$b[3]]) ? $first[$b[3]] : 2;
+    return $orderA - $orderB;
+});
 ?>
-<style>
-    /* .pluginDescription uses white-space:nowrap for its ellipsis clipping, which (with the
-       default table-layout:auto) forces the whole column to the description's full unwrapped
-       width; table-layout:fixed makes the column widths declared on <th> authoritative instead */
-    #grid {
-        table-layout: fixed;
-    }
-
-    td.wrapText {
-        white-space: normal;
-        word-break: break-word;
-    }
-
-    .PluginActive,
-    .PluginTags {
-        border: solid 2px;
-    }
-
-    .PluginActive.checked,
-    .PluginTags.checked {}
-
-    .PluginActive.unchecked,
-    .PluginTags.unchecked {
-        background-color: rgba(0, 0, 0, 0.4);
-    }
-
-    .PluginActive:hover,
-    .PluginTags:hover {
-        border: solid 2px rgba(0, 0, 0, 1);
-        cursor: pointer;
-    }
-
-    .pluginDescription {
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        overflow: hidden;
-        height: 1.75em;
-        line-height: 1.75;
-    }
-</style>
 <div class="container-fluid">
     <div class="panel panel-default">
         <div class="panel-heading tabbable-line">
@@ -58,56 +21,91 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
         <div class="panel-body">
             <div class="tab-content">
                 <div id="menu0" class="tab-pane fade in active">
-                    <div class="panel panel-default">
-                        <div class="panel-heading ">
-                            <div class="btn-group">
-                                <button type="button" class="btn btn-default" id="upload">
-                                    <i class="fas fa-plus"></i> <?php echo __("Upload a Plugin"); ?>
-                                </button>
-                                <button type="button" class="btn btn-primary" id="createPlugin" onclick="avideoModalIframeFull(webSiteRootURL + 'CreatePlugin/');">
-                                    <i class="fas fa-plus-circle"></i> <?php echo __("Create a Plugin"); ?>
-                                </button>
-                                <button type="button" class="btn btn-warning" id="updateAllPluginsBtn">
-                                    <i class="fa fa-wrench"></i> <?php echo __("Update All Plugins"); ?>
-                                </button>
+                    <div class="plugin-manager-intro">
+                        <div>
+                            <h2 class="h4"><?php echo __('Manage plugins'); ?></h2>
+                            <p class="text-muted"><?php echo __('Enable only the features you need. Use the filters to find a plugin or check its status.'); ?></p>
+                        </div>
+                        <div class="plugin-manager-help">
+                            <a class="btn btn-default btn-sm" href="https://github.com/WWBN/AVideo/wiki/How-To-Install-a-new-Plugin" target="_blank" rel="noopener noreferrer"><i class="fas fa-book-open"></i> <?php echo __('Plugin guide'); ?></a>
+                            <?php echo getTourHelpButton('view/managerPlugins.help.json', 'btn btn-default btn-sm', true); ?>
+                        </div>
+                    </div>
+                    <div class="plugin-manager-toolbar">
+                        <div class="row">
+                            <div class="col-sm-6 col-md-5">
+                                <div class="input-group">
+                                    <span class="input-group-addon"><i class="fas fa-search"></i></span>
+                                    <input type="search" class="form-control" id="pluginSearch" autocomplete="off" placeholder="<?php echo __("Search by name, description or category"); ?>" aria-label="<?php echo __("Search plugins"); ?>">
+                                </div>
                             </div>
-                            <div style="text-align: right; padding: 5px;">
-                                <span class="badge" id="PluginTagsTotal">...</span>
-                                <button class="label label-default checked PluginTags PluginActive" pluginTag="all" id="PluginTagsAll" onclick="resetShowActiveInactiveOnly();PluginTagsReset();">
-                                    <i class="fas fa-check-double"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __("All"); ?></span>
+                            <div class="col-sm-6 col-md-7 text-right plugin-manager-actions">
+                                <button type="button" class="btn btn-warning hidden" id="updateAllPluginsBtn">
+                                    <i class="fa fa-wrench"></i> <?php echo __("Update All Plugins"); ?> <span class="badge" id="pluginUpdateCount">0</span>
                                 </button>
-                                <button class="label label-primary checked PluginActive" pluginTag="Installed" id="PluginTagsInstalled" onclick="showActivesOnly();">
-                                    <i class="fas fa-check"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __("Installed"); ?></span>
-                                </button>
-                                <button class="label label-primary checked PluginActive" pluginTag="Uninstalled" id="PluginTagsUninstalled" onclick="showInactiveOnly();">
-                                    <i class="fas fa-times"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __("Uninstalled"); ?></span>
-                                </button>
-                                <?php
-                                $class = new ReflectionClass('PluginTags');
-                                $staticProperties = $class->getStaticProperties();
-                                foreach ($staticProperties as $key => $value) {
-                                ?>
-                                    <button class="label label-<?php echo $value[0]; ?> unchecked PluginTags" id="PluginTags<?php echo $value[3]; ?>" pluginTag="<?php echo $value[3]; ?>" onclick="PluginTagsToggle('<?php echo $value[3]; ?>')" data-toggle="tooltip" title="<?php echo __($value[1]); ?>">
-                                        <?php echo $value[2]; ?> <span class="hidden-md hidden-sm hidden-xs"><?php echo __($value[1]); ?></span>
+                                <div class="btn-group">
+                                    <button type="button" class="btn btn-default" id="upload">
+                                        <i class="fas fa-upload"></i> <?php echo __("Upload a Plugin"); ?>
                                     </button>
-                                <?php
-                                }
-                                ?>
+                                    <button type="button" class="btn btn-default" id="createPlugin" onclick="avideoModalIframeFull(webSiteRootURL + 'CreatePlugin/');">
+                                        <i class="fas fa-plus-circle"></i> <?php echo __("Create a Plugin"); ?>
+                                    </button>
+                                </div>
                             </div>
                         </div>
-                        <div class="panel-body ">
-                            <div class="table-responsive">
-                            <table id="grid" class="table table-condensed table-hover table-striped">
-                                <thead>
-                                    <tr>
-                                        <th data-column-id="name" class="" data-width="300px"><?php echo __("Name"); ?></th>
-                                        <th data-column-id="description" class="wrapText hidden-md hidden-sm hidden-xs"><?php echo __("description"); ?></th>
-                                        <th data-column-id="modified" class="hidden-sm hidden-xs" data-width="180px"><?php echo __("Modified"); ?></th>
-                                        <th data-column-id="commands" class="" data-sortable="false" data-width="150px"></th>
-                                    </tr>
-                                </thead>
-                            </table>
-                            </div>
+                        <div class="plugin-manager-status" role="group" id="pluginStatusFilter" aria-label="<?php echo __("Status"); ?>">
+                            <button type="button" class="btn btn-primary btn-sm active" data-status="all" aria-pressed="true">
+                                <?php echo __("All"); ?> <span class="badge" data-status-count="all">0</span>
+                            </button>
+                            <button type="button" class="btn btn-default btn-sm" data-status="enabled" aria-pressed="false">
+                                <i class="fas fa-toggle-on text-success"></i> <?php echo __("Enabled"); ?> <span class="badge" data-status-count="enabled">0</span>
+                            </button>
+                            <button type="button" class="btn btn-default btn-sm" data-status="disabled" aria-pressed="false">
+                                <i class="fas fa-toggle-off"></i> <?php echo __("Disabled"); ?> <span class="badge" data-status-count="disabled">0</span>
+                            </button>
+                            <button type="button" class="btn btn-default btn-sm" data-status="deprecated" aria-pressed="false">
+                                <i class="fas fa-exclamation-triangle text-danger"></i> <?php echo __('Deprecated'); ?> <span class="badge" data-status-count="deprecated">0</span>
+                            </button>
+                            <button type="button" class="btn btn-default btn-sm" data-status="attention" aria-pressed="false" title="<?php echo __("A pending update, missing database tables or a required plugin that is not enabled"); ?>">
+                                <i class="fas fa-exclamation-triangle text-warning"></i> <?php echo __("Needs attention"); ?> <span class="badge" data-status-count="attention">0</span>
+                            </button>
+                        </div>
+                        <div class="plugin-manager-filter-tools">
+                            <button type="button" class="btn btn-default btn-sm" data-toggle="collapse" data-target="#pluginCategoryFilters" aria-expanded="false" aria-controls="pluginCategoryFilters"><i class="fas fa-tags"></i> <?php echo __('Categories'); ?> <i class="fas fa-angle-down"></i></button>
+                            <button type="button" class="btn btn-link btn-sm hidden" id="pluginFiltersClear"><i class="fas fa-times"></i> <?php echo __('Clear filters'); ?></button>
+                            <span class="plugin-manager-summary text-muted" id="PluginTagsTotal" aria-live="polite"></span>
+                        </div>
+                        <div class="collapse" id="pluginCategoryFilters">
+                        <div class="plugin-manager-tags" id="pluginTagFilter" role="group" aria-label="<?php echo __('Categories'); ?>">
+                            <?php
+                            foreach ($pluginTagsList as $value) {
+                            ?>
+                                <button type="button" class="btn btn-default btn-xs plugin-tag-filter" data-tag="<?php echo htmlspecialchars($value[3], ENT_QUOTES, 'UTF-8'); ?>" aria-pressed="false">
+                                    <?php echo $value[2]; ?> <?php echo __($value[1]); ?> <span class="plugin-tag-count">0</span>
+                                </button>
+                            <?php
+                            }
+                            ?>
+                        </div>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table id="grid" class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th class="plugin-col-switch text-center"><?php echo __("Status"); ?></th>
+                                    <th class="plugin-col-name"><?php echo __("Plugin"); ?></th>
+                                    <th class="plugin-col-modified hidden-sm hidden-xs"><?php echo __("Modified"); ?></th>
+                                    <th class="plugin-col-actions"><?php echo __('Actions'); ?></th>
+                                </tr>
+                            </thead>
+                        </table>
+                    </div>
+                    <div class="text-center text-muted plugin-manager-empty hidden" id="pluginEmptyState">
+                        <i class="fas fa-search fa-2x"></i>
+                        <p><?php echo __("No plugins match your filters."); ?></p>
+                        <button type="button" class="btn btn-default btn-sm" id="pluginEmptyStateClear"><i class="fas fa-times"></i> <?php echo __("Clear filters"); ?></button>
+                    </div>
                             <div id="pluginsFormModal" class="modal fade modal-scrollable-body" tabindex="-1" role="dialog" aria-labelledby="pluginsFormModalTitle">
                                 <div class="modal-dialog modal-lg" role="document">
                                     <div class="modal-content">
@@ -164,8 +162,6 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
                                     </div><!-- /.modal-content -->
                                 </div><!-- /.modal-dialog -->
                             </div>
-                        </div>
-                    </div>
                 </div>
                 <div id="menu1" class="tab-pane fade">
                     <div class="panel panel-default">
@@ -238,171 +234,267 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
 <script>
     var globalToken = '<?php echo getToken(300); ?>';
 
-    function showActivesOnly() {
-        var id = "#PluginTagsUninstalled";
-        $(id).removeClass('checked');
-        $(id).addClass('unchecked');
-        var id = "#PluginTagsInstalled";
-        $(id).removeClass('unchecked');
-        $(id).addClass('checked');
-        processShow();
+    // Texts of the plugin list (filters, row badges and alerts).
+    var pluginManagerText = <?php echo json_encode([
+        'showing' => __('Showing %s of %s plugins', true),
+        'enable' => __('Enable', true),
+        'disable' => __('Disable', true),
+        'on' => __('On', true),
+        'off' => __('Off', true),
+        'alwaysEnabled' => __('Always enabled', true),
+        'free' => __('Free', true),
+        'premium' => __('Premium', true),
+        'deprecated' => __('Deprecated', true),
+        'deprecatedHelp' => __('No longer recommended. Avoid enabling it for new setups.', true),
+        'installFirst' => __('Install tables before enabling this plugin.', true),
+        'version' => __('Version', true),
+        'updatePending' => __('Installed version %s, the files are version %s: run the update', true),
+        'update' => __('Update', true),
+        'runUpdateScript' => __('Run Update Script', true),
+        'tablesMissing' => __('The database tables of this plugin are not installed', true),
+        'installTables' => __('Install tables', true),
+        'storeUpdate' => __('Update Available', true),
+        'requires' => __('Requires', true),
+        'optional' => __('Optional', true),
+        'noDependencies' => __('No dependencies', true),
+        'editParameters' => __('Edit parameters', true),
+        'permissions' => __('User Groups Permissions', true),
+        'moreLess' => __('Show more / less', true),
+        'loadError' => __('The plugin list could not be loaded. Please reload the page.', true),
+        'switchError' => __('The plugin status could not be changed. Please try again.', true),
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+
+    // Current filters of the plugin list: free text, one status and every selected category (all must match).
+    var pluginFilters = {
+        search: '',
+        status: 'all',
+        tags: []
+    };
+
+    function pluginEscapeHTML(text) {
+        return String(text === null || typeof text === 'undefined' ? '' : text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
-    function showInactiveOnly() {
-        var id = "#PluginTagsInstalled";
-        $(id).removeClass('checked');
-        $(id).addClass('unchecked');
-        var id = "#PluginTagsUninstalled";
-        $(id).removeClass('unchecked');
-        $(id).addClass('checked');
-        processShow();
+    function pluginFormatText(text, values) {
+        var i = 0;
+        return String(text).replace(/%s/g, function() {
+            return pluginEscapeHTML(values[i++]);
+        });
     }
 
-    function resetShowActiveInactiveOnly() {
-        var id = "#PluginTagsInstalled";
-        $(id).removeClass('unchecked');
-        $(id).addClass('checked');
-        var id = "#PluginTagsUninstalled";
-        $(id).removeClass('unchecked');
-        $(id).addClass('checked');
+    // [bootstrap class, label, icon HTML, key] of every PluginTags entry of the row.
+    function pluginRowTags(row) {
+        return (row.tags || []).filter(function(tag) {
+            return tag && typeof tag === 'object' && tag.length >= 4;
+        });
     }
 
-    function showAllOnProcess() {
-        if (isFilterInstalledUninstalledDisabled() || $("#PluginTagsAll").hasClass('checked')) {
-            return true;
+    function pluginRowHasTag(row, key) {
+        return pluginRowTags(row).some(function(tag) {
+            return tag[3] === key;
+        });
+    }
+
+    function pluginRowNeedsUpdate(row) {
+        return !!(row.installedPlugin && row.installedPlugin.pluginversion && row.installedPlugin.pluginversion != row.pluginversion);
+    }
+
+    function pluginRowMissingRequired(row) {
+        return (row.dependencies || []).filter(function(d) {
+            return d.required && !d.enabled;
+        });
+    }
+
+    function pluginRowNeedsAttention(row) {
+        return pluginRowNeedsUpdate(row) || !row.isPluginTablesInstalled || (row.enabled && pluginRowMissingRequired(row).length > 0);
+    }
+
+    // Lowercase text the search box looks into; the description is plugin HTML, read as text by an inert parser.
+    function pluginRowSearchText(row) {
+        if (typeof row._pluginSearchText === 'string') {
+            return row._pluginSearchText;
         }
-        return false;
+        var description = '';
+        try {
+            description = new DOMParser().parseFromString(String(row.description || ''), 'text/html').body.textContent;
+        } catch (e) {
+            description = String(row.description || '');
+        }
+        var tags = pluginRowTags(row).map(function(tag) {
+            return tag[1];
+        });
+        (row.tags || []).forEach(function(tag) {
+            if (typeof tag === 'string') {
+                tags.push(tag);
+            }
+        });
+        row._pluginSearchText = [row.name, row.dir, description, tags.join(' ')].join(' ').toLowerCase();
+        return row._pluginSearchText;
     }
 
-    function isFilterInstalledUninstalledDisabled() {
-        var id1 = "#PluginTagsInstalled";
-        var id2 = "#PluginTagsUninstalled";
-        if ($(id1).hasClass('checked') && $(id2).hasClass('checked')) {
-            return false;
-        }
-        if ($(id1).hasClass('unchecked') && $(id2).hasClass('unchecked')) {
-            return false;
+    function pluginRowMatchesStatus(row, status) {
+        switch (status) {
+            case 'enabled':
+                return !!row.enabled;
+            case 'disabled':
+                return !row.enabled;
+            case 'attention':
+                return pluginRowNeedsAttention(row);
+            case 'deprecated':
+                return !!row.isDeprecated;
         }
         return true;
     }
 
-    // tbody-only data rows: excludes the thead row (a bare "#grid tr" selector matches it too,
-    // which used to hide the header itself) and any DataTables "no data available" placeholder row
+    function pluginRowMatchesFilters(row) {
+        if (!pluginRowMatchesStatus(row, pluginFilters.status)) {
+            return false;
+        }
+        for (var i = 0; i < pluginFilters.tags.length; i++) {
+            if (!pluginRowHasTag(row, pluginFilters.tags[i])) {
+                return false;
+            }
+        }
+        if (pluginFilters.search) {
+            var text = pluginRowSearchText(row);
+            var words = pluginFilters.search.split(/\s+/);
+            for (var j = 0; j < words.length; j++) {
+                if (words[j] && text.indexOf(words[j]) === -1) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // tbody-only data rows: excludes the thead row and any DataTables "no data available" placeholder row
     function getGridDataRows() {
         return $('#grid tbody tr').not(':has(td.dataTables_empty)');
     }
 
-    function processShowHideIfActive(tr) {
-        if ($(tr).find(".pluginSwitch").is(":checked")) {
-            if ($("#PluginTagsInstalled").hasClass('checked')) {
-                $(tr).show();
-            } else {
-                $(tr).hide();
-            }
-        } else {
-            if ($("#PluginTagsInstalled").hasClass('checked')) {
-                $(tr).hide();
-            } else {
-                $(tr).show();
-            }
+    function getPluginGridRows() {
+        if (!$.fn.DataTable || !$.fn.DataTable.isDataTable('#grid')) {
+            return [];
         }
+        return $('#grid').DataTable().rows().data().toArray();
     }
 
-    function processShow() {
-        if (!isFilterInstalledUninstalledDisabled()) {
-            PluginTagsProcess();
-        } else {
-            var allItemsSeletors = getAllItemsSelector();
-            //console.log(allItemsSeletors);
-            getGridDataRows().each(function(i, tr) {
-
-                if (allItemsSeletors) {
-                    if ($(tr).find(allItemsSeletors).length !== 0) {
-                        processShowHideIfActive(tr);
-                    } else {
-                        $(tr).hide();
-                    }
-                } else {
-                    processShowHideIfActive(tr);
-                }
-
-
-                //console.log($(tr).find(allItemsSeletors).length);
-                if (!allItemsSeletors || $(tr).find(allItemsSeletors).length !== 0) {
-                    if ($(tr).find(".pluginSwitch").is(":checked")) {
-                        if ($("#PluginTagsInstalled").hasClass('checked')) {
-                            $(tr).show();
-                        } else {
-                            $(tr).hide();
-                        }
-                    } else {
-                        if ($("#PluginTagsInstalled").hasClass('checked')) {
-                            $(tr).hide();
-                        } else {
-                            $(tr).show();
-                        }
-                    }
-                }
+    // Counts on the status and category buttons, always over every plugin.
+    function updatePluginFilterCounts() {
+        var rows = getPluginGridRows();
+        var counts = { all: rows.length, enabled: 0, disabled: 0, deprecated: 0, attention: 0 };
+        var tagCounts = {};
+        rows.forEach(function(row) {
+            counts[row.enabled ? 'enabled' : 'disabled']++;
+            if (row.isDeprecated) {
+                counts.deprecated++;
+            }
+            if (pluginRowNeedsAttention(row)) {
+                counts.attention++;
+            }
+            pluginRowTags(row).forEach(function(tag) {
+                tagCounts[tag[3]] = (tagCounts[tag[3]] || 0) + 1;
             });
-        }
-
-        totalVisible();
+        });
+        Object.keys(counts).forEach(function(key) {
+            $('[data-status-count="' + key + '"]').text(counts[key]);
+        });
+        $('[data-status="attention"]').toggleClass('hidden', counts.attention === 0 && pluginFilters.status !== 'attention');
+        $('.plugin-tag-filter').each(function() {
+            var key = $(this).attr('data-tag');
+            var total = tagCounts[key] || 0;
+            $(this).find('.plugin-tag-count').text(total);
+            $(this).toggleClass('hidden', total === 0 && pluginFilters.tags.indexOf(key) === -1);
+        });
+        var needUpdate = rows.filter(pluginRowNeedsUpdate).length;
+        $('#pluginUpdateCount').text(needUpdate);
+        $('#updateAllPluginsBtn').toggleClass('hidden', needUpdate === 0);
     }
 
-    function PluginTagsReset() {
-        $('.PluginTags').not('#PluginTagsAll').removeClass('checked');
-        $('.PluginTags').not('#PluginTagsAll').addClass('unchecked');
-        $("#PluginTagsAll").removeClass('unchecked');
-        $("#PluginTagsAll").addClass('checked');
-        getGridDataRows().show();
-        totalVisible();
+    function applyPluginFilters() {
+        if (!$.fn.DataTable || !$.fn.DataTable.isDataTable('#grid')) {
+            return;
+        }
+        var total = 0;
+        var visible = 0;
+        $('#grid').DataTable().rows().every(function() {
+            var row = this.data();
+            var node = this.node();
+            if (!row || !node) {
+                return;
+            }
+            total++;
+            var show = pluginRowMatchesFilters(row);
+            if (show) {
+                visible++;
+            }
+            $(node).toggleClass('hidden', !show);
+        });
+        var filtering = pluginFilters.search !== '' || pluginFilters.status !== 'all' || pluginFilters.tags.length > 0;
+        $('#pluginFiltersClear').toggleClass('hidden', !filtering);
+        $('#pluginEmptyState').toggleClass('hidden', !(total > 0 && visible === 0));
+        $('#PluginTagsTotal').text(total ? pluginFormatText(pluginManagerText.showing, [visible, total]) : '');
+        updatePluginDescriptionToggles();
+    }
+
+    // Kept for code that still calls the old filter functions.
+    function processShow() {
+        applyPluginFilters();
     }
 
     function totalVisible() {
-        var rows = getGridDataRows();
-        $('#PluginTagsTotal').text(rows.filter(':visible').length + ' / ' + rows.length);
+        applyPluginFilters();
     }
 
-    function PluginTagsToggle(type) {
-        var id = '#PluginTags' + type;
-        if ($(id).hasClass('checked')) {
-            $(id).removeClass('checked');
-            $(id).addClass('unchecked');
+    function setPluginStatusFilter(status) {
+        pluginFilters.status = status;
+        $('#pluginStatusFilter [data-status]').each(function() {
+            var active = $(this).attr('data-status') === status;
+            $(this).toggleClass('btn-primary active', active).toggleClass('btn-default', !active).attr('aria-pressed', active ? 'true' : 'false');
+        });
+        applyPluginFilters();
+    }
+
+    function togglePluginTagFilter(key) {
+        var index = pluginFilters.tags.indexOf(key);
+        if (index === -1) {
+            pluginFilters.tags.push(key);
         } else {
-            $(id).removeClass('unchecked');
-            $(id).addClass('checked');
+            pluginFilters.tags.splice(index, 1);
         }
-        $('#PluginTagsAll').removeClass('checked');
-        $('#PluginTagsAll').addClass('unchecked');
-        processShow();
-    }
-
-    function getAllItemsSelector() {
-        var selectors = [];
-        $('.PluginTags').each(function(i, obj) {
-            if ($(obj).hasClass('checked')) {
-                selectors.push('.plugin' + $(obj).attr('pluginTag'));
-            }
+        $('.plugin-tag-filter').each(function() {
+            var active = pluginFilters.tags.indexOf($(this).attr('data-tag')) !== -1;
+            $(this).toggleClass('btn-primary active', active).toggleClass('btn-default', !active).attr('aria-pressed', active ? 'true' : 'false');
         });
-        if ($("#PluginTagsAll").hasClass('checked') || selectors.length === 0) {
-            PluginTagsReset();
-            return false;
-        }
-        return selectors.join(", ");
+        applyPluginFilters();
     }
 
-    function PluginTagsProcess() {
-        var allItemsSeletors = getAllItemsSelector();
-        getGridDataRows().each(function(i, tr) {
-            if (!allItemsSeletors || $(tr).find(allItemsSeletors).length !== 0) {
-                $(tr).show();
-            } else {
-                $(tr).hide();
+    function clearPluginFilters() {
+        pluginFilters.search = '';
+        pluginFilters.tags = [];
+        $('#pluginSearch').val('');
+        $('.plugin-tag-filter').removeClass('btn-primary active').addClass('btn-default').attr('aria-pressed', 'false');
+        setPluginStatusFilter('all');
+        updatePluginFilterCounts();
+    }
+
+    // The expand button is shown only when the collapsed description is really cut.
+    function updatePluginDescriptionToggles() {
+        $('#grid tbody tr:not(.hidden) .plugin-item-description').each(function() {
+            if (!$(this).hasClass('pluginDescription')) {
+                return;
             }
+            var cut = this.scrollHeight - this.clientHeight > 2;
+            $(this).children('.plugin-desc-toggle').toggleClass('hidden', !cut);
         });
-        totalVisible();
     }
 
+    // Plugin descriptions (e.g. Scheduler) call this with an element whose parent is the description box.
     function tooglePluginDescription(t) {
         if ($(t).parent().hasClass('pluginDescription')) {
             $(t).parent().removeClass('pluginDescription');
@@ -414,6 +506,35 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
             $(t).find('i').removeClass('fa-minus');
         }
     }
+
+    $(function() {
+        var searchTimeout = null;
+        $('#pluginSearch').on('input', function() {
+            var value = $(this).val();
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(function() {
+                pluginFilters.search = String(value).trim().toLowerCase();
+                applyPluginFilters();
+            }, 150);
+        }).on('keydown', function(e) {
+            if (e.key === 'Escape' && $(this).val() !== '') {
+                e.preventDefault();
+                $(this).val('').trigger('input');
+            }
+        });
+        $('#pluginStatusFilter').on('click', '[data-status]', function() {
+            setPluginStatusFilter($(this).attr('data-status'));
+        });
+        $('#pluginTagFilter').on('click', '.plugin-tag-filter', function() {
+            togglePluginTagFilter($(this).attr('data-tag'));
+        });
+        $('#pluginFiltersClear, #pluginEmptyStateClear').on('click', clearPluginFilters);
+        var resizeTimeout = null;
+        $(window).on('resize', function() {
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(updatePluginDescriptionToggles, 200);
+        });
+    });
 
 
     // Texts of the plugin parameters form (view/js/form2JSON.js reads them when it renders).
@@ -627,36 +748,12 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
         // $('#grid').bootgrid('reload'|'getCurrentRows') calls below are translated onto this DataTable
         // by the shared bridge in view/js/avideoDataTable.js (loaded via Page::loadBasicCSSAndJS()).
 
+        var pluginsOnByDefault = <?php echo json_encode(array_values($uuids)); ?>;
         var pluginFormatters = {
-                "commands": function(column, row) {
-                    var editBtn = '';
-
-                    if (row.id && !$.isEmptyObject(row.data_object)) {
-                        editBtn = '<button type="button" class="btn btn-xs btn-default command-edit  btn-block" data-row-id="' + row.id + '" data-pname="' + row.name + '" data-toggle="tooltip" data-placement="left" title="Edit"><i class="fa-solid fa-pen-to-square"></i> <?php echo __('Edit parameters'); ?></button>';
-                    }
-                    var sqlBtn = '';
-                    if (row.databaseScript && row.isPluginTablesInstalled) {
-                        //sqlBtn = '<button type="button" class="btn btn-xs btn-default command-sql  btn-block" data-row-id="' + row.id + '" data-toggle="tooltip" data-placement="left" title="Run Database Script"><span class="fa fa-database" aria-hidden="true"></span> <?php echo __('Reinstall tables'); ?></button>';
-                    }
-                    menu = '';
-                    if (row.installedPlugin && row.installedPlugin.status == 'active') {
-                        menu = row.pluginMenu;
-                    }
-
-                    return editBtn + sqlBtn + menu;
-                },
-                "name": function(column, row) {
-                    var checked = '';
-                    var switchBtn = '';
-                    if (<?php echo $uuidJSCondition; ?>) {
-                        if (row.isPluginTablesInstalled || !row.databaseScript || (row.hasOwnProperty("installedPlugin") && row.installedPlugin.hasOwnProperty("pluginversion"))) {
-                            if (row.enabled) {
-                                checked = " checked='checked' ";
-                            }
-                            switchBtn = '<div class="material-small material-switch pull-left"  style="direction: ltr;"><input name="enable' + row.uuid + '" id="enable' + row.uuid + '" type="checkbox" value="0" class="pluginSwitch" data-pname="' + row.name + '" ' + checked + ' /><label for="enable' + row.uuid + '" class="label-success"></label></div>';
-                        }
-
-                    } else {
+                "switch": function(row) {
+                    var required = pluginsOnByDefault.indexOf(row.uuid) !== -1;
+                    if (required) {
+                        // plugins the site needs are always enabled: turn one on if it is not yet
                         if (!row.enabled) {
                             $.ajax({
                                 url: webSiteRootURL + 'objects/pluginSwitch.json.php',
@@ -671,104 +768,120 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
                                 success: function(response) {}
                             });
                         }
-                        switchBtn = '';
                     }
-                    if (!row.isPluginTablesInstalled) {
-                        switchBtn += '<button type="button" class="btn btn-xs btn-danger command-sql  btn-block" data-row-id="' + row.id + '" data-toggle="tooltip" data-placement="right" title="Run Database Script"><span class="fa fa-database" aria-hidden="true"></span> <?php echo __('Install tables'); ?></button>';
-                    }
-                    //var txt = '<span id="plugin' + row.uuid + '" style="margin-top: -60px; position: absolute;"></span><a href="#plugin' + row.uuid + '">' + row.name + "</a> (" + row.dir + ")<br><small class='text-muted'>UUID: " + row.uuid + "</small>";
-                    var txt = '<span id="plugin' + row.uuid + '" style="margin-top: -60px; position: absolute;"></span><a href="#plugin' + row.uuid + '">' + row.name + "</a> <small class='text-muted'>(" + row.dir + ")</small>";
-                    // Free = distributed with AVideo, Premium = own repository (see Plugin::getDistributionTags())
-                    if (row.isCorePlugin) {
-                        txt += ' <span class="label label-success"><i class="fas fa-check"></i> <?php echo __('Free'); ?></span>';
-                    } else if (typeof row.isCorePlugin !== 'undefined') {
-                        txt += ' <span class="label label-warning"><i class="fas fa-crown"></i> <?php echo __('Premium'); ?></span>';
-                    }
-                    if (row.isDeprecated) {
-                        txt += ' <span class="label label-danger"><i class="fas fa-times-circle"></i> <?php echo __('Deprecated'); ?></span>';
-                    }
-
-
-                    txt += "<br> " + switchBtn + ' &nbsp; ';
-                    if (row.hasOwnProperty("installedPlugin") && row.installedPlugin.hasOwnProperty("pluginversion")) {
-                        //console.log("Objecto: " + row.name);
-                        //console.log("Installed: " + row.installedPlugin.pluginversion);
-                        //console.log("Object: " + row.pluginversion);
-                        //console.log(row.installedPlugin.pluginversion != row.pluginversion);
-                        if (row.installedPlugin.pluginversion != row.pluginversion) {
-                            txt += "<small class='text-danger'>Installed (@" + row.installedPlugin.pluginversion + ")<br>Current Version (@" + row.pluginversion + "), please update</small>";
-                            txt += '<div class="clearfix"></div><button type="button" class="btn btn-xs btn-warning command-update btn-block" data-row-id="' + row.id + '" data-toggle="tooltip" data-placement="right" title="<?php echo __('Run Update Script'); ?>"><span class="fa fa-wrench" aria-hidden="true"></span> <?php echo __('Update'); ?> @' + row.pluginversion + '</button>';
-                        } else {
-                            txt += "<small class='text-success'>Version: @" + row.pluginversion + "</small>";
-                        }
+                    var needsTables = !(row.isPluginTablesInstalled || !row.databaseScript || (row.installedPlugin && row.installedPlugin.hasOwnProperty('pluginversion')));
+                    var locked = required || needsTables;
+                    var enabled = required || !!row.enabled;
+                    var uuid = pluginEscapeHTML(row.uuid);
+                    var checked = enabled ? ' checked="checked"' : '';
+                    var title = required ? pluginManagerText.alwaysEnabled : (needsTables ? pluginManagerText.installFirst : (enabled ? pluginManagerText.disable : pluginManagerText.enable));
+                    return '<div class="material-switch plugin-toggle" title="' + pluginEscapeHTML(title + ': ' + row.name) + '">' +
+                        '<input name="enable' + uuid + '" id="enable' + uuid + '" type="checkbox" role="switch" value="0" class="pluginSwitch sr-only" data-pname="' + pluginEscapeHTML(row.name) + '" ' + checked + (locked ? ' disabled="disabled"' : '') + ' aria-label="' + pluginEscapeHTML(title + ': ' + row.name) + '" />' +
+                        '<label for="enable' + uuid + '" class="label-success"></label></div>' +
+                        '<small class="plugin-switch-state ' + (enabled ? 'text-success' : '') + '">' + (required ? '<i class="fas fa-lock" aria-hidden="true"></i> ' : '') + pluginEscapeHTML(enabled ? pluginManagerText.on : pluginManagerText.off) + '</small>';
+                },
+                "commands": function(column, row) {
+                    var html = '';
+                    if (row.id && !$.isEmptyObject(row.data_object)) {
+                        html += '<button type="button" class="btn btn-xs btn-default command-edit btn-block" data-row-id="' + pluginEscapeHTML(row.id) + '" data-pname="' + pluginEscapeHTML(row.name) + '"><i class="fas fa-sliders-h"></i> ' + pluginEscapeHTML(pluginManagerText.editParameters) + '</button>';
                     }
                     if (row.hasOwnProperty("permissions") && row.permissions.length) {
-                        var disabled = '';
-                        if (!row.isPluginTablesInstalled) {
-                            disabled = ' disabled="disabled" ';
-                        }
-                        txt += '<button ' + disabled + ' type="button" class="btn btn-xs btn-default btn-block" onclick="pluginPermissionsBtn(' + row.id + ')" data-toggle="tooltip" data-placement="right" title="<?php echo __('User Groups Permissions'); ?>"><span class="fa fa-users" aria-hidden="true"></span> <?php echo __('User Groups Permissions'); ?></button>';
+                        var disabled = !row.isPluginTablesInstalled ? ' disabled="disabled" ' : '';
+                        html += '<button ' + disabled + ' type="button" class="btn btn-xs btn-default btn-block" onclick="pluginPermissionsBtn(' + parseInt(row.id, 10) + ')"><i class="fa fa-users" aria-hidden="true"></i> ' + pluginEscapeHTML(pluginManagerText.permissions) + '</button>';
                     }
-
-                    return txt;
+                    // the plugin's own menu (getPluginMenu()) only while it is enabled
+                    if (row.installedPlugin && row.installedPlugin.status == 'active' && row.pluginMenu) {
+                        html += row.pluginMenu;
+                    }
+                    return html;
                 },
-                "description": function(column, row) {
-                    var txt = '<div class="pluginDescription"><button class="btn btn-xs btn-default" onclick="tooglePluginDescription(this);"><i class="fas fa-plus"></i></button> ' + row.description + '</div>';
-                    var tags = '';
-                    if (row.tags) {
-                        for (i = 0; i < row.tags.length; i++) {
-                            if (typeof row.tags[i] == 'object') {
-                                tags += '<span class="label label-' + row.tags[i][0] + ' plugin' + row.tags[i][3] + '">' + row.tags[i][2] + ' ' + row.tags[i][1] + '</span> ';
-                            } else {
-                                if (row.tags[i] === 'update') {
-                                    tags += '<a class="label label-warning" href="https://streamphp.com/marketplace/" target="_blank">Update Available: v' + row.pluginversionMarketPlace + '</a> ';
-                                } else {
-                                    var cl = "primary";
-                                    if (row.tags[i] === 'free') {
-                                        cl = 'success';
-                                    } else if (row.tags[i] === 'firstPage') {
-                                        cl = 'danger';
-                                    } else if (row.tags[i] === 'login') {
-                                        cl = 'info';
-                                    }
-
-                                    tags += '<span class="label label-' + cl + '">' + row.tags[i] + '</span> ';
-                                }
-                            }
-                        }
+                "plugin": function(row) {
+                    var uuid = pluginEscapeHTML(row.uuid);
+                    var html = '<span class="plugin-anchor" id="plugin' + uuid + '"></span>';
+                    html += '<div class="plugin-item-title"><a href="#plugin' + uuid + '" class="plugin-item-name">' + pluginEscapeHTML(row.name) + '</a>';
+                    if (row.dir && row.dir !== row.name) {
+                        html += ' <small class="text-muted">(' + pluginEscapeHTML(row.dir) + ')</small>';
                     }
-                    txt += "<br>" + tags;
-                    txt += pluginFormatters.dependencyWarning(row);
-                    return txt;
+                    // Free = distributed with AVideo, Premium = own repository (see Plugin::getDistributionTags())
+                    if (row.isCorePlugin) {
+                        html += ' <span class="label label-success"><i class="fas fa-check"></i> ' + pluginEscapeHTML(pluginManagerText.free) + '</span>';
+                    } else if (typeof row.isCorePlugin !== 'undefined') {
+                        html += ' <span class="label label-warning"><i class="fas fa-crown"></i> ' + pluginEscapeHTML(pluginManagerText.premium) + '</span>';
+                    }
+                    if (row.isDeprecated) {
+                        html += ' <span class="label label-danger"><i class="fas fa-times-circle"></i> ' + pluginEscapeHTML(pluginManagerText.deprecated) + '</span>';
+                    }
+                    if (row.pluginversion) {
+                        html += ' <small class="text-muted plugin-item-version" title="' + pluginEscapeHTML(pluginManagerText.version) + '">v' + pluginEscapeHTML(row.pluginversion) + '</small>';
+                    }
+                    if ((row.tags || []).indexOf('update') !== -1) {
+                        html += ' <a class="label label-warning" href="https://streamphp.com/marketplace/" target="_blank" rel="noopener noreferrer"><i class="fas fa-cloud-download-alt"></i> ' + pluginEscapeHTML(pluginManagerText.storeUpdate) + ': v' + pluginEscapeHTML(row.pluginversionMarketPlace) + '</a>';
+                    }
+                    html += '</div>';
+                    if (row.isDeprecated) {
+                        html += '<div class="plugin-item-deprecated"><i class="fas fa-exclamation-triangle text-danger" aria-hidden="true"></i> ' + pluginEscapeHTML(pluginManagerText.deprecatedHelp) + '</div>';
+                    }
+                    if (pluginRowNeedsUpdate(row)) {
+                        html += '<div class="plugin-item-alert text-warning"><small><i class="fas fa-exclamation-triangle"></i> ' + pluginFormatText(pluginManagerText.updatePending, [row.installedPlugin.pluginversion, row.pluginversion]) + '</small>' +
+                            '<button type="button" class="btn btn-xs btn-warning command-update" data-row-id="' + pluginEscapeHTML(row.id) + '" title="' + pluginEscapeHTML(pluginManagerText.runUpdateScript) + '"><i class="fa fa-wrench" aria-hidden="true"></i> ' + pluginEscapeHTML(pluginManagerText.update) + ' v' + pluginEscapeHTML(row.pluginversion) + '</button></div>';
+                    }
+                    if (!row.isPluginTablesInstalled) {
+                        html += '<div class="plugin-item-alert text-danger"><small><i class="fas fa-database"></i> ' + pluginEscapeHTML(pluginManagerText.tablesMissing) + '</small>' +
+                            '<button type="button" class="btn btn-xs btn-danger command-sql" data-row-id="' + pluginEscapeHTML(row.id) + '"><i class="fa fa-database" aria-hidden="true"></i> ' + pluginEscapeHTML(pluginManagerText.installTables) + '</button></div>';
+                    }
+                    // the description is HTML written by the plugin (getDescription()), shown as it was before
+                    html += '<div class="plugin-item-description pluginDescription"><button type="button" class="btn btn-default btn-xs plugin-desc-toggle hidden" onclick="tooglePluginDescription(this);" title="' + pluginEscapeHTML(pluginManagerText.moreLess) + '"><i class="fas fa-plus"></i></button> ' + (row.description || '') + '</div>';
+                    html += pluginFormatters.tags(row);
+                    html += pluginFormatters.dependencyWarning(row);
+                    return html;
+                },
+                "tags": function(row) {
+                    // Free, Premium and Deprecated are already next to the name
+                    var shownInTitle = ['FREE', 'PREMIUM', 'DEPRECATED'];
+                    var tags = '';
+                    (row.tags || []).forEach(function(tag) {
+                        if (tag && typeof tag === 'object') {
+                            if (shownInTitle.indexOf(tag[3]) === -1) {
+                                tags += '<span class="label label-' + pluginEscapeHTML(tag[0]) + '">' + tag[2] + ' ' + pluginEscapeHTML(tag[1]) + '</span> ';
+                            }
+                        } else if (typeof tag === 'string' && tag !== 'update' && tag !== 'free') {
+                            var cl = "primary";
+                            if (tag === 'firstPage') {
+                                cl = 'danger';
+                            } else if (tag === 'login') {
+                                cl = 'info';
+                            }
+                            tags += '<span class="label label-' + cl + '">' + pluginEscapeHTML(tag) + '</span> ';
+                        }
+                    });
+                    return tags ? '<div class="plugin-item-tags">' + tags + '</div>' : '';
                 },
                 "dependencyWarning": function(row) {
-                    var iconSpan = function(iconHtml) { return '<span style="display:inline-block;width:14px;text-align:center;">' + iconHtml + '</span>'; };
                     if (!row.dependencies || !row.dependencies.length) {
-                        return '<div class="pluginDependencyStatus text-muted"><small>' + iconSpan('<i class="fas fa-check-circle"></i>') + ' <?php echo __("No dependencies"); ?></small></div>';
+                        return '';
                     }
                     // Required dependencies always warn when missing, regardless of this plugin's own
                     // enabled state - "required" means it cannot work correctly without it. Optional
                     // dependencies are shown separately, calmly - e.g. API works fine without every
                     // optional integration, that endpoint just won't respond, nothing to alarm about.
-                    // Every line starts with the same fixed-width icon span so "Requires"/"Optional"
-                    // labels line up with each other regardless of which icon is used.
+                    var iconSpan = function(iconHtml) { return '<span class="plugin-dependency-icon">' + iconHtml + '</span>'; };
                     var required = row.dependencies.filter(function(d) { return d.required; });
                     var optional = row.dependencies.filter(function(d) { return !d.required; });
                     var html = '';
-                    var requiredMissing = required.filter(function(d) { return !d.enabled; });
+                    var requiredMissing = pluginRowMissingRequired(row);
                     if (requiredMissing.length) {
-                        var missingNames = requiredMissing.map(function(d) { return d.pluginName; }).join(', ');
-                        html += '<div class="pluginDependencyStatus" style="margin:3px 0;"><small class="text-danger">' + iconSpan('<i class="fas fa-exclamation-triangle"></i>') + ' <?php echo __("Requires"); ?>: <strong>' + missingNames + '</strong></small></div>';
+                        var missingNames = requiredMissing.map(function(d) { return pluginEscapeHTML(d.pluginName); }).join(', ');
+                        html += '<div class="pluginDependencyStatus"><small class="text-danger">' + iconSpan('<i class="fas fa-exclamation-triangle"></i>') + ' ' + pluginEscapeHTML(pluginManagerText.requires) + ': <strong>' + missingNames + '</strong></small></div>';
                     } else if (required.length) {
-                        var requiredNames = required.map(function(d) { return d.pluginName; }).join(', ');
-                        html += '<div class="pluginDependencyStatus text-muted"><small>' + iconSpan('<i class="fas fa-check-circle text-success"></i>') + ' <?php echo __("Requires"); ?>: ' + requiredNames + '</small></div>';
+                        var requiredNames = required.map(function(d) { return pluginEscapeHTML(d.pluginName); }).join(', ');
+                        html += '<div class="pluginDependencyStatus text-muted"><small>' + iconSpan('<i class="fas fa-check-circle text-success"></i>') + ' ' + pluginEscapeHTML(pluginManagerText.requires) + ': ' + requiredNames + '</small></div>';
                     }
                     if (optional.length) {
                         var optionalItems = optional.map(function(d) {
                             var icon = d.enabled ? '<i class="fas fa-check-circle text-success"></i>' : '<i class="far fa-circle text-muted"></i>';
-                            return icon + ' ' + d.pluginName;
+                            return icon + ' ' + pluginEscapeHTML(d.pluginName);
                         }).join(', ');
-                        html += '<div class="pluginDependencyStatus text-muted"><small>' + iconSpan('<i class="fas fa-info-circle"></i>') + ' <?php echo __("Optional"); ?>: ' + optionalItems + '</small></div>';
+                        html += '<div class="pluginDependencyStatus text-muted"><small>' + iconSpan('<i class="fas fa-info-circle"></i>') + ' ' + pluginEscapeHTML(pluginManagerText.optional) + ': ' + optionalItems + '</small></div>';
                     }
                     return html;
                 },
@@ -778,7 +891,7 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
                     }
                     var date = new Date(row.modified);
                     var now = new Date();
-                    var diff = Math.floor((now - date) / 1000); // diferença em segundos
+                    var diff = Math.floor((now - date) / 1000); // seconds
                     var timeAgo = '';
 
                     if (diff < 60) {
@@ -797,22 +910,34 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
                     }
 
                     var formattedDate = date.toLocaleString();
-                    return '<small title="' + formattedDate + '" data-toggle="tooltip"><i class="far fa-clock"></i> ' + timeAgo + '</small>';
+                    return '<small class="text-muted" title="' + formattedDate + '" data-toggle="tooltip"><i class="far fa-clock"></i> ' + timeAgo + '</small>';
                 }
         };
 
         // objects/pluginsAvailable.json.php always returns every plugin in one shot (no real pagination/search/sort),
-        // and the tag-filter buttons (PluginTagsToggle/processShow/etc.) show/hide <tr> elements directly by hand,
-        // so every row must stay rendered in the DOM at once - matching the old bootgrid navigation:0 (paging: false).
+        // and the filters (applyPluginFilters()) show/hide the <tr> elements directly, so every row must stay rendered
+        // in the DOM at once (paging: false). The HTML is built only for display: DataTables also renders for
+        // sorting/filtering, and the "switch" formatter may enable a required plugin.
         avideoDataTable("#grid", {
             paging: false,
             dom: 't',
             autoWidth: false,
+            order: [[1, 'asc']],
             columns: [
-                { data: null, className: '', width: '300px', render: function(data, type, row) { return pluginFormatters.name(null, row); } },
-                { data: null, className: 'wrapText hidden-md hidden-sm hidden-xs', render: function(data, type, row) { return pluginFormatters.description(null, row); } },
                 {
-                    data: 'modified', className: 'hidden-sm hidden-xs', width: '180px',
+                    data: 'enabled', className: 'plugin-switch-cell',
+                    render: function(data, type, row) {
+                        return type === 'display' ? pluginFormatters.switch(row) : (row.enabled ? 1 : 0);
+                    }
+                },
+                {
+                    data: 'name', className: 'plugin-name-cell',
+                    render: function(data, type, row) {
+                        return type === 'display' ? pluginFormatters.plugin(row) : String(row.name || '').toLowerCase();
+                    }
+                },
+                {
+                    data: 'modified', className: 'hidden-sm hidden-xs',
                     render: function(data, type, row) {
                         // sort/type need a real timestamp - the "X days ago" display text has no chronological meaning
                         if (type === 'sort' || type === 'type') {
@@ -825,14 +950,26 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
                         return pluginFormatters.modified(null, row);
                     }
                 },
-                { data: null, orderable: false, className: '', width: '150px', render: function(data, type, row) { return pluginFormatters.commands(null, row); } }
+                {
+                    data: null, orderable: false, className: 'plugin-actions-cell',
+                    render: function(data, type, row) {
+                        return type === 'display' ? pluginFormatters.commands(null, row) : '';
+                    }
+                }
             ],
+            createdRow: function(tr, row) {
+                $(tr).toggleClass('plugin-row-enabled', !!row.enabled).toggleClass('plugin-row-disabled', !row.enabled).toggleClass('plugin-row-deprecated', !!row.isDeprecated);
+            },
             ajax: function(data, callback, settings) {
                 $.ajax({
                     url: "<?php echo $global['webSiteRootURL'] . "objects/pluginsAvailable.json.php"; ?>",
                     dataType: 'json',
                     success: function(json) {
-                        callback({ data: json.rows });
+                        callback({ data: (json && json.rows) ? json.rows : [] });
+                    },
+                    error: function() {
+                        callback({ data: [] });
+                        avideoToastError(pluginManagerText.loadError);
                     }
                 });
             },
@@ -845,6 +982,8 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
         grid.off('change.pluginmgr', '.pluginSwitch').on('change.pluginmgr', '.pluginSwitch', function(e) {
             var row = grid.DataTable().row($(this).closest('tr')).data();
             var this_ = $(this);
+            var wasEnabled = !!row.enabled;
+            this_.prop('disabled', true);
             modal.showPleaseWait();
             $.ajax({
                 url: webSiteRootURL + 'objects/pluginSwitch.json.php',
@@ -857,7 +996,11 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
                 },
                 type: 'post',
                 success: function(response) {
-                    modal.hidePleaseWait();
+                    if (!response || response.error) {
+                        this_.prop('checked', wasEnabled);
+                        avideoResponse(response || {error: true, msg: pluginManagerText.switchError});
+                        return;
+                    }
                     if (this_.data("pname") == "WWBNIndex") {
                         $.ajax({
                             url: "<?= $global['webSiteRootURL']; ?>plugin/WWBNIndex/ajax.php",
@@ -876,6 +1019,14 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
                     } else {
                         $("#grid").bootgrid('reload');
                     }
+                },
+                error: function() {
+                    this_.prop('checked', wasEnabled);
+                    avideoToastError(pluginManagerText.switchError);
+                },
+                complete: function() {
+                    this_.prop('disabled', false);
+                    modal.hidePleaseWait();
                 }
             });
         });
@@ -946,8 +1097,8 @@ $wwbnIndexPlugin = AVideoPlugin::isEnabledByName('WWBNIndex');
             }, 500);
             // filters must be re-applied after every draw (sort/reload), not just once after the initial ajax load,
             // otherwise a sort/reload could silently drop the currently active tag filter
-            processShow();
-            totalVisible();
+            updatePluginFilterCounts();
+            applyPluginFilters();
 
             if ($(".command-edit[data-pname=WWBNIndex]").length > 0) {
                 $(".command-edit[data-pname=WWBNIndex]").remove();

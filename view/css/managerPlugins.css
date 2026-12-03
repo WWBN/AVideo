@@ -1,0 +1,322 @@
+/* Plugin manager list (view/managerPlugins_body.php). Colors come from Bootstrap classes (btn-*, label-*, text-*)
+   or from the custom properties below, so every theme in view/css/custom/ (light and dark) keeps its own palette.
+   The "Edit parameters" modal has its own file: view/css/pluginParametersForm.css. */
+:root {
+    --plugin-manager-enabled-color: #5cb85c;
+    --plugin-manager-attention-color: #f0ad4e;
+    --plugin-manager-separator-color: rgba(128, 128, 128, 0.25);
+    --plugin-manager-disabled-background: rgba(128, 128, 128, 0.08);
+    --plugin-manager-disabled-color: #888;
+    --plugin-manager-deprecated-background: rgba(217, 83, 79, 0.08);
+    --plugin-manager-deprecated-color: #d9534f;
+    --plugin-manager-switch-thumb: #fff;
+}
+
+.plugin-manager-intro {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.plugin-manager-intro h2 {
+    margin-top: 0;
+}
+
+.plugin-manager-intro p {
+    margin-bottom: 0;
+}
+
+.plugin-manager-help {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* Toolbar: search, actions, status and category filters */
+.plugin-manager-toolbar {
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--plugin-manager-separator-color);
+}
+
+.plugin-manager-toolbar .row > div {
+    margin-bottom: 10px;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+.plugin-manager-toolbar > .row {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.plugin-manager-actions .btn-group,
+.plugin-manager-actions > .btn {
+    margin-left: 4px;
+    margin-bottom: 4px;
+}
+
+.plugin-manager-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.plugin-manager-status .btn .badge {
+    margin-left: 3px;
+}
+
+.plugin-manager-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding-top: 10px;
+}
+
+.plugin-manager-filter-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.plugin-manager-tags-label {
+    margin-right: 4px;
+}
+
+.plugin-tag-filter .plugin-tag-count {
+    opacity: 0.7;
+    margin-left: 2px;
+}
+
+.plugin-manager-summary {
+    margin-left: auto;
+}
+
+.plugin-manager-empty {
+    padding: 30px 15px;
+}
+
+.plugin-manager-empty .fa-2x {
+    display: block;
+    margin-bottom: 10px;
+}
+
+/* Table: fixed layout so the widths of the header cells rule (descriptions may be long unbroken HTML) */
+#grid {
+    table-layout: fixed;
+}
+
+#grid > tbody > tr > td {
+    vertical-align: top;
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+.plugin-col-switch {
+    width: 80px;
+}
+
+.plugin-col-modified {
+    width: 130px;
+}
+
+.plugin-col-actions {
+    width: 190px;
+}
+
+@media (max-width: 767px) {
+    .plugin-col-switch {
+        width: 70px;
+    }
+
+    .plugin-col-actions {
+        width: 115px;
+    }
+}
+
+#grid > tbody > tr.plugin-row-disabled > td {
+    background-color: var(--plugin-manager-disabled-background);
+}
+
+#grid > tbody > tr.plugin-row-disabled > td:first-child {
+    box-shadow: inset 3px 0 0 var(--plugin-manager-disabled-color);
+}
+
+#grid > tbody > tr.plugin-row-enabled > td:first-child {
+    box-shadow: inset 3px 0 0 var(--plugin-manager-enabled-color);
+}
+
+#grid > tbody > tr.plugin-row-deprecated > td {
+    background-color: var(--plugin-manager-deprecated-background);
+}
+
+#grid > tbody > tr.plugin-row-deprecated > td:first-child {
+    box-shadow: inset 4px 0 0 var(--plugin-manager-deprecated-color);
+}
+
+.plugin-item-deprecated {
+    margin-top: 6px;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.plugin-switch-cell {
+    text-align: center;
+}
+
+.plugin-toggle {
+    display: inline-block;
+    direction: ltr;
+    position: relative;
+    width: 42px;
+    height: 24px;
+    margin-top: 2px;
+    vertical-align: middle;
+}
+
+/* Same dimensions for On, Off and locked switches. Keep the native input keyboard accessible. */
+.plugin-toggle.material-switch > input[type="checkbox"] {
+    display: block;
+}
+
+.plugin-toggle.material-switch > label {
+    display: block;
+    position: relative;
+    width: 42px;
+    height: 24px;
+    margin: 0;
+    border-radius: 12px;
+    background: var(--plugin-manager-disabled-color);
+}
+
+.plugin-toggle.material-switch > label::before {
+    inset: 0;
+    width: 42px;
+    height: 24px;
+    margin: 0;
+    border-radius: 12px;
+    background: inherit;
+    box-shadow: none;
+    opacity: 1;
+}
+
+.plugin-toggle.material-switch > label::after {
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    border-radius: 50%;
+    background: var(--plugin-manager-switch-thumb);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    transition: left 0.15s;
+}
+
+.plugin-toggle.material-switch > input:checked + label {
+    background: var(--plugin-manager-enabled-color);
+}
+
+.plugin-toggle.material-switch > input:checked + label::before {
+    opacity: 1;
+}
+
+.plugin-toggle.material-switch > input:checked + label::after {
+    left: 21px;
+    background: var(--plugin-manager-switch-thumb);
+}
+
+.plugin-toggle.material-switch > input:focus-visible + label {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+
+.plugin-toggle.material-switch > input:disabled + label {
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.plugin-switch-state {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+}
+
+/* One plugin: title line, alerts, description, categories, dependencies */
+.plugin-anchor {
+    position: absolute;
+    margin-top: -70px;
+}
+
+.plugin-item-title {
+    font-size: 15px;
+    word-break: break-word;
+}
+
+.plugin-item-name {
+    font-weight: bold;
+}
+
+.plugin-item-title .label,
+.plugin-item-tags .label {
+    display: inline-block;
+    margin: 1px 0;
+    font-weight: normal;
+}
+
+.plugin-item-version {
+    white-space: nowrap;
+}
+
+.plugin-item-alert {
+    margin-top: 6px;
+}
+
+.plugin-item-alert .btn {
+    margin-left: 4px;
+}
+
+.plugin-item-tags,
+.plugin-item-description {
+    margin-top: 6px;
+}
+
+.plugin-item-description {
+    word-break: break-word;
+    line-height: 1.6;
+}
+
+/* Collapsed description: two lines. The class name is a contract: plugin descriptions (e.g. Scheduler) call
+   tooglePluginDescription(this), which toggles it on their parent element. */
+.pluginDescription {
+    max-height: 3.2em;
+    overflow: hidden;
+}
+
+.plugin-desc-toggle {
+    margin-right: 4px;
+}
+
+.pluginDependencyStatus {
+    margin-top: 2px;
+}
+
+.pluginDependencyStatus .plugin-dependency-icon {
+    display: inline-block;
+    width: 14px;
+    text-align: center;
+}
+
+.plugin-actions-cell .btn {
+    white-space: normal;
+}
+
+.plugin-actions-cell .btn + .btn,
+.plugin-actions-cell .btn-block + .btn-block {
+    margin-top: 4px;
+}
