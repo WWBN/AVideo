@@ -511,3 +511,84 @@ test('AI completion types and Bitcoin invoice identities still reach their real 
     assert.equal(calls.at(-1), 'wallet');
     assert.equal(toasts.at(-1), 'Payment confirmed');
 });
+
+// GHSA-6hmv-7wwx-cgch: the HTML checks themselves need a real parser and run in tests/liveCallback.browser.js.
+test('live on/off callbacks use the live card sanitizer', () => {
+    const { c } = browser();
+    for (const name of ['socketLiveONCallback', 'socketLiveOFFCallback']) {
+        assert.equal(c.socketCallbackAllowlist[name].sanitizeDetails, c.sanitizeSocketLiveCallback);
+    }
+    assert.equal(c.isSocketLiveCardURL('https://site.test/live/1?a=1&b=2'), true);
+    assert.equal(c.isSocketLiveCardURL('/videos/userPhoto/photo1.png'), true);
+    assert.equal(c.isSocketLiveCardURL('img/placeholder.png'), true);
+    for (const url of ['javascript:void(0)', ' JavaScript:void(0)', 'java\tscript:void(0)', 'data:text/html,x', 'vbscript:x']) {
+        assert.equal(c.isSocketLiveCardURL(url), false, url);
+    }
+});
+
+test('showImage reads the per-live variables and never evaluates the key', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../../Live/view/live.js'), 'utf8');
+    assert.doesNotMatch(source, /\beval\s*\(/);
+    const appended = [];
+    const c = { console: { log: () => {} }, player: { paused: () => false }, setTimeout: () => 0, empty: () => true, liveImageBGTemplate: '<div class="{class}" src="{src}"></div>' };
+    c.window = c;
+    c.$ = value => ({ remove: () => {}, appendTo: () => appended.push(value) });
+    vm.runInNewContext(source, c);
+    c.marker = 0;
+    const key = 'a=1\nx:empty(marker=1)';
+    c['prerollPoster_' + key] = 'https://site.test/x.png';
+    assert.equal(await c.showImage('prerollPoster', key), false);
+    assert.equal(await c.showImage('prerollPoster', 'missing'), false);
+    assert.equal(c.marker, 0);
+    assert.equal(appended.length, 0);
+
+    const values = { prerollPoster: false, postrollPoster: 'https://site.test/post.png', liveImgCloseTimeInSecondsPreroll: false,
+        liveImgTimeInSecondsPreroll: false, liveImgCloseTimeInSecondsPostroll: 5, liveImgTimeInSecondsPostroll: 30 };
+    for (const [name, value] of Object.entries(values)) c[name + '_abc123'] = value;
+    await c.showImage('postrollPoster', 'abc123');
+    assert.equal(c.postrollPoster, 'https://site.test/post.png');
+    assert.equal(c.liveImgTimeInSecondsPostroll, 30);
+    assert.deepEqual(appended, ['<div class="postrollPoster" src="https://site.test/post.png"></div>']);
+});
+
+test('showImage leaves an active poster and globals unchanged for invalid or incomplete keys', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../../Live/view/live.js'), 'utf8');
+    const effects = [];
+    const c = { console: { log() {} }, player: { paused: () => false },
+        closeLiveImageRoll: () => effects.push('close'),
+        $: () => ({ remove: () => effects.push('remove') }),
+        prerollPoster: 'current-poster', postrollPoster: 'current-postroll' };
+    c.window = c;
+    vm.runInNewContext(source, c);
+    c.prerollPoster_partial = 'another-poster';
+    for (const key of ['invalid-key', 'missing', 'partial']) {
+        assert.equal(await c.showImage('prerollPoster', key), false);
+        assert.deepEqual(effects, [], key);
+        assert.equal(c.prerollPoster, 'current-poster');
+        assert.equal(c.postrollPoster, 'current-postroll');
+    }
+});
+
+test('showImage retries a paused preroll and marks it played only when it is displayed', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../../Live/view/live.js'), 'utf8');
+    const timers = [];
+    const appended = [];
+    let paused = true;
+    const c = { console: { log() {} }, player: { paused: () => paused },
+        setTimeout: fn => timers.push(fn), liveImageBGTemplate: '<div class="{class}" src="{src}"></div>' };
+    c.window = c;
+    c.$ = value => ({ remove() {}, appendTo: () => appended.push(value) });
+    vm.runInNewContext(source, c);
+    for (const [name, value] of Object.entries({ prerollPoster: '/poster.png', postrollPoster: false,
+        liveImgCloseTimeInSecondsPreroll: 5, liveImgTimeInSecondsPreroll: 30,
+        liveImgCloseTimeInSecondsPostroll: false, liveImgTimeInSecondsPostroll: false })) {
+        c[name + '_abc123'] = value;
+    }
+    await c.showImage('prerollPoster', 'abc123');
+    assert.equal(c.prerollPosterAlreadyPlayed, false);
+    assert.equal(appended.length, 0);
+    paused = false;
+    await timers.shift()();
+    assert.equal(c.prerollPosterAlreadyPlayed, true);
+    assert.deepEqual(appended, ['<div class="prerollPoster" src="/poster.png"></div>']);
+});

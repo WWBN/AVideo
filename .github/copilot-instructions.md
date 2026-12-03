@@ -275,7 +275,14 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `user` + `_user_hash_` in the URL (GHSA-8372-493j-w5px, `tests/Security/SocketSelfURICredentialsTest.php`).
   Any peer can send every callback in the `registerSocketCallback()` allowlist, so its sanitizer is the only
   filter: `sanitizeSocketCallbackStrings()` escapes strings at every depth, quotes included (sinks turn arrays into
-  text, the UserNotifications template puts values in quoted attributes; GHSA-xmc9-vj2h-rhhm).
+  text, the UserNotifications template puts values in quoted attributes; GHSA-xmc9-vj2h-rhhm). PHP messages carry no
+  server mark, so a peer can also send `socketLiveONCallback`/`OFFCallback`, whose card `html*` goes to `$()`:
+  `sanitizeSocketLiveCallback()` keeps only cards built from the `plugin/Live/view/extraitems_templates` tags/attributes
+  (add any new tag or attribute those templates use to its lists), checking what `jQuery.parseHTML()` builds in an inert
+  document (jQuery wraps table tags that a plain `innerHTML` drops) and decoding string details first (`socket.js`
+  re-parses them); notification metadata must be strings (arrays are
+  cleared before template coercion), and `showImage()` must validate all per-live properties before any side effects, never `eval()` the key
+  (GHSA-6hmv-7wwx-cgch, real-browser checks in `plugin/YPTSocket/tests/liveCallback.browser.js`).
   Covered by `plugin/YPTSocket/tests/client.test.js` (`node --test`). `sendSocketMessage(..., 0)` /
   `sendSocketMessageToAll()` reach every socket, including anonymous ones (`getWebSocket.json.php` is public): send
   only the fields the callback reads, never a DB row (e.g. `Live::getSendViewersSocketMessage()`, GHSA-63r9-79gw-7r9m).

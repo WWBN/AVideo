@@ -15,18 +15,26 @@ async function showImage(type, key) {
     if (typeof player === 'undefined') {
         return false;
     }
+    // key can come from a socket message sent by any peer (GHSA-6hmv-7wwx-cgch): read the variables
+    // Live::getHeadCode() declares for each live instead of evaluating code built from it.
+    if (typeof key !== 'string' || !/^[A-Za-z0-9_$]+$/.test(key)) {
+        return false;
+    }
+    var liveImageVariables = ['prerollPoster', 'postrollPoster', 'liveImgCloseTimeInSecondsPreroll', 'liveImgTimeInSecondsPreroll', 'liveImgCloseTimeInSecondsPostroll', 'liveImgTimeInSecondsPostroll'];
+    for (var i = 0; i < liveImageVariables.length; i++) {
+        if (!((liveImageVariables[i] + '_' + key) in window)) {
+            return false;
+        }
+    }
+    for (var i = 0; i < liveImageVariables.length; i++) {
+        window[liveImageVariables[i]] = window[liveImageVariables[i] + '_' + key];
+    }
     if (typeof closeLiveImageRoll == 'function') {
         closeLiveImageRoll();
     }
     $('.' + type).remove();
     var img = false;
     console.log('showImage', type, key, player.paused());
-    eval('prerollPoster = prerollPoster_' + key);
-    eval('postrollPoster = postrollPoster_' + key);
-    eval('liveImgCloseTimeInSecondsPreroll = liveImgCloseTimeInSecondsPreroll_' + key);
-    eval('liveImgTimeInSecondsPreroll = liveImgTimeInSecondsPreroll_' + key);
-    eval('liveImgCloseTimeInSecondsPostroll = liveImgCloseTimeInSecondsPostroll_' + key);
-    eval('liveImgTimeInSecondsPostroll = liveImgTimeInSecondsPostroll_' + key);
     var liveImgTimeInSeconds = 30;
     var liveImgCloseTimeInSeconds = 30;
     if (type == 'prerollPoster' && prerollPoster) {
@@ -34,13 +42,13 @@ async function showImage(type, key) {
             console.log('showImage prerollPosterAlreadyPlayed');
             return false;
         }
-        prerollPosterAlreadyPlayed = true;
         if (player.paused()) {
             setTimeout(function () {
                 showImage(type, key);
             }, 1000);
             return false;
         }
+        prerollPosterAlreadyPlayed = true;
         liveImgTimeInSeconds = liveImgTimeInSecondsPreroll;
         liveImgCloseTimeInSeconds = liveImgCloseTimeInSecondsPreroll;
         img = prerollPoster;

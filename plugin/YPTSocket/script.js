@@ -168,6 +168,117 @@ function sanitizeSocketUserNotification(details) {
     return sanitized;
 }
 
+// Any socket peer, anonymous visitors included, can send the live on/off callbacks, and plugin/Live/view/menuRight.php
+// inserts each card's markup with $() (GHSA-6hmv-7wwx-cgch). The server builds these cards only from
+// plugin/Live/view/extraitems_templates/*.html and the LiveUsers labels, so a card whose markup uses any other element,
+// attribute or URL scheme is dropped. The page shows it again on its next stats update or reload.
+var socketLiveCardHTMLFields = ['html', 'htmlExtra', 'htmlExtraVideoPage', 'htmlExtraVideoListItem'];
+var socketLiveCardTags = ['DIV', 'SPAN', 'A', 'IMG', 'STRONG', 'B', 'I', 'EM', 'SMALL', 'P', 'BR'];
+var socketLiveCardAttributes = ['class', 'id', 'style', 'title', 'alt', 'height', 'width', 'itemprop', 'data-toggle', 'data-placement', 'target', 'href', 'src', 'data-src'];
+var socketLiveCardURLAttributes = ['href', 'src', 'data-src'];
+
+function parseSocketLiveCardHTML(html) {
+    // The container belongs to an inert document: nothing in it loads or runs while it is checked.
+    var inertDocument = document.implementation.createHTMLDocument('');
+    var container = inertDocument.createElement('div');
+    if (typeof jQuery === 'function' && typeof jQuery.parseHTML === 'function') {
+        // Parse as $() and .prepend() do: jQuery wraps table tags (td, tr, caption, col...) in a table first,
+        // while a plain innerHTML drops them, so it would not check the elements the page really gets.
+        jQuery.parseHTML(String(html), inertDocument, true).forEach(function (node) {
+            container.appendChild(node);
+        });
+        return container;
+    }
+    container.innerHTML = html;
+    return container;
+}
+
+function isSocketLiveCardURL(value) {
+    var url = String(value).trim();
+    if (/[\u0000-\u001f\u007f]/.test(url)) {
+        return false;
+    }
+    var scheme = url.match(/^([a-z][a-z0-9+.-]*):/i);
+    return !scheme || /^https?$/i.test(scheme[1]);
+}
+
+function isSafeSocketLiveCardHTML(html) {
+    // Match the HTML path in $(): a prefix containing selector text must not be parsed as card markup.
+    if (typeof html !== 'string' || !/^\s*</.test(html)) {
+        return false;
+    }
+    var elements = parseSocketLiveCardHTML(html).querySelectorAll('*');
+    // $() treats text-only strings as selectors; they must not resolve existing page elements as a live card.
+    if (!elements.length) {
+        return false;
+    }
+    for (var i = 0; i < elements.length; i++) {
+        if (socketLiveCardTags.indexOf(elements[i].tagName) === -1) {
+            return false;
+        }
+        var attributes = elements[i].attributes;
+        for (var j = 0; j < attributes.length; j++) {
+            var name = attributes[j].name.toLowerCase();
+            if (socketLiveCardAttributes.indexOf(name) === -1) {
+                return false;
+            }
+            if (socketLiveCardURLAttributes.indexOf(name) !== -1 && !isSocketLiveCardURL(attributes[j].value)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+function sanitizeSocketLiveCards(value) {
+    if (!value || typeof value !== 'object') {
+        return;
+    }
+    var hasCard = socketLiveCardHTMLFields.some(function (field) {
+        return Object.prototype.hasOwnProperty.call(value, field);
+    });
+    if (hasCard) {
+        var isSafe = socketLiveCardHTMLFields.every(function (field) {
+            return !Object.prototype.hasOwnProperty.call(value, field) || isSafeSocketLiveCardHTML(value[field]);
+        });
+        if (!isSafe) {
+            socketWarn('Dropped a live card with unexpected markup');
+            socketLiveCardHTMLFields.forEach(function (field) {
+                delete value[field];
+            });
+        }
+        // processUserNotificationFromApplication() puts these in the notification template markup.
+        value.title = typeof value.title === 'string' ? escapeSocketCallbackHTML(parseSocketLiveCardHTML(value.title).textContent) : '';
+        ['href', 'poster'].forEach(function (field) {
+            value[field] = typeof value[field] === 'string' && isSocketLiveCardURL(value[field]) ? escapeSocketCallbackHTML(value[field]) : '';
+        });
+        ['className', 'type'].forEach(function (field) {
+            value[field] = typeof value[field] === 'string' ? escapeSocketCallbackHTML(value[field]) : '';
+        });
+    }
+    Object.keys(value).forEach(function (key) {
+        sanitizeSocketLiveCards(value[key]);
+    });
+}
+
+function sanitizeSocketLiveCallback(details) {
+    // plugin/Live/view/socket.js JSON-parses a string detail again, so a message encoded more than once must be
+    // decoded and checked here; the server always sends an object.
+    for (var depth = 0; typeof details === 'string' && depth < 5; depth++) {
+        try {
+            details = JSON.parse(details);
+        } catch (error) {
+            return {};
+        }
+    }
+    if (typeof details === 'string') {
+        return {};
+    }
+    var sanitized = cloneSocketCallbackDetails(details);
+    sanitizeSocketLiveCards(sanitized);
+    return sanitized;
+}
+
 function sanitizeSocketCallDetails(details) {
     var sanitized = cloneSocketCallbackDetails(details);
     if (!sanitized || typeof sanitized !== 'object') {
@@ -286,8 +397,8 @@ registerWindowSocketCallback('socketWalletAddBalance', sanitizeSocketCallbackObj
 registerWindowSocketCallback('socketCDNStorageMoved', sanitizeSocketCallbackText);
 registerSocketEvent('BTCPayments', sanitizeSocketCallbackStrings);
 registerWindowSocketCallback('socketUserNotificationCallback', sanitizeSocketUserNotification);
-registerWindowSocketCallback('socketLiveONCallback', sanitizeSocketCallbackObject);
-registerWindowSocketCallback('socketLiveOFFCallback', sanitizeSocketCallbackObject);
+registerWindowSocketCallback('socketLiveONCallback', sanitizeSocketLiveCallback);
+registerWindowSocketCallback('socketLiveOFFCallback', sanitizeSocketLiveCallback);
 registerSocketCallback('redirectLive', safeSocketRedirect, sanitizeSocketRedirect);
 registerSocketEvent('socketRemoveLiveLinks', sanitizeSocketCallbackObject);
 registerSocketEvent('loadCallerPanel', sanitizeSocketCallbackObject);
