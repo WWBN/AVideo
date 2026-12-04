@@ -41,6 +41,7 @@ $videoStartSeconds = array();
 $users_id = User::getId();
 
 setPlayListIndex(0);
+$playListSelectedIndex = null;
 
 TimeLogEnd($timelogname, __LINE__);
 $TimeLogLimit = 0.2;
@@ -55,14 +56,23 @@ foreach ($playList as $key => $value) {
     }
 
     if ($key == $playlist_index) {
-        setPlayListIndex(count($playListData));
+        $playListSelectedIndex = count($playListData);
+        setPlayListIndex($playListSelectedIndex);
     }
 
     TimeLogEnd($timelognameF, __LINE__, $TimeLogLimit);
     if ($oldValue['type'] === Video::$videoTypeSerie && !empty($oldValue['serie_playlists_id'])) {
+        // GHSA-h62x-jcr4-fp7f: anyone can add an (unlisted) serie video to their own playlist, so the serie's playlist and
+        // its videos get the same checks as the playlist in the URL and its videos (as API::canSeeSeriePlaylist()).
+        if (!User::isAdmin() && !PlayList::canSee($oldValue['serie_playlists_id'], User::getId())) {
+            continue;
+        }
         $subPlayList = PlayList::getVideosFromPlaylist($value['serie_playlists_id']);
         TimeLogEnd($timelognameF, __LINE__, $TimeLogLimit);
         foreach ($subPlayList as $value) {
+            if (!User::isAdmin() && !Video::userGroupAndVideoGroupMatch($users_id, $value['videos_id'])) {
+                continue;
+            }
             $timelognameFF = __FILE__.'::foreach::foreach';
             TimeLogStart($timelognameFF);
             $sources = getVideosURL($value['filename']);
@@ -149,6 +159,14 @@ foreach ($playList as $key => $value) {
     TimeLogEnd($timelognameF, __LINE__, $TimeLogLimit);
 }
 
+// Start position in $playListData. Kept here because getPlayListIndex() reads the request again when the position is 0,
+// and the request index stays a playlist row (the OpenGraph links and the empty-list fallback below use it that way).
+$pl_index = isset($playListSelectedIndex) ? $playListSelectedIndex : getPlayListIndex();
+if (!empty($playListData) && $pl_index >= count($playListData)) {
+    $pl_index = 0;
+}
+setPlayListIndex($pl_index);
+
 TimeLogEnd($timelogname, __LINE__);
 $playListData_videos_id = getPlayListDataVideosId();
 
@@ -174,12 +192,11 @@ $title = $pl->getName();
 TimeLogEnd($timelogname, __LINE__);
 if ($serie = PlayLists::isPlayListASerie($pl->getId())) {
     setVideos_id($serie['id']);
-} else if (!empty($playListData_videos_id[getPlayListIndex()])) {
-    setVideos_id($playListData_videos_id[getPlayListIndex()]);
+} else if (!empty($playListData_videos_id[$pl_index])) {
+    setVideos_id($playListData_videos_id[$pl_index]);
 }
 $_REQUEST['hideAutoplaySwitch'] = 1;
 //var_dump($playListData_videos_id);exit;
-$pl_index = getPlayListIndex();
 $str = file_get_contents($global['systemRootPath'] . 'plugin/PlayLists/getStartPlayerJS.js');
 $str = str_replace('{$pl_index}', $pl_index, $str);
 TimeLogEnd($timelogname, __LINE__);
