@@ -214,6 +214,10 @@ class UserGroups{
 
     public function setGroup_name($group_name)
     {
+        // SECURITY REVIEW (2026-12-04): GHSA-qqm9-9g23-37h2 reported markup stored in group_name — NOT a
+        // vulnerability / DO NOT FIX: every writer is an admin, the CLI, or a user the admin trusted with
+        // Permissions::canAdminUserGroups() (or VideoVoteSystem contests, title already xss_esc'd), so this
+        // is trusted staff action (policy section 10.1). If re-reported, see the advisory thread.
         $this->group_name = $group_name;
     }
 

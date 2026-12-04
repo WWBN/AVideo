@@ -259,6 +259,7 @@
                                                 ?>
                                                     <li class="list-group-item non-public groupSwitch" id="groupSwitch<?php echo $value['id']; ?>">
                                                         <span class="fa fa-lock"></span>
+                                                        <?php // SECURITY REVIEW (2026-12-04): GHSA-qqm9-9g23-37h2, group_name is written only by admins/trusted staff, DO NOT FIX — see UserGroups::setGroup_name(). ?>
                                                         <?php echo $value['group_name']; ?>
                                                         <span class="label label-info"><?php echo $value['total_users'] . " " . __("Users linked"); ?></span>
                                                         <span class="label label-default categoryGroupSwitchInline"><?php echo __('Category User Group'); ?></span>

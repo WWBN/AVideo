@@ -12,6 +12,8 @@ forbidIfIsUntrustedRequest('userGroupsAddNew');
 
 require_once 'userGroups.php';
 $obj = new UserGroups(@$_POST['id']);
+// SECURITY REVIEW (2026-12-04): GHSA-qqm9-9g23-37h2, raw group_name from a canAdminUserGroups() user is
+// trusted staff action, DO NOT FIX — see the comment in UserGroups::setGroup_name().
 $obj->setGroup_name($_POST['group_name']);
 
 // Handle allowed resolutions
