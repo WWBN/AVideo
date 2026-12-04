@@ -2508,6 +2508,10 @@ function encryptPasswordVerify(
     $isValid = $passwordSalted === $hash || $passwordUnSalted === $hash;
 
     if (!$isValid) {
+        // SECURITY REVIEW (2026-12-04, GHSA-cjhq-9x35-56x8): "_user_hash_ accepted as the password skips the
+        // remember-me cookie IP check" — NOT a vulnerability / DO NOT FIX. The token is a bearer credential by design
+        // (since TALOS-2022-1542): the Encoder (another host), mobile/TV apps (changing IPs), Meet and Chat2 send it as
+        // pass. The IP check only protects the encrypted cookie wrapper. See the advisory before re-patching.
         $passwordFromHash = User::getPasswordFromUserHashIfTheItIsValid($password);
         $isValid = $passwordFromHash === $hash;
     }

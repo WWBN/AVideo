@@ -1654,6 +1654,11 @@ if (typeof gtag !== \"function\") {
         return sqlDAL::writeSql($sql, "i", [$user_id]);
     }
 
+    // SECURITY REVIEW (2026-12-04, GHSA-cjhq-9x35-56x8): "logoff() does not revoke the _user_hash_ token" — NOT a
+    // vulnerability / DO NOT FIX. Logoff ends this browser's session only. The same token type is the stored login of
+    // the Encoder, the mobile/TV apps (1-year device-login token), Meet and Chat2, so revoking all of a user's tokens
+    // here would sign those out at every browser logout. Using it requires already holding a stolen token; it expires,
+    // and a password change revokes every copy. Per-token revocation needs a new server-side token store.
     public static function logoff()
     {
         global $global, $justLogoff, $isLogged;
