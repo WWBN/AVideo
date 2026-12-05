@@ -67,7 +67,9 @@ $state = json_decode(' . var_export(json_encode($state), true) . ', true);
 $global = ["systemRootPath" => ' . var_export(str_replace('\\', '/', $fixtureRoot) . '/', true) . '];
 class AVideoLog { public static $SECURITY = "SECURITY"; }
 function _session_write_close() {}
-function _error_log($message, $type = "") { echo "LOG_LEVEL=" . $type; }
+// The real _error_log() prints nothing; printing here would send output before http_response_code().
+$loggedLevels = "";
+function _error_log($message, $type = "") { $GLOBALS["loggedLevels"] .= "LOG_LEVEL=" . $type; }
 function __($text) { return $text; }
 class User {
     public static function getId() { return $GLOBALS["state"]["userId"]; }
@@ -77,7 +79,7 @@ class Video { public static function getVideoFromSeriePlayListsId($id) { return 
 class AVideoPlugin {
     public static function getObjectData($name) { return (object) ["pageDots" => false, "PlayListAutoPlay" => false]; }
 }
-register_shutdown_function(function () { echo "HTTP_STATUS=" . (http_response_code() ?: 200); });
+register_shutdown_function(function () { echo $GLOBALS["loggedLevels"] . "HTTP_STATUS=" . (http_response_code() ?: 200); });
 $_REQUEST = ["playlists_id" => "5"];
 include ' . var_export(self::root() . '/plugin/YouPHPFlix2/view/modeFlixSerie.php', true) . ';
 ';
