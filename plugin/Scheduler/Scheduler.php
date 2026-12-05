@@ -10,6 +10,7 @@ require_once $global['systemRootPath'] . 'plugin/Scheduler/Objects/Email_to_user
 
 class Scheduler extends PluginAbstract
 {
+    const DEFAULT_OBJECT_CACHE_DIR = '/var/www/tmp/YPTObjectCache';
 
     public function getDescription()
     {
@@ -597,10 +598,18 @@ class Scheduler extends PluginAbstract
         }
 
         // execute every 10 minutes the fixCacheDirectoryPermissions
+        // only when the site keeps its temp files in /var/www/tmp (otherwise the cache is elsewhere, e.g. videos/cache)
         $minute = date('i');
-        if ($minute % 10 === 0) {
+        if ($minute % 10 === 0 && self::isInSiteTmpDir(self::DEFAULT_OBJECT_CACHE_DIR)) {
             $this->fixCacheDirectoryPermissions();
         }
+    }
+
+    static function isInSiteTmpDir($directory)
+    {
+        $tmpDir = rtrim(str_replace('\\', '/', getTmpDir()), '/');
+        $parentDir = rtrim(str_replace('\\', '/', dirname($directory)), '/');
+        return $tmpDir !== '' && $tmpDir === $parentDir;
     }
 
     function executeEveryHour()
@@ -635,7 +644,7 @@ class Scheduler extends PluginAbstract
         self::manageLogFile();
     }
 
-    function fixCacheDirectoryPermissions($directory = '/var/www/tmp/YPTObjectCache', $maxEntries = 1000)
+    function fixCacheDirectoryPermissions($directory = self::DEFAULT_OBJECT_CACHE_DIR, $maxEntries = 1000)
     {
         if (!is_dir($directory)) {
             _error_log("Cache directory does not exist, attempting to create: $directory");
