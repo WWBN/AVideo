@@ -396,6 +396,52 @@ class ApiSeriePlaylistVisibilityTest extends TestCase
         }
     }
 
+    public function testRelatedVideosChecksPlaylistIdIndependentlyOfVideoType()
+    {
+        foreach (['video', 'article', '', null] as $type) {
+            $row = ['id' => 7, 'type' => $type, 'serie_playlists_id' => 3];
+            SeriePlaylistState::$userId = 0;
+            $GLOBALS['playListCanSee'] = [];
+            $this->assertSame([], API::attachRelatedVideos($row));
+            SeriePlaylistState::$userId = 2;
+            $GLOBALS['playListCanSee'] = [];
+            $this->assertSame(SeriePlaylistState::$members[3], API::attachRelatedVideos($row));
+        }
+    }
+
+    public function testCachedCatalogChecksPlaylistIdIndependentlyOfVideoType()
+    {
+        foreach (['video', 'article', '', null] as $type) {
+            $snapshot = $this->cachedCatalog();
+            $snapshot->rows[0]['type'] = $type;
+            unset($snapshot->rows[0]['playlist']);
+            $cache = new VideosListCacheHandler();
+            $cache->getCacheWithAutoSuffix(3600);
+            $cache->setCache($snapshot);
+            $row = $this->cachedResponse()['rows'][0];
+            $this->assertSame([], $row['relatedVideos']);
+            $this->assertArrayNotHasKey('playlist', $row);
+        }
+    }
+
+    public function testCachedCatalogPreservesAllowedMembersAfterVideoTypeChanges()
+    {
+        foreach (['public', 'unlisted', 'owner', 'admin', 'secret'] as $access) {
+            SeriePlaylistState::$playlistStatus = in_array($access, ['public', 'unlisted']) ? $access : 'private';
+            SeriePlaylistState::$userId = $access === 'owner' ? 2 : 0;
+            SeriePlaylistState::$isAdmin = $access === 'admin';
+            SeriePlaylistState::$apiSecret = $access === 'secret';
+            $GLOBALS['playListCanSee'] = [];
+            $snapshot = $this->cachedCatalog();
+            $snapshot->rows[0]['type'] = 'video';
+            unset($snapshot->rows[0]['playlist']);
+            $cache = new VideosListCacheHandler();
+            $cache->getCacheWithAutoSuffix(3600);
+            $cache->setCache($snapshot);
+            $this->assertSame($snapshot->rows, $this->cachedResponse()['rows'], $access);
+        }
+    }
+
     private function cachedFirstPage($plugin, $field = 'rows')
     {
         $snapshot = $this->cachedCatalog($field);

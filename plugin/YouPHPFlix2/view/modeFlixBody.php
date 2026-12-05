@@ -210,6 +210,9 @@ $videoFound = false;
             if (!empty($plRows)) {
                 $rowCount = getRowCount();
                 foreach ($plRows as $pl) {
+                    if (!User::isAdmin() && !PlayList::canSee($pl['id'], User::getId())) {
+                        continue;
+                    }
                     $videos = PlayList::getAllFromPlaylistsID($pl['id']);
                     if(!empty($videos)){
                         $videoFound = true;
@@ -256,6 +259,10 @@ $videoFound = false;
                 cleanSearchVar();
                 if (!empty($programs)) {
                     foreach ($programs as $serie) {
+                        // GHSA-mvgf-pqvr-74cf: a listed serie video does not make its private playlist visible (as modeFlixSerie.php)
+                        if (!User::isAdmin() && !PlayList::canSee($serie['serie_playlists_id'], User::getId())) {
+                            continue;
+                        }
                         $videos = PlayList::getAllFromPlaylistsID($serie['serie_playlists_id']);
 
                         if(!empty($videos)){

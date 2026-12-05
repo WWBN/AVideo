@@ -11,6 +11,16 @@ if (!isset($global['systemRootPath'])) {
     require_once '../../../videos/configuration.php';
 }
 _session_write_close();
+require_once $global['systemRootPath'] . 'objects/playlist.php';
+
+// GHSA-mvgf-pqvr-74cf: same playlist check as plugin/PlayLists/embed.php and API::canSeeSeriePlaylist(). This file runs
+// even when YouPHPFlix2 is disabled, so this check is the gate. Not forbiddenPage(): for a guest it redirects to the
+// login page, and the caller (jQuery .load() in view/js/script.js) would insert that whole page into the tile.
+if (!User::isAdmin() && !PlayList::canSee($playlists_id, User::getId())) {
+    _error_log("modeFlixSerie.php: playlists_id={$playlists_id} refused for users_id=" . User::getId(), AVideoLog::$SECURITY);
+    http_response_code(403);
+    die(__('You cannot see this playlist'));
+}
 
 $video = Video::getVideoFromSeriePlayListsId($playlists_id);
 if (empty($video)) {

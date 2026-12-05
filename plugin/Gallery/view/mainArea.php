@@ -188,6 +188,9 @@ saveRequestVars();
                         $rowCount = getRowCount();
                         setRowCount($obj->PlayListsRowCount);
                         foreach ($plRows as $pl) {
+                            if (!User::isAdmin() && !PlayList::canSee($pl['id'], User::getId())) {
+                                continue;
+                            }
                             $videos = PlayList::getAllFromPlaylistsID($pl['id']);
                             if (empty($videos)) {
                                 echo "<!-- there is no video for this playlist id = {$pl['id']} -->";

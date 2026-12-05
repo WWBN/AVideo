@@ -35,7 +35,15 @@ $canWatchThisVideo = Video::canViewStatus($videos_id) && User::canWatchVideoWith
 $customizeUserPlugin = AVideoPlugin::loadPluginIfEnabled('CustomizeUser');
 $videoPasswordOk = empty($customizeUserPlugin) || $customizeUserPlugin->videoPasswordIsGood($videos_id);
 $keywords = strip_tags($advancedCustom->keywords);
-$relatedVideos = Video::getRelatedMovies($videos_id);
+// GHSA-mvgf-pqvr-74cf: getRelatedMovies() expands any playlist association, even after the video type changes.
+// Apply the API relatedVideos playlist check; getVideos_id() also maps ?playlists_id= to the serie.
+require_once $global['systemRootPath'] . 'objects/playlist.php';
+if (!empty($video->getSerie_playlists_id())
+    && !User::isAdmin() && !PlayList::canSee($video->getSerie_playlists_id(), User::getId())) {
+    $relatedVideos = array();
+} else {
+    $relatedVideos = Video::getRelatedMovies($videos_id);
+}
 $keywords2 = extractKeywords(strip_tags($video->getTitle().''.$video->getDescription()));
 $keywords3 = implode(', ', $keywords2);
 ?>

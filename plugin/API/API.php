@@ -924,6 +924,9 @@ class API extends PluginAbstract
         $list[] = $obj;
         $videos = PlayList::getSuggested();
         foreach ($videos as $value) {
+            // SECURITY REVIEW (2026-12-05, GHSA-mvgf-pqvr-74cf): "suggested programs list members of a private serie playlist"
+            // — NOT a vulnerability / DO NOT FIX: only staff (canModerateVideos) mark a video suggested, it returns member ids only;
+            // titles/sources come from get_api_video, which already applies canSeeSeriePlaylist(). Mobile App contract.
             $videosArrayId = PlayList::getVideosIdFromPlaylist($value['serie_playlists_id']);
             if (empty($videosArrayId) || $value['status'] == "favorite" || $value['status'] == "watch_later") {
                 continue;
@@ -1963,8 +1966,8 @@ class API extends PluginAbstract
             $rows[$key]['wwbnType'] = $rows[$key]['type'];
 
             if (empty($parameters['noRelated'])) {
-                // For a serie, getRelatedMovies() returns the same playlist members.
-                $rows[$key]['relatedVideos'] = ($value['type'] == Video::$videoTypeSerie && !self::canSeeSeriePlaylist($value['serie_playlists_id'])) ? array() : Video::getRelatedMovies($rows[$key]['id'], 10, $isAPISecretValid || !isToHidePrivateVideos());
+                // getRelatedMovies() expands any playlist association, even after the video type changes.
+                $rows[$key]['relatedVideos'] = (($value['type'] == Video::$videoTypeSerie || !empty($value['serie_playlists_id'])) && !self::canSeeSeriePlaylist($value['serie_playlists_id'])) ? array() : Video::getRelatedMovies($rows[$key]['id'], 10, $isAPISecretValid || !isToHidePrivateVideos());
                 foreach ($rows[$key]['relatedVideos'] as $key2 => $value2) {
                     // Sanitize user data from related videos too, unless the caller owns that row
                     $isOwnRelatedVideoRow = $isUserLoggedIn && !empty($value2['users_id']) && ((int) $value2['users_id'] === (int) $currentUserId);
@@ -2032,9 +2035,11 @@ class API extends PluginAbstract
     // caller, as in the serie player (plugin/PlayLists/embed.php): public/unlisted, its owner, or an admin.
     private static function canSeeSeriePlaylist($playlists_id)
     {
+        global $global;
         if (self::isAPISecretValid() || User::isAdmin()) {
             return true;
         }
+        require_once $global['systemRootPath'] . 'objects/playlist.php';
         return PlayList::canSee($playlists_id, User::getId());
     }
 
@@ -2053,12 +2058,14 @@ class API extends PluginAbstract
             foreach ($cachedRows as $key => $row) {
                 $wasObjectRow = is_object($row);
                 $row = (array) $row;
-                if (($row['type'] ?? '') != Video::$videoTypeSerie) {
+                if (($row['type'] ?? '') != Video::$videoTypeSerie && empty($row['serie_playlists_id'])) {
                     continue;
                 }
                 require_once $global['systemRootPath'] . 'objects/playlist.php';
                 if (!self::canSeeSeriePlaylist($row['serie_playlists_id'] ?? 0)) {
-                    $row['playlist'] = array();
+                    if (isset($row['playlist']) || ($row['type'] ?? '') == Video::$videoTypeSerie) {
+                        $row['playlist'] = array();
+                    }
                     if (isset($row['relatedVideos'])) {
                         $row['relatedVideos'] = array();
                     }
