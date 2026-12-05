@@ -4791,7 +4791,9 @@ class API extends PluginAbstract
             foreach ($value['videos'] as $key2 => $value2) {
                 if (!empty($row[$key]['videos'][$key2]['next_videos_id'])) {
                     unset($_POST['searchPhrase']);
-                    $row[$key]['videos'][$key2]['next_video'] = Video::getVideo($row[$key]['videos'][$key2]['next_videos_id']);
+                    // next_video may belong to another user: same owner-field rule as get_api_video (GHSA-f6qq-wf89-hp83)
+                    $nextVideoRows = self::removeSensitiveUserFieldsFromVideoRows([Video::getVideo($row[$key]['videos'][$key2]['next_videos_id'])]);
+                    $row[$key]['videos'][$key2]['next_video'] = $nextVideoRows[0];
                 }
                 $row[$key]['videos'][$key2]['videosURL'] = getVideosURL($row[$key]['videos'][$key2]['filename']);
                 $row[$key]['videos'][$key2] = cleanUpRowFromDatabase($row[$key]['videos'][$key2]);
@@ -4949,7 +4951,9 @@ class API extends PluginAbstract
                 unset($row[$key]['videos'][$key2]['recoverPass']);
                 if (!empty($row[$key]['videos'][$key2]['next_videos_id'])) {
                     unset($_POST['searchPhrase']);
-                    $row[$key]['videos'][$key2]['next_video'] = Video::getVideo($row[$key]['videos'][$key2]['next_videos_id']);
+                    // next_video may belong to another user: same owner-field rule as get_api_video (GHSA-f6qq-wf89-hp83)
+                    $nextVideoRows = self::removeSensitiveUserFieldsFromVideoRows([Video::getVideo($row[$key]['videos'][$key2]['next_videos_id'])]);
+                    $row[$key]['videos'][$key2]['next_video'] = $nextVideoRows[0];
                 }
                 $row[$key]['videos'][$key2]['videosURL'] = getVideosURL($row[$key]['videos'][$key2]['filename']);
                 unset($row[$key]['videos'][$key2]['password']);

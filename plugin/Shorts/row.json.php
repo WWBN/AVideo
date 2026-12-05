@@ -32,6 +32,8 @@ if(!empty($ShortsObj)){
     //getAllVideos($status = Video::SORT_TYPE_VIEWABLE, $showOnlyLoggedUserVideos = false, $ignoreGroup = false, $videosArrayId = [], $getStatistcs = false, $showUnlisted = false, $activeUsersOnly = true, $suggestedOnly = false, $is_serie = null, $type = '', $max_duration_in_seconds=0, $min_duration_in_seconds=0) {
     $videos['data'] = Video::getAllVideos(Video::SORT_TYPE_VIEWABLE, false, false, [], false, false, true, false, null, 'audio_and_video', $shortMaxDurationInSeconds, $shortMinDurationInSeconds);
     foreach ($videos['data'] as $key => $video) {
+        // Public feed: rows carry the owner's joined users columns (GHSA-f6qq-wf89-hp83); the player only reads title/images/embedlink
+        removeSensitiveUserFields($videos['data'][$key]);
         $images = object_to_array(Video::getImageFromFilename($video['filename'], $video['type']));
         $videos['data'][$key]['images'] = $images;
     }

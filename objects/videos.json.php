@@ -120,6 +120,10 @@ foreach ($videos as $key => $value) {
     // defense-in-depth: moderators are trusted staff and may see the joined owner's PII, but a non-moderator must not, regardless of the showOnlyLoggedUserVideos scoping above
     if (!Permissions::canModerateVideos()) {
         removeSensitiveUserFields($videos[$key]);
+        // next_video may belong to another user (GHSA-f6qq-wf89-hp83)
+        if (!empty($videos[$key]['next_video']) && is_array($videos[$key]['next_video'])) {
+            removeSensitiveUserFields($videos[$key]['next_video']);
+        }
     }
 }
 

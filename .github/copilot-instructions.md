@@ -463,7 +463,11 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   instead of renaming/removing existing ones.
 - Public API responses must strip sensitive user fields (see `API::getSensitiveUserFields()` for
   the current list: `email`, `password`, `isAdmin`, permission flags, PII, etc.) — when adding a
-  new endpoint that joins the `users` table, follow this same filtering pattern.
+  new endpoint that joins the `users` table, follow this same filtering pattern. This applies outside
+  `plugin/API` too: every row from `Video::getAllVideos()`/`getVideo()` carries `u.*` plus the decoded
+  `userExternalOptions` (channel password, donation webhook secret), so any JSON output of them, including a
+  nested `next_video` or `latestVideos`, needs `removeSensitiveUserFields()` (GHSA-f6qq-wf89-hp83,
+  `tests/Security/OwnerUserFieldsMissedSitesTest.php`).
 - Keep OpenAPI attributes (`#[OA\...]`) in sync when changing API method signatures.
 - Any request carrying `user`+`pass` is already logged in before the endpoint code runs:
   `AVideoPlugin::getStart()` (every request) → `CustomizeUser::getStart()` → `User::loginFromRequest()`.
