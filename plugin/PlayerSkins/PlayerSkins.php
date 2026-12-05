@@ -713,6 +713,9 @@ class PlayerSkins extends PluginAbstract
 
         $js .= PHP_EOL . "if(typeof player !== 'undefined'){";
         $js .= file_get_contents($global['systemRootPath'] . 'plugin/PlayerSkins/events/playerReady.js');
+        if (isLive()) {
+            $js .= file_get_contents($global['systemRootPath'] . 'plugin/PlayerSkins/events/playerReadyLiveVhs.js');
+        }
 
         // this is here because for some reason videos on the storage only works if it loads dinamically on android devices only
         if (isMobile()) {
