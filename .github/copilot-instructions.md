@@ -8,6 +8,8 @@ under the root or from generated/deployed copies.
 
 ## Mandatory Canonical Security Policy
 
+Read [`THREAT_MODEL.md`](../THREAT_MODEL.md) before reporting a security issue. Verify the relevant trust boundaries, accepted deployment assumptions and evidence requirements against the current source; use the canonical triage policy below for classification and fix decisions.
+
 For every task related to security in any way—including security advisories, vulnerability reports, audits, reviews, hardening, authentication, authorization, access control, sensitive-data exposure, secrets, PII, SQL injection, XSS, CSRF, SSRF, command execution, uploads, path traversal, or a proposed security fix—read the [AVideo Security Advisory Triage prompt](prompts/avideo-security-advisory-triage.prompt.md) completely before analyzing the issue, reaching conclusions, suggesting changes, or modifying code.
 
 Treat that prompt as the canonical and authoritative repository policy for security investigation, classification, regression analysis, fix decisions, testing, and reporting. Follow all applicable requirements from it. If another repository instruction conflicts with that prompt on a security matter, the canonical security prompt takes precedence; continue following all non-conflicting repository instructions.
