@@ -18,9 +18,9 @@ function extractFunction(source, name) {
     return match[0];
 }
 
-const helpers = extractFunction(playerJs, 'getPlayerCurrentSources') + '\n' + extractFunction(playerJs, 'hasHlsSource');
+const helpers = extractFunction(playerJs, 'getPlayerCurrentSources');
 
-function run({ tech = {}, sources, browser = {}, ads = false }) {
+function run({ tech = {}, sources, browser = {}, ads, ima }) {
     const calls = [];
     const player = {
         ready: function (fn) { fn.call(player); },
@@ -28,8 +28,11 @@ function run({ tech = {}, sources, browser = {}, ads = false }) {
         currentSources: function () { return sources; },
         src: function (value) { calls.push(value); },
     };
-    if (ads) {
-        player.ads = function () {};
+    if (ads !== undefined) {
+        player.ads = ads;
+    }
+    if (ima !== undefined) {
+        player.ima = ima;
     }
     const videojs = { browser: Object.assign({ IS_ANY_SAFARI: false, IS_IOS: false }, browser) };
     const consoleStub = { log: function () {}, error: function (label, e) { throw e; } };
@@ -52,7 +55,20 @@ test('keeps native playback on Safari and iOS', () => {
     assert.deepEqual(run({ sources: liveSources, browser: { IS_IOS: true } }), []);
 });
 
-test('does not touch non-HLS sources or players with ads', () => {
+test('does not touch non-HLS sources', () => {
     assert.deepEqual(run({ sources: [{ src: 'https://example.test/video.mp4', type: 'video/mp4' }] }), []);
-    assert.deepEqual(run({ sources: liveSources, ads: true }), []);
+});
+
+test('recognizes HLS by MIME type and uppercase extension (LiveLinks)', () => {
+    const extensionless = [{ src: 'https://example.test/live/stream', type: 'application/x-mpegURL' }];
+    const uppercase = [{ src: 'https://example.test/live/STREAM.M3U8' }];
+    assert.deepEqual(run({ sources: extensionless }), [extensionless]);
+    assert.deepEqual(run({ sources: uppercase }), [uppercase]);
+});
+
+test('skips players whose ads are initialized, but not when the ads plugins are only registered', () => {
+    // contrib-ads and IMA replace their plugin function with an object once initialized
+    assert.deepEqual(run({ sources: liveSources, ads: {} }), []);
+    assert.deepEqual(run({ sources: liveSources, ima: {} }), []);
+    assert.deepEqual(run({ sources: liveSources, ads: function () {}, ima: function () {} }), [liveSources]);
 });

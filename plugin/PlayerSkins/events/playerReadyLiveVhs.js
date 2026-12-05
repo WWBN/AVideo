@@ -8,11 +8,17 @@ player.ready(function () {
     // HLS. Safari/iOS keep native playback (VHS default), and ads are not restarted.
     try {
         var tech = player.tech({IWillNotUseThisInPlugins: true});
-        if (!tech || tech.vhs || videojs.browser.IS_ANY_SAFARI || videojs.browser.IS_IOS || typeof player.ads === 'function') {
+        // contrib-ads/IMA replace their plugin function with an object once initialized
+        var adsInitialized = (player.ads && typeof player.ads === 'object') || (player.ima && typeof player.ima === 'object');
+        if (!tech || tech.vhs || videojs.browser.IS_ANY_SAFARI || videojs.browser.IS_IOS || adsInitialized) {
             return;
         }
         var sources = getPlayerCurrentSources();
-        if (!hasHlsSource(sources)) {
+        // LiveLinks also emits extensionless or uppercase .M3U8 playlists as application/x-mpegURL
+        var isHls = sources.some(function (source) {
+            return source && (/mpegurl/i.test(source.type || '') || /\.m3u8/i.test(source.src || ''));
+        });
+        if (!isHls) {
             return;
         }
         console.log('playerReadyLiveVhs: reloading the native HLS live source through VHS');
