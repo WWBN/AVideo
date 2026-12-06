@@ -12,6 +12,11 @@ $global['switchUserFromRequestCredentials'] = 1;
 
 require_once $configFile;
 require_once $global['systemRootPath'] . 'plugin/API/API.php';
+// Same as router.php: resolve a Bearer-only secret now, because the video list cache key reads
+// $_REQUEST['APISecret'] before API::isAPISecretValid() would copy the header into it.
+if (empty($_REQUEST['APISecret'])) {
+    $_REQUEST['APISecret'] = getBearerToken();
+}
 allowOrigin(true);
 header("Access-Control-Allow-Headers: Content-Type, ua-resolution");
 

@@ -474,6 +474,12 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   nested `next_video` or `latestVideos`, needs `removeSensitiveUserFields()` (GHSA-f6qq-wf89-hp83,
   `tests/Security/OwnerUserFieldsMissedSitesTest.php`).
 - Keep OpenAPI attributes (`#[OA\...]`) in sync when changing API method signatures.
+- The `get_api_video()` list cache key (`VideosListCacheHandler`) reads `$_REQUEST['APISecret']` before the method calls
+  `isAPISecretValid()`, and `setCache()` reuses that key. So every API entry point must copy a Bearer secret into
+  `$_REQUEST['APISecret']` (`getBearerToken()`) before the API runs, as `router.php` and `get.json.php` do; otherwise
+  the unfiltered API-secret listing is cached under the anonymous key (`tests/Security/ApiBearerSecretListCacheTest.php`).
+  Likewise, an API method whose cache key is built from `$parameters` must check `isAPISecretValid()`/login BEFORE
+  reading that cache (see `get_api_plugin_parameters()`): a Bearer secret is not part of `$parameters`.
 - Any request carrying `user`+`pass` is already logged in before the endpoint code runs:
   `AVideoPlugin::getStart()` (every request) → `CustomizeUser::getStart()` → `User::loginFromRequest()`.
   So `User::isLogged()` cannot tell "this request's credentials" from "an ambient cookie session"; use

@@ -3343,7 +3343,8 @@ function isToHidePrivateVideos()
 
 function getVideoListVisibilityCacheKey()
 {
-    return 'listing2_' . User::getId() . '_' . intval(isToHidePrivateVideos())
+    // Also expire firstPage and section HTTP copies of lists poisoned by a Bearer-only API-secret request.
+    return 'listing3_' . User::getId() . '_' . intval(isToHidePrivateVideos())
         . '_' . md5(Video::getUserGroupsCanSeeSQL() . getRequestUniqueString());
 }
 

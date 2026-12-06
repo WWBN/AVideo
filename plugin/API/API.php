@@ -299,19 +299,18 @@ class API extends PluginAbstract
     public function get_api_plugin_parameters($parameters)
     {
         global $global;
+        if (empty($parameters['plugin_name'])) {
+            return new ApiObject("Plugin name Not found");
+        }
+        // Bearer credentials are not part of $parameters, so cache hits must authenticate too.
+        if (!self::isAPISecretValid()) {
+            return new ApiObject("APISecret is required");
+        }
         $name = "get_api_plugin_parameters" . json_encode($parameters);
         $obj = ObjectYPT::getCacheGlobal($name, 3600);
         if (empty($obj)) {
             $obj = $this->startResponseObject($parameters);
-            if (!empty($parameters['plugin_name'])) {
-                if (self::isAPISecretValid()) {
-                    $obj->response = AVideoPlugin::getDataObject($parameters['plugin_name']);
-                } else {
-                    return new ApiObject("APISecret is required");
-                }
-            } else {
-                return new ApiObject("Plugin name Not found");
-            }
+            $obj->response = AVideoPlugin::getDataObject($parameters['plugin_name']);
             ObjectYPT::setCacheGlobal($name, $obj);
         }
         return new ApiObject("", false, $obj);

@@ -1424,7 +1424,9 @@ class VideosListCacheHandler extends CacheHandler
             // Exclude API snapshots containing unsanitized live user fields (GHSA-75v5-gj76-crfw).
             'liveUserFieldsFormatVersion' => 1,
             // Exclude catalog snapshots containing unfiltered next-video columns (GHSA-pfxh-vphp-6687).
-            'nextVideoFormatVersion' => 1
+            'nextVideoFormatVersion' => 1,
+            // Exclude snapshots a Bearer-only API-secret caller of get.json.php wrote under the anonymous key.
+            'bearerSecretFormatVersion' => 1
         );
         foreach ($cacheParameters as $value) {
             $cacheVars[$value] = @$_REQUEST[$value];
