@@ -4,7 +4,7 @@ if (!isset($global['systemRootPath'])) {
     require_once '../videos/configuration.php';
 }
 
-$videos_id = @$_REQUEST['videos_id'];
+$videos_id = intval(@$_REQUEST['videos_id']);
 
 if (empty($videos_id)) {
     forbiddenPage('Videos ID empty');
@@ -13,6 +13,9 @@ if (empty($videos_id)) {
 if (!Video::canEdit($videos_id)) {
     forbiddenPage('You cannot edit this video');
 }
+// head.php, managerVideosLight_imageTime.php and saveThumbnail.php read the id with getVideos_id(),
+// which uses the v= parameter before videos_id; pin it to the id checked above.
+setVideos_id($videos_id);
 
 if (!empty($_REQUEST['imageTime'])) {
     $isModeYouTube = 1;
