@@ -268,8 +268,11 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   unfiltered, keeping the client's `type` and `webSocketToken`, so the PHP-side filters (e.g.
   `removeAutoEvalCodeOnHTMLRecursive()`) do not apply. In `script.js` a Socket.IO `MSG_BATCH` counts as the server
   batch only without a `webSocketToken`, and `autoEvalCodeOnHTML` is evaluated only on the PHP WebSocket path
-  (GHSA-vw5g-hfpm-2m4g). If the Node server ever stops relaying `webSocketToken`, it must also stop relaying a
-  client-chosen `MSG_BATCH`. Presence data (`selfURI` from the token, which anonymous callers choose via
+  (GHSA-vw5g-hfpm-2m4g). The same rule covers `NEW_CONNECTION`/`NEW_DISCONNECTION`/`ON_VIDEO_MSG`/`ON_LIVE_MSG` in
+  `processSocketJson()`: honored only without a `webSocketToken` and never through the UNDEFINED unwrap, otherwise any
+  client could fire the presence hooks (LoginControl single-device logoff) for other users (GHSA-79j5-8373-p8pp).
+  If the Node server ever stops relaying `webSocketToken`, it must also stop relaying a client-chosen `MSG_BATCH` and
+  these four types. Presence data (`selfURI` from the token, which anonymous callers choose via
   `webSocketSelfURI`; `page_title`, raw on the Node path) reaches the admin panel unfiltered, so
   `updateSocketUserCard()` escapes it and keeps only http(s)/relative links (GHSA-87w3-h5xx-x49x).
   `users_id_online` (with `selfURI`/`page_title`) goes to every client, anonymous included (only `users_uri` is

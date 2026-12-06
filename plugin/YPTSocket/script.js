@@ -403,7 +403,7 @@ registerSocketCallback('redirectLive', safeSocketRedirect, sanitizeSocketRedirec
 registerSocketEvent('socketRemoveLiveLinks', sanitizeSocketCallbackObject);
 registerSocketEvent('loadCallerPanel', sanitizeSocketCallbackObject);
 
-function processSocketJson(json) {
+function processSocketJson(json, isRelayedClientMessage) {
     if (json && typeof json.autoUpdateOnHTML !== 'undefined') {
         socketAutoUpdateOnHTML(json.autoUpdateOnHTML);
     }
@@ -411,14 +411,20 @@ function processSocketJson(json) {
         socketLog('UNDEFINED message received', json);
         if (typeof json.msg === 'object' && typeof json.msg.callback === 'string') {
             socketLog('Processing subobject from UNDEFINED message', json.msg);
-            return processSocketJson(json.msg)
+            return processSocketJson(json.msg, true)
         }
     }
-    if (json.type == webSocketTypes.ON_VIDEO_MSG) {
+    // Only the socket server builds presence and viewer-count messages, and it never adds a webSocketToken.
+    // A message relayed from another client keeps that client's type and webSocketToken, and no server ever puts a
+    // presence or count message inside an UNDEFINED wrapper, so neither can trigger the presence hooks (e.g.
+    // LoginControl's single-device logoff) or the counters; they go through the callback allowlist like any client message.
+    // Same rule as the Socket.IO MSG_BATCH check in socketConnectIO() (GHSA-79j5-8373-p8pp).
+    const isServerMessage = !isRelayedClientMessage && !json.webSocketToken;
+    if (isServerMessage && json.type == webSocketTypes.ON_VIDEO_MSG) {
         socketLog('ON_VIDEO_MSG', json.videos_id, 'total:', json.total);
         $('.videoUsersOnline, .videoUsersOnline_' + json.videos_id).text(json.total);
     }
-    if (json.type == webSocketTypes.ON_LIVE_MSG && typeof json.is_live !== 'undefined') {
+    if (isServerMessage && json.type == webSocketTypes.ON_LIVE_MSG && typeof json.is_live !== 'undefined') {
         socketLog('ON_LIVE_MSG', json.live_key ? json.live_key.key : 'unknown', 'is_live:', json.is_live);
         var selector = '#liveViewStatusID_' + json.live_key.key + '_' + json.live_key.live_servers_id;
         if (json.is_live) {
@@ -427,12 +433,12 @@ function processSocketJson(json) {
             onlineLabelOffline(selector);
         }
     }
-    if (json.type == webSocketTypes.NEW_CONNECTION) {
+    if (isServerMessage && json.type == webSocketTypes.NEW_CONNECTION) {
         //console.log("processSocketJson NEW_CONNECTION", json);
         if (typeof onUserSocketConnect === 'function') {
             onUserSocketConnect(json);
         }
-    } else if (json.type == webSocketTypes.NEW_DISCONNECTION) {
+    } else if (isServerMessage && json.type == webSocketTypes.NEW_DISCONNECTION) {
         //console.log("processSocketJson NEW_DISCONNECTION", json);
         if (typeof onUserSocketDisconnect === 'function') {
             onUserSocketDisconnect(json);

@@ -189,6 +189,95 @@ test('the PHP WebSocket server path still evaluates autoEvalCodeOnHTML (LiveLink
     assert.equal(c.socketLegacyEval, 1);
 });
 
+// GHSA-79j5-8373-p8pp: presence and viewer-count types are honored only when the socket server built the message.
+// Server-built presence/statistics never carry a webSocketToken; a relayed client message always does, and anything
+// reached through an UNDEFINED wrapper is a relayed client message.
+function presenceBrowser() {
+    const env = browser(), presence = [], labels = [], callbacks = [];
+    const c = env.c;
+    Object.assign(c.webSocketTypes, { UNDEFINED: 'UNDEFINED', ON_VIDEO_MSG: 'ON_VIDEO_MSG', ON_LIVE_MSG: 'ON_LIVE_MSG',
+        NEW_CONNECTION: 'NEW_CONNECTION', NEW_DISCONNECTION: 'NEW_DISCONNECTION' });
+    c.onUserSocketConnect = response => presence.push(['connect', response]);
+    c.onUserSocketDisconnect = response => presence.push(['disconnect', response]);
+    c.onlineLabelOnline = selector => labels.push(['live-on', selector]);
+    c.onlineLabelOffline = selector => labels.push(['live-off', selector]);
+    const jq = c.$;
+    c.$ = selector => typeof selector === 'string' && selector.includes('videoUsersOnline')
+        ? { text: value => labels.push(['video', selector, value]) } : jq(selector);
+    c.window.socketCDNStorageMoved = details => callbacks.push(details);
+    let ws;
+    function phpServer(json) {
+        if (!ws) {
+            c.useSocketIO = false; c.socketConnectOld(); ws = env.legacy.at(-1); ws.readyState = 1; ws.onopen();
+        }
+        ws.onmessage({ data: JSON.stringify(json) });
+    }
+    return { ...env, presence, labels, callbacks, phpServer };
+}
+
+function forgedPresenceMessages() {
+    const token = 'client-token', other = { users_id: 2, yptDeviceId: 'other-device' };
+    return [
+        { webSocketToken: token, callback: 'notRegistered', type: 'NEW_CONNECTION', msg: other, users_id: 3 },
+        { webSocketToken: token, callback: 'notRegistered', type: 'NEW_DISCONNECTION', msg: other },
+        { webSocketToken: token, callback: 'notRegistered', type: 'ON_VIDEO_MSG', videos_id: 1, total: 99 },
+        { webSocketToken: token, callback: 'notRegistered', type: 'ON_LIVE_MSG', is_live: true, live_key: { key: 'k', live_servers_id: 0 } },
+        // The client wraps its own message; the inner object has no token of its own.
+        { webSocketToken: token, callback: 'notRegistered', type: 'UNDEFINED', msg: { callback: 'notRegistered', type: 'NEW_CONNECTION', msg: other } },
+        { webSocketToken: token, callback: 'notRegistered', type: 'UNDEFINED', msg: { callback: 'notRegistered', type: 'UNDEFINED',
+            msg: { callback: 'notRegistered', type: 'ON_LIVE_MSG', is_live: false, live_key: { key: 'k', live_servers_id: 0 } } } }
+    ];
+}
+
+test('presence and viewer-count types relayed from a client are ignored on the Node server path (GHSA-79j5-8373-p8pp)', () => {
+    const { ready, presence, labels } = presenceBrowser(); const s = ready();
+    for (const message of forgedPresenceMessages()) s.listeners.message(message);
+    s.listeners.message({ type: 'MSG_BATCH', messages: forgedPresenceMessages() });
+    s.listeners.broadcast(forgedPresenceMessages()[0]);
+    assert.deepEqual(presence, []);
+    assert.deepEqual(labels, []);
+});
+
+test('presence and viewer-count types relayed from a client are ignored on the PHP server paths (GHSA-79j5-8373-p8pp)', () => {
+    const { phpServer, presence, labels } = presenceBrowser();
+    // MessageSQLiteV2 queues a client broadcast as {msg: <client message>, type: UNDEFINED}.
+    phpServer({ type: 'MSG_TO_ALL', msg: forgedPresenceMessages().map(msg => ({ msg, type: 'UNDEFINED' })) });
+    for (const msg of forgedPresenceMessages()) phpServer({ type: 'UNDEFINED', callback: '', msg });
+    assert.deepEqual(presence, []);
+    assert.deepEqual(labels, []);
+});
+
+test('server-built presence and viewer-count messages still reach the plugin hooks and labels', () => {
+    const { ready, phpServer, presence, labels } = presenceBrowser(); const s = ready();
+    // Node server batch.
+    s.listeners.message({ type: 'MSG_BATCH', users_id_online: [], messages: [
+        { id: 'a1', type: 'NEW_CONNECTION', users_id: 7, resourceId: 'a1', autoUpdateOnHTML: {} },
+        { id: 'a1', type: 'NEW_DISCONNECTION', reason: 'transport close', users_id: 7 }
+    ] });
+    // MessageSQLiteV2 batch items.
+    phpServer({ type: 'MSG_TO_ALL', msg: [
+        { msg: { users_id: 7, yptDeviceId: 'd1', resourceId: 5 }, type: 'NEW_CONNECTION' },
+        { msg: { users_id: 7, disconnected: 5 }, type: 'NEW_DISCONNECTION' }
+    ] });
+    // Message.php / MessageSQLite envelopes (msgToResourceId).
+    phpServer({ type: 'NEW_CONNECTION', callback: '', msg: { users_id: 7, yptDeviceId: 'd1' }, users_id: 8, resourceId: 9 });
+    phpServer({ type: 'NEW_DISCONNECTION', callback: '', msg: { users_id: 7 }, users_id: 8, resourceId: 9 });
+    phpServer({ type: 'ON_VIDEO_MSG', callback: '', msg: {}, videos_id: 4, total: 3, resourceId: 9 });
+    phpServer({ type: 'ON_LIVE_MSG', callback: '', msg: {}, is_live: true, live_key: { key: 'k', live_servers_id: 1 }, resourceId: 9 });
+    assert.deepEqual(presence.map(([kind]) => kind), ['connect', 'disconnect', 'connect', 'disconnect', 'connect', 'disconnect']);
+    assert.equal(presence[2][1].msg.yptDeviceId, 'd1');
+    assert.deepEqual(labels, [['video', '.videoUsersOnline, .videoUsersOnline_4', 3], ['live-on', '#liveViewStatusID_k_1']]);
+});
+
+test('client messages using a presence type and PHP callbacks wrapped as UNDEFINED still dispatch allowlisted callbacks', () => {
+    const { ready, phpServer, presence, callbacks } = presenceBrowser(); const s = ready();
+    s.listeners.message({ webSocketToken: 'client-token', type: 'NEW_CONNECTION', callback: 'socketCDNStorageMoved', msg: 'node' });
+    phpServer({ type: 'MSG_TO_ALL', msg: [{ type: 'UNDEFINED', msg: { webSocketToken: 'php-token', callback: 'socketCDNStorageMoved', msg: 'v2', to_users_id: 0 } }] });
+    phpServer({ type: 'MSG_TO_ALL', msg: [{ type: 'UNDEFINED', msg: { webSocketToken: 'client-token', type: 'NEW_DISCONNECTION', callback: 'socketCDNStorageMoved', msg: 'v2 typed' } }] });
+    assert.deepEqual(callbacks, ['node', 'v2', 'v2 typed']);
+    assert.deepEqual(presence, []);
+});
+
 function userCardBrowser() {
     const env = browser(), appended = [];
     const el = () => ({ length: 0, append: html => appended.push(html), filter: () => ({ length: 0 }), addClass: () => {} });
