@@ -9,6 +9,10 @@ if (!empty($obj->landscapePosters)) {
 if (!empty($obj->titleLabelOverPoster)) {
     $landscape .= " title-over-poster";
 }
+$pageDotsAlignClass = class_exists(YouPHPFlix2::class) ? YouPHPFlix2::getPageDotsAlignClass($obj) : '';
+if (!empty($pageDotsAlignClass)) {
+    $landscape .= " {$pageDotsAlignClass}";
+}
 $rowFlickity = clone $dataFlickirty;
 $rowFlickity->setGallerySize = true;
 $rowFlickity->lazyLoad = 2;

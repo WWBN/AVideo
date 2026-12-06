@@ -16,7 +16,9 @@ if (empty($_GET['current'])) {
 
 $uid = '{serie_uid}';
 
+$obj = AVideoPlugin::getObjectData("YouPHPFlix2");
 $cacheName = "modeFlixCategory" . md5(json_encode($_GET)) . getVideoListVisibilityCacheKey();
+$cacheName .= '_pageDots_' . YouPHPFlix2::getPageDotsAlignClass($obj);
 $cacheName .= isForKidsSet()?'forKids':'';
 // This fragment includes leaderBoardTop2. A saved split, code, image or ad-free rule must
 // not keep serving the previous ad HTML for the listing cache's 10/30 minute lifetime.
@@ -32,7 +34,6 @@ if (!empty($cache)) {
     return false;
 }
 _ob_start();
-$obj = AVideoPlugin::getObjectData("YouPHPFlix2");
 $timeLog = __FILE__ . " - modeFlixCategory";
 
 $uid = uniqid();

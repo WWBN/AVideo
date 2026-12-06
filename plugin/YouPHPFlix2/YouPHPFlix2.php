@@ -4,6 +4,9 @@ require_once $global['systemRootPath'] . 'plugin/Plugin.abstract.php';
 require_once $global['systemRootPath'] . 'plugin/AVideoPlugin.php';
 class YouPHPFlix2 extends PluginAbstract
 {
+    const PAGE_DOTS_ALIGN_LEFT = 'left';
+    const PAGE_DOTS_ALIGN_CENTER = 'center';
+    const PAGE_DOTS_ALIGN_RIGHT = 'right';
 
     public function getPluginDependencies() {
         return array(
@@ -48,6 +51,15 @@ class YouPHPFlix2 extends PluginAbstract
         $obj = new stdClass();
         $obj->hidePrivateVideos = false;
         $obj->pageDots = true;
+        $o = new stdClass();
+        $o->type = array(
+            self::PAGE_DOTS_ALIGN_LEFT => 'Left',
+            self::PAGE_DOTS_ALIGN_CENTER => 'Center',
+            self::PAGE_DOTS_ALIGN_RIGHT => 'Right',
+        );
+        $o->value = self::PAGE_DOTS_ALIGN_RIGHT;
+        $obj->pageDotsAlign = $o;
+        self::addDataObjectHelper('pageDotsAlign', 'Page dots alignment', 'Where the page indicators are shown below each carousel. In right-to-left languages, left and right are swapped.');
         $obj->Suggested = true;
         $obj->SuggestedCustomTitle = 'Suggested';
         $obj->SuggestedAutoPlay = true;
@@ -93,6 +105,21 @@ class YouPHPFlix2 extends PluginAbstract
         $obj->doNotShowSeriesInfoOnMainPage = false;
         $obj->useGalleryModeOnCategory = true;
         return $obj;
+    }
+
+    /**
+     * CSS class for the carousel page dots alignment; '' keeps the default (right) alignment.
+     */
+    public static function getPageDotsAlignClass($obj)
+    {
+        $align = '';
+        if (!empty($obj->pageDotsAlign) && is_object($obj->pageDotsAlign) && isset($obj->pageDotsAlign->value)) {
+            $align = $obj->pageDotsAlign->value;
+        }
+        if ($align === self::PAGE_DOTS_ALIGN_LEFT || $align === self::PAGE_DOTS_ALIGN_CENTER) {
+            return 'flix-page-dots-' . $align;
+        }
+        return '';
     }
 
     public function getHelp()

@@ -167,6 +167,9 @@
     bottom: -20px;
     padding: 0;
 }
+/* YouPHPFlix2 pageDotsAlign option; right (flex-end) is the default above. */
+.flix-carousel.flix-page-dots-left .flickity-page-dots { justify-content: flex-start; }
+.flix-carousel.flix-page-dots-center .flickity-page-dots { justify-content: center; }
 /* Flickity 3 uses buttons; older bundled versions use .dot elements. */
 .flix-carousel .flickity-page-dot,
 .flix-carousel .flickity-page-dots .dot {
