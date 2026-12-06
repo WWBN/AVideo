@@ -47,11 +47,18 @@ if (empty($t['users_id'])) {
     die('Link not found');
 }
 
+// Only a stored link has a page to share: a dynamic link would share liveLink/0 ("Link not found"),
+// and its own URL carries the encrypted source link.
+$liveLinkCanBeShared = empty($isDynamicLiveLink);
+
 if ($toTime > time()) {
-    $link = LiveLinks::getLinkToLiveFromId($_GET['link']);
-    //$linkEmbed = LiveLinks::getLinkToLiveFromId($_GET['link'], true);
-    //$share = getShareMenu($t['title'], $link, $link, $linkEmbed, $img, "row");
-    $share = getShareSocialIcons($t['title'], $link);
+    $share = '';
+    if ($liveLinkCanBeShared) {
+        $link = LiveLinks::getLinkToLiveFromId($_GET['link']);
+        //$linkEmbed = LiveLinks::getLinkToLiveFromId($_GET['link'], true);
+        //$share = getShareMenu($t['title'], $link, $link, $linkEmbed, $img, "row");
+        $share = getShareSocialIcons($t['title'], $link);
+    }
     $message = "<strong>{$t['title']}</strong><div>{$share}</div>{$t['description']}";
     $image = User::getPhoto($t['users_id']);
     $bgImage = LiveLinks::getImage($t['id']);
@@ -163,12 +170,12 @@ $_page->setExtraScripts(array('node_modules/videojs-contrib-ads/dist/videojs.ads
             $videoDetails['preview'] = _ob_get_clean();
             ?>
             <?php
-            if (isShareEnabled()) {
+            if ($liveLinkCanBeShared && isShareEnabled()) {
                 include $global['systemRootPath'] . 'view/include/videoDetailsShareButton.php';
             }
             echo AVideoPlugin::getWatchActionButton(0);
             $videoDetails['actions'] = _ob_get_clean();
-            if (isShareEnabled()) {
+            if ($liveLinkCanBeShared && isShareEnabled()) {
                 $link = LiveLinks::getLinkToLiveFromId($_GET['link']);
                 $linkEmbed = LiveLinks::getLinkToLiveFromId($_GET['link'], true);
                 echo getShareMenu($t['title'], $link, $link, $linkEmbed, $img, "row bgWhite list-group-item menusDiv");
@@ -187,7 +194,9 @@ $_page->setExtraScripts(array('node_modules/videojs-contrib-ads/dist/videojs.ads
             $videoDetails['metadata'] = _ob_get_clean();
             echo $videoDetailsPreviousContent;
             include $global['systemRootPath'] . 'view/include/videoDetails.php';
-            include $global['systemRootPath'] . 'view/include/videoDetailsShareScript.php';
+            if ($liveLinkCanBeShared) {
+                include $global['systemRootPath'] . 'view/include/videoDetailsShareScript.php';
+            }
             ?>
             <div class="row">
                 <div class="col-lg-12 col-sm-12 col-xs-12 extraVideos nopadding"></div>
