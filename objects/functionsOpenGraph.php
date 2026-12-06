@@ -268,7 +268,14 @@ function getOpenGraphSite()
 function getOpenGraphVideo($videos_id)
 {
     global $global, $config, $advancedCustom;
+    // Use site metadata when this viewer cannot see the video's status.
+    if (!Video::canViewStatus($videos_id)) {
+        return getOpenGraphSite();
+    }
     $video = Video::getVideoLight($videos_id);
+    if (empty($video)) {
+        return getOpenGraphSite();
+    }
     $canonicalURL = '';
     if (!empty($_REQUEST['playlists_id'])) {
         echo PHP_EOL . "<!-- OpenGraph Playlist -->" . PHP_EOL;

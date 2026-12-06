@@ -53,12 +53,11 @@ if (!empty($evideo)) {
         $video = Video::getVideo($videos_id, Video::SORT_TYPE_VIEWABLE, false, false, false, true);
     } elseif (!empty($_GET['videoName'])) {
         $video = Video::getVideoFromCleanTitle($_GET['videoName']);
+        if (!empty($video) && !Video::canViewStatus($video['id'])) {
+            $video = false;
+        }
     }
 }
-Video::unsetAddView($video['id']);
-
-AVideoPlugin::getEmbed($video['id']);
-
 if (empty($video)) {
     $msg = __('Video not found');
     if (User::isAdmin()) {
@@ -66,6 +65,10 @@ if (empty($video)) {
     }
     forbiddenPage($msg);
 }
+Video::unsetAddView($video['id']);
+
+AVideoPlugin::getEmbed($video['id']);
+
 if ($video['status'] == 'i') {
     forbiddenPage("Video inactive");
 }

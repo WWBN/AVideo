@@ -3390,6 +3390,10 @@ function getOpenGraph($videos_id)
 
 function getLdJson($videos_id)
 {
+    // Do not describe a video whose status this viewer cannot see; checked before the cache.
+    if (!empty($videos_id) && !Video::canViewStatus($videos_id)) {
+        return false;
+    }
     $cache = ObjectYPT::getCacheGlobal("getLdJson{$videos_id}", 0);
     if (empty($cache)) {
         echo $cache;
@@ -3400,6 +3404,9 @@ function getLdJson($videos_id)
         echo "<!-- ld+json no video id -->";
         if (!empty($_GET['videoName'])) {
             $video = Video::getVideoFromCleanTitle($_GET['videoName']);
+            if (!empty($video) && !Video::canViewStatus($video['id'])) {
+                $video = false;
+            }
         }
     } else {
         echo "<!-- ld+json videos_id {$videos_id} -->";
@@ -3466,6 +3473,10 @@ function getLdJson($videos_id)
 
 function getItemprop($videos_id)
 {
+    // Do not describe a video whose status this viewer cannot see; checked before the cache.
+    if (!empty($videos_id) && !Video::canViewStatus($videos_id)) {
+        return false;
+    }
     $cache = ObjectYPT::getCacheGlobal("getItemprop{$videos_id}", 0);
     if (empty($cache)) {
         echo $cache;
@@ -3476,6 +3487,9 @@ function getItemprop($videos_id)
         echo "<!-- Itemprop no video id -->";
         if (!empty($_GET['videoName'])) {
             $video = Video::getVideoFromCleanTitle($_GET['videoName']);
+            if (!empty($video) && !Video::canViewStatus($video['id'])) {
+                $video = false;
+            }
         }
     } else {
         echo "<!-- Itemprop videos_id {$videos_id} -->";

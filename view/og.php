@@ -9,8 +9,9 @@ if (!isset($global['systemRootPath'])) {
     <head>
         <title><?php echo $config->getWebSiteTitle(); ?></title>
         <?php
-        getOpenGraph(@$_GET['videos_id']);
-        getLdJson(@$_GET['videos_id']);
+        $videos_id = getVideos_id();
+        getOpenGraph($videos_id);
+        getLdJson($videos_id);
         ?>
     </head>
     <body>

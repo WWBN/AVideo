@@ -2539,9 +2539,13 @@ if (!class_exists('Video')) {
 
         public static function getMediaSession($videos_id)
         {
+            $MediaMetadata = new stdClass();
+            // Do not describe a video whose status this viewer cannot see.
+            if (!self::canViewStatus($videos_id)) {
+                return $MediaMetadata;
+            }
             $video = Video::getVideoLight($videos_id);
 
-            $MediaMetadata = new stdClass();
             if (empty($video)) {
                 return $MediaMetadata;
             }
@@ -7751,6 +7755,11 @@ if (!class_exists('Video')) {
         static function getSeoTags($videos_id)
         {
             global $advancedCustom, $_getSeoTags;
+
+            // Do not describe a video whose status this viewer cannot see, including cached tags.
+            if (!self::canViewStatus($videos_id)) {
+                return ['assets' => ['tags' => [], 'meta' => [], 'itemprops' => []], 'head' => '', 'body' => ''];
+            }
 
             if (!isset($_getSeoTags)) {
                 $_getSeoTags = [];
