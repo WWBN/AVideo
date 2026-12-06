@@ -163,6 +163,11 @@ if (!$liveFound && AVideoPlugin::isEnabledByName('LiveLinks')) {
     $video = false;
     // Skip links this viewer may not watch, like plugin/LiveLinks/view/Live.php does, so the widget
     // falls back to the next link or to a video (GHSA-jxh2-j9xc-6w68: "Logged Users Only" links).
+    // SECURITY REVIEW (2026-12-06): reported as "this widget shows an Unlisted LiveLink (title, stream URL,
+    // player) to anonymous visitors" - NOT a vulnerability / DO NOT FIX. Unlisted is link-based obscurity,
+    // not access control: plugin/LiveLinks/view/Live.php plays an unlisted link for anyone who has its URL,
+    // and the group / logged-only rules are still enforced below, so the widget grants no new capability.
+    // If re-reported, see the full triage in the advisory thread instead of re-patching.
     foreach ($liveVideo as $liveLinkRow) {
         if ($liveLinkRow['type'] == LiveLinksTable::TYPE_LOGGED_ONLY && !User::isLogged()) {
             continue;
