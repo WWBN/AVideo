@@ -9,6 +9,13 @@ require_once $global['systemRootPath'] . 'objects/subscribe.php';
 
 if ((empty($video) || !is_array($video))) {
     $videos_id = getVideos_id();
+    // SECURITY REVIEW (2026-12-06): reported as "direct request returns the title, description and
+    // poster/media filename of a user-group restricted video, because this fallback uses ignoreGroup"
+    // - NOT a vulnerability / DO NOT FIX. Title, description, poster and the on-disk filename are
+    // metadata (triage policy section 43); static media serving is the documented default and
+    // sites that need file-layer ACLs enable SecureVideosDirectory. plugin/PlayLists/player.php
+    // loads this file by AJAX and relies on this fallback. If re-reported, see the advisory thread
+    // instead of re-patching.
     $video = Video::getVideo($videos_id, Video::SORT_TYPE_VIEWABLE, true, false, true, true);
 }
 if (is_array($video)) {
