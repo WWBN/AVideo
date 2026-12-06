@@ -352,6 +352,11 @@ function getOpenGraphLiveLink($liveLink_id)
     $description = '';
     $duration_in_seconds = 0;
     $sourceFileURL = $liveLink->getLink();
+    // This <head> is printed before plugin/LiveLinks/view/liveVideo.php checks the viewer, so apply
+    // the same group and "Logged Users Only" rules to the playable source (GHSA-6hxx-4j22-qqqm).
+    if (!LiveLinks::userCanWatch(User::getId(), $liveLink_id) || ($liveLink->getType() == LiveLinksTable::TYPE_LOGGED_ONLY && !User::isLogged())) {
+        $sourceFileURL = '';
+    }
     $pageURL = LiveLinks::getLinkToLiveFromId($liveLink_id);
     $pageURLEmbed = LiveLinks::getLinkToLiveFromId($liveLink_id, true);
     $imgURL = LiveLinks::getImageDafaultOrDynamic($liveLink_id);
