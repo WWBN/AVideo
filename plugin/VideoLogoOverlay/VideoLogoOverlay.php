@@ -107,7 +107,7 @@ class VideoLogoOverlay extends PluginAbstract {
     }
 
     function getFooterCode() {
-        global $global;
+        global $global, $isDynamicLiveLink;
         if (!isVideo()) {
             return '';
         }
@@ -122,7 +122,7 @@ class VideoLogoOverlay extends PluginAbstract {
         $html = '';
         $js = '';
         //$cols = "col-lg-12 col-md-8 col-sm-7 col-xs-6";
-        if ($obj->useUserChannelImageAsLogo) {
+        if ($obj->useUserChannelImageAsLogo && empty($isDynamicLiveLink)) {
             $users_id = 0;
             if ($liveLink_id = isLiveLink()) {
                 $js .= "/* VideoLogoOverlay livelink */";

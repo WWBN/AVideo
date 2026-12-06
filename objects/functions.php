@@ -3349,14 +3349,19 @@ function getVideoListVisibilityCacheKey()
 
 function ogSite()
 {
-    global $global, $config, $advancedCustom;
+    global $global, $config, $advancedCustom, $isDynamicLiveLink;
     $videos_id = getVideos_id();
     include_once $global['systemRootPath'] . 'objects/functionsOpenGraph.php';
     if (empty($videos_id)) {
         $isLive = isLive(true);
         //var_dump($isLive);exit;
         if (!empty($isLive) && !empty($isLive['liveLink'])) {
-            echo getOpenGraphLiveLink($isLive['liveLink']);
+            if (!empty($isDynamicLiveLink)) {
+                // plugin/LiveLinks/view/Live.php dynamic link: the liveLink value is a uniqid() marker, not a stored id
+                echo getOpenGraphSite();
+            } else {
+                echo getOpenGraphLiveLink($isLive['liveLink']);
+            }
         } else if (!empty($isLive) && !empty($isLive['live_schedule'])) {
             echo getOpenGraphLiveSchedule($isLive['live_schedule']);
         } else if (!empty($isLive) && !empty($isLive['cleanKey'])) {
@@ -8089,11 +8094,18 @@ function deleteMediaSessionPosters($imagePath)
 
 function getMediaSession()
 {
+    global $isDynamicLiveLink, $video, $poster, $config;
     $MediaMetadata = new stdClass();
     $MediaMetadata->title = '';
     $videos_id = getVideos_id();
     if ($liveLink = isLiveLink()) {
-        $MediaMetadata = LiveLinks::getMediaSession($liveLink);
+        if (!empty($isDynamicLiveLink)) {
+            // The dynamic page already decoded its metadata; its marker is not a stored id.
+            $MediaMetadata->title = !empty($video['title']) ? $video['title'] : $config->getWebSiteTitle();
+            $MediaMetadata->artwork = array(array('src' => !empty($poster) ? $poster : Configuration::getOGImage()));
+        } else {
+            $MediaMetadata = LiveLinks::getMediaSession($liveLink);
+        }
     } elseif ($live = isLive()) {
         $MediaMetadata = Live::getMediaSession($live['key'], $live['live_servers_id'], @$live['live_schedule_id'], 0);
     } elseif (!empty($videos_id)) {

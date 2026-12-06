@@ -33,6 +33,10 @@ if (!empty($_GET['link'])) {
     $date = convertFromDefaultTimezoneTimeToMyTimezone($liveLink->getStart_date());
     $toTime = strtotime($date);
 } else {
+    // Dynamic link (play.php?url=...): $isLiveLink is only a per-page marker, not a stored LiveLink id,
+    // so ogSite() must not load a LiveLinksTable from it (intval(uniqid()) is an unrelated stored id).
+    global $isDynamicLiveLink;
+    $isDynamicLiveLink = true;
     $isLiveLink = uniqid();
     $uuid = $isLiveLink;
     $t = LiveLinks::decodeDinamicVideoLink();
