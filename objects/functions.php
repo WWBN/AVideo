@@ -6796,6 +6796,12 @@ function getLiveVideosObject($application)
         $ll = new LiveLinksTable($application['liveLinks_id']);
 
         $m3u8 = $ll->getLink();
+        // The stored link is the playable source: apply plugin/LiveLinks/view/liveVideo.php's group and
+        // "Logged Users Only" rules, as getOpenGraphLiveLink() does (API catName, Gallery, channel live rows).
+        // Valid API-secret callers retain sources, like API::filterVideoSources().
+        if (!(class_exists(API::class) && API::isAPISecretValid()) && (!LiveLinks::userCanWatch(User::getId(), $application['liveLinks_id']) || ($ll->getType() == LiveLinksTable::TYPE_LOGGED_ONLY && !User::isLogged()))) {
+            $m3u8 = '';
+        }
         $description = $ll->getDescription();
     } elseif (!empty($application['key'])) {
         $m3u8 = Live::getM3U8File($application['key']);

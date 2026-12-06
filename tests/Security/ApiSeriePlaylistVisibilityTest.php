@@ -142,6 +142,7 @@ eval('namespace ' . __NAMESPACE__ . '; use stdClass; class API {
     . $seriePlaylistExtract('plugin/API/API.php', 'public function get($parameters)')
     . $seriePlaylistExtract('plugin/API/API.php', 'private static function canSeeSeriePlaylist($playlists_id)')
     . $seriePlaylistExtract('plugin/API/API.php', 'private static function filterSeriePlaylistVisibility(&$obj)')
+    . $seriePlaylistExtract('plugin/API/API.php', 'private static function filterLiveLinkSources(&$obj)')
     . $seriePlaylistExtract('plugin/API/API.php', 'private static function filterMandatoryPlaybackSources(&$obj)')
     . $seriePlaylistExtract('plugin/API/API.php', 'public function get_api_program($parameters)')
     . $seriePlaylistExtract('plugin/API/API.php', 'public function get_api_video($parameters)') . '

@@ -1735,6 +1735,7 @@ class API extends PluginAbstract
                 self::filterSeriePlaylistVisibility($obj);
                 // Apply newly saved mandatory rules even to an older catalog cache.
                 if (!self::isAPISecretValid()) {
+                    self::filterLiveLinkSources($obj);
                     self::filterMandatoryPlaybackSources($obj);
                 }
                 $end = microtime(true) - $start;
@@ -2029,6 +2030,45 @@ class API extends PluginAbstract
         //ObjectYPT::setCacheGlobal($cacheName, $obj);
         $videosListCache->setCache($obj);
         return new ApiObject("", false, $obj);
+    }
+
+    private static function filterLiveLinkSources(&$obj)
+    {
+        if (!is_object($obj)) {
+            return;
+        }
+        // Old catalog snapshots bypass getLiveVideosObject(). Rebuild only the source using
+        // its current viewer rules, including changes to the LiveLink since the snapshot was created.
+        foreach (['rows', 'videos'] as $field) {
+            if (empty($obj->$field) || (!is_array($obj->$field) && !is_object($obj->$field))) {
+                continue;
+            }
+            $rows = (array) $obj->$field;
+            foreach ($rows as $key => $row) {
+                $wasObjectRow = is_object($row);
+                $row = (array) $row;
+                $stats = (array) ($row['stats'] ?? []);
+                if (empty($stats['liveLinks_id'])) {
+                    continue;
+                }
+                $m3u8 = '';
+                if (AVideoPlugin::loadPluginIfEnabled('LiveLinks')) {
+                    $liveLink = new LiveLinksTable($stats['liveLinks_id']);
+                    if (!empty($liveLink->getId())) {
+                        $liveRow = getLiveVideosObject($stats);
+                        $m3u8 = $liveRow['videos']['m3u8']['url'];
+                    }
+                }
+                $videos = (array) ($row['videos'] ?? []);
+                $source = (array) ($videos['m3u8'] ?? []);
+                $source['url'] = $m3u8;
+                $source['url_noCDN'] = $m3u8;
+                $videos['m3u8'] = is_object($videos['m3u8'] ?? null) ? (object) $source : $source;
+                $row['videos'] = is_object($row['videos'] ?? null) ? (object) $videos : $videos;
+                $rows[$key] = $wasObjectRow ? (object) $row : $row;
+            }
+            $obj->$field = is_object($obj->$field) ? (object) $rows : $rows;
+        }
     }
 
     // GHSA-fv8g-qf36-h66w: a serie video lists its playlist's videos, so the playlist itself must be visible to the
