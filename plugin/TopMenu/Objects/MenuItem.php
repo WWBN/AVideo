@@ -166,4 +166,16 @@ class MenuItem extends ObjectYPT {
         return $this->url;
     }
 
+    function getId() {
+        return $this->id;
+    }
+
+    function getStatus() {
+        return $this->status;
+    }
+
+    function getTopMenu_id() {
+        return $this->topMenu_id;
+    }
+
 }

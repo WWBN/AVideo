@@ -80,6 +80,10 @@ class Menu extends ObjectYPT {
         $this->menuSeoUrl=$menuSeoUrl;
     }
 
+    function getStatus() {
+        return $this->status;
+    }
+
     static function getAllActive($type=false) {
         global $global;
         if(empty($global)){

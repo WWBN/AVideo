@@ -86,7 +86,8 @@ class TopMenu extends PluginAbstract {
     
     public function getidBySeoUrl($menuSeoUrlItem) {
         global $global;
-        $sql="select id from topMenu_items where menuSeoUrlItem= ?"; 
+        // slugs come from titles and can repeat: prefer the public item (active, in an active menu), index.php refuses the others to visitors
+        $sql="select i.id from topMenu_items i LEFT JOIN topMenu m ON m.id = i.topMenu_id where i.menuSeoUrlItem= ? ORDER BY (i.status = 'active' AND m.status = 'active') DESC, i.id ASC LIMIT 1";
         $res=sqlDal::readSql($sql, "s", array(($menuSeoUrlItem)));
         $menuId=sqlDAL::fetchAssoc($res);
         if(!isset($menuId['id']))

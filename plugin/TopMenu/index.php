@@ -1,9 +1,17 @@
 <?php
 require_once dirname(__FILE__) . '/../../videos/configuration.php';
 require_once $global['systemRootPath'] . 'plugin/TopMenu/Objects/MenuItem.php';
+require_once $global['systemRootPath'] . 'plugin/TopMenu/Objects/Menu.php';
 global $config;
 
-$menuItem = new MenuItem($_GET['id']);
+$menuItem = new MenuItem($_GET['id'] ?? 0);
+// Only active items of active menus are public, as in the rendered menus (GHSA-m6fv-2j96-39j2); admins can preview any item
+if (!User::isAdmin()) {
+    $menu = new Menu($menuItem->getTopMenu_id());
+    if (!AVideoPlugin::loadPluginIfEnabled('TopMenu') || empty($menuItem->getId()) || $menuItem->getStatus() !== 'active' || $menu->getStatus() !== 'active') {
+        forbiddenPage('Page not found');
+    }
+}
 $url = $menuItem->getUrl();
 ?>
 <!DOCTYPE html>
