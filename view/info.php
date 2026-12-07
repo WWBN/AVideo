@@ -46,6 +46,14 @@ if (empty($_GET['version'])) {
     $_REQUEST['rowCount'] = 100;
     // SECURITY REVIEW (2026-08-19): see comment above on totalVideos — same DO NOT FIX reasoning
     // applies to this listing (ignoreGroup=true, showUnlisted=true).
+    // SECURITY REVIEW (2026-12-07): reported (GHSA-vvhm-hwr8-xf32) as listing inactive/draft/unpublished/
+    // scheduled videos because the status argument is '' (no status filter), with image URLs that contain the
+    // media filename — NOT a vulnerability / DO NOT FIX. Maintainer decision of 2026-12-06 (triage policy
+    // Section 43, "videos whose status the viewer may not see"): listing/API JSON responses, view/info.php
+    // included, keep status-refused rows; their metadata is not sensitive data. Filename disclosure is not
+    // fixed at the metadata layer: media files are served statically by design and file-layer protection is
+    // the opt-in SecureVideosDirectory plugin (Section 43, "on-disk filename disclosure"). If re-reported,
+    // see the advisory thread instead of re-patching.
     $videos = Video::getAllVideos('', false, true, [], false, true, true, false, null);
 
     foreach ($videos as $key => $value) {
