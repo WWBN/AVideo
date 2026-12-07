@@ -1239,7 +1239,8 @@ if (!class_exists('Video')) {
         {
             $sql = "";
 
-            if ($status == Video::SORT_TYPE_VIEWABLE) {
+            // Videos pinned on a channel follow the same status rules as the viewable listing (GHSA-4vqq-wvqc-xc7r)
+            if ($status == Video::SORT_TYPE_VIEWABLE || $status == Video::SORT_TYPE_CHANNELSUGGESTED) {
                 if (User::isLogged()) {
                     $sql .= " AND ((v.status IN ('" . implode("','", Video::getViewableStatus($showUnlisted)) . "') ";
                     $sql .= " OR ((v.status='" . Video::STATUS_UNLISTED . "' OR v.status='" . Video::STATUS_UNLISTED_BUT_SEARCHABLE . "') ";
@@ -1538,6 +1539,8 @@ if (!class_exists('Video')) {
                 $sql .= " )";
             } elseif (!empty($status) && strlen($status) == 1) {
                 $sql .= " AND v.status = '{$status}'";
+            } elseif ($status === Video::SORT_TYPE_CHANNELSUGGESTED) {
+                $sql .= self::getSQLByStatus($status, $showUnlisted);
             }
             //$sql .= self::getSQLByStatus($status, $showUnlisted);
 
@@ -2923,6 +2926,10 @@ if (!class_exists('Video')) {
                 $sql .= " AND v.status IN ('a', 'k') AND (SELECT count(id) FROM videos_group_view as gv WHERE gv.videos_id = v.id ) > 0";
             } elseif (!empty($status) && strlen($status) == 1) {
                 $sql .= " AND v.status = '{$status}'";
+            } elseif ($status === Video::SORT_TYPE_CHANNELSUGGESTED) {
+                // Keep the random getVideo() offset within the same viewable pinned selection.
+                $sql .= " AND v.isChannelSuggested = 1 ";
+                $sql .= self::getSQLByStatus($status, $showUnlisted);
             }
             //$sql .= self::getSQLByStatus($status, $showUnlisted);
             //echo $sql;exit;
