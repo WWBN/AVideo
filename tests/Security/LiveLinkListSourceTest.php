@@ -41,8 +41,10 @@ class LiveLinksTable
     const TYPE_PUBLIC = 'public';
     const TYPE_UNLISTED = 'unlisted';
     const TYPE_LOGGED_ONLY = 'logged_only';
+    const STATUS_ACTIVE = 'a';
     private $id;
     public function __construct($id) { $this->id = $id; }
+    public function getStatus() { return self::STATUS_ACTIVE; }
     public function getId() { return in_array($this->id, Fixture::$missingLinks, true) ? null : $this->id; }
     public function getLink()
     {

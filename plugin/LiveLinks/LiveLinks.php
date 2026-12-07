@@ -443,6 +443,11 @@ class LiveLinks extends PluginAbstract {
             return true;
         }
 
+        // An inactive link is left out of every listing: only admins and its owner may still watch it (GHSA-p56h-94w3-cfxf).
+        if ($livelinks->getStatus() !== LiveLinksTable::STATUS_ACTIVE) {
+            return false;
+        }
+
         $user_groups_ids = LiveLinksTable::getUserGorupsIds($livelinks_id);
         if (empty($user_groups_ids)) {
             return true;
@@ -453,6 +458,27 @@ class LiveLinks extends PluginAbstract {
         }
 
         return LiveLinksTable::userGroupsMatch($livelinks_id, $users_id);
+    }
+
+    /**
+     * Status rule of userCanWatch() alone, for pages that show an active link's countdown before checking
+     * its user groups (view/Live.php): an inactive link opens only for admins and its owner (GHSA-p56h-94w3-cfxf).
+     */
+    static function userCanViewStatus($users_id, $livelinks_id) {
+        if (empty($livelinks_id)) {
+            return false;
+        }
+
+        if (User::isAdmin()) {
+            return true;
+        }
+
+        $livelinks = new LiveLinksTable($livelinks_id);
+        if ($livelinks->getStatus() === LiveLinksTable::STATUS_ACTIVE) {
+            return true;
+        }
+
+        return !empty($users_id) && $livelinks->getUsers_id() == $users_id;
     }
 
     public static function getDinamicVideoLink($videoLink, $title, $owner_users_id) {

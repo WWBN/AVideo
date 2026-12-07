@@ -29,6 +29,12 @@ if (!empty($_GET['link'])) {
     $t['link'] = $liveLink->getLink();
     $t['description'] = $liveLink->getDescription();
 
+    // A stored link its owner set to inactive opens only for admins and the owner, before the plugins' getModeLiveLink()
+    // (PayPerView sends non-members to its checkout), the countdown and the player (GHSA-p56h-94w3-cfxf).
+    if (!empty($t['users_id']) && !LiveLinks::userCanViewStatus(User::getId(), $_GET['link'])) {
+        forbiddenPage('Live is private');
+    }
+
     AVideoPlugin::getModeLiveLink($liveLink->getId());
     $date = convertFromDefaultTimezoneTimeToMyTimezone($liveLink->getStart_date());
     $toTime = strtotime($date);

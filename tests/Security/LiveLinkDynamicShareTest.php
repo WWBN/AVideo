@@ -48,10 +48,12 @@ class LiveLinks
         return $link;
     }
     public static function getImage($id) { return "https://example.test/poster{$id}.jpg"; }
+    public static function userCanViewStatus($users_id, $id) { return true; }
 }
 class User
 {
     public static function isLogged() { return false; }
+    public static function getId() { return 0; }
     public static function getPhoto($id) { return "https://example.test/user{$id}.jpg"; }
 }
 class AVideoPlugin

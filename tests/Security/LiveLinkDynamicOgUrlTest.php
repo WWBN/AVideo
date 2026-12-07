@@ -103,6 +103,7 @@ class LiveLinkDynamicOgUrlTest extends TestCase
             eval('namespace ' . __NAMESPACE__ . '; class LiveLinks {'
                 . ' public static function decodeDinamicVideoLink() { return [\'id\' => -1, \'users_id\' => 3, \'title\' => \'Dynamic\', \'link\' => \'https://media.example.test/dynamic.m3u8\', \'description\' => \'\']; }'
                 . ' public static function userCanWatch($users_id, $id) { return true; }'
+                . ' public static function userCanViewStatus($users_id, $id) { return true; }'
                 . ' public static function getImageDafaultOrDynamic($id) { return "https://example.test/plugin/LiveLinks/getImage.php?id={$id}"; }'
                 . ' public static ' . self::extractFunction($liveLinks, 'getLinkToLiveFromId')
                 . ' public static ' . self::extractFunction($liveLinks, 'getLink')

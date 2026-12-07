@@ -358,6 +358,10 @@ function getOpenGraphLiveLink($liveLink_id)
     $title = $liveLink->getTitle();
     $description = '';
     $duration_in_seconds = 0;
+    // SECURITY REVIEW (2026-12-07): reported as "the source URL is printed for a finished link (end date passed) or a
+    // public link not started yet" (GHSA-p56h-94w3-cfxf) - NOT a vulnerability / DO NOT FIX: a finished link's URL was
+    // already shown while it was live (revoking a distributed URL), and a public link's URL becomes public at its start;
+    // inactive, group and "Logged Users Only" links are refused by the check below. If re-reported, see the advisory thread.
     $sourceFileURL = $liveLink->getLink();
     // This <head> is printed before plugin/LiveLinks/view/liveVideo.php checks the viewer, so apply
     // the same group and "Logged Users Only" rules to the playable source (GHSA-6hxx-4j22-qqqm).

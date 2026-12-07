@@ -52,6 +52,7 @@ class LiveLinks
     }
     public static function getImage($id) { return "https://example.test/poster{$id}.jpg"; }
     public static function userCanWatch($users_id, $id) { return Fixture::$canWatch; }
+    public static function userCanViewStatus($users_id, $id) { return true; }
     public static function getLinkToLiveFromId($id, $embed = false) { return "https://example.test/liveLink/{$id}/title"; }
 }
 class User

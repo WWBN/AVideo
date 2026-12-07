@@ -8,6 +8,7 @@ class LiveLinksTable extends ObjectYPT {
     const TYPE_PUBLIC = 'public';
     const TYPE_UNLISTED = 'unlisted';
     const TYPE_LOGGED_ONLY = 'logged_only';
+    const STATUS_ACTIVE = 'a';
 
     protected $id, $title, $description, $link, $start_date, $end_date, $type, $status, $users_id, $categories_id, $timezone, $start_php_time, $end_php_time;
     protected $isRebroadcast;
