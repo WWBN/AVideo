@@ -391,6 +391,11 @@ function getOpenGraphLiveSchedule($live_schedule_id)
     $poster = Live_schedule::getPosterURL($live_schedule_id, 0);
     $liveStreamObject = new LiveStreamObject($liveS->getKey(), $liveS->getLive_servers_id(), 0, 0, @$_REQUEST['live_schedule']);
     $sourceFileURL = $liveStreamObject->getM3U8(true);
+    // This <head> is printed before the live pages check the viewer, so apply the same user-group
+    // rule (Live_schedule::userCanSeeTransmition()) to the direct playable source (GHSA-vrqc-qw2w-fcfr).
+    if (!$liveS->userCanSeeTransmition()) {
+        $sourceFileURL = '';
+    }
     $pageURL = $liveStreamObject->getURL();
     $pageURLEmbed = $liveStreamObject->getURLEmbed();
     $imgURL = getURL($poster);

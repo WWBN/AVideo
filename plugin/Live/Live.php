@@ -2265,6 +2265,31 @@ Click <a href=\"{link}\">here</a> to join our live.";
         return $lt->userCanSeeTransmition();
     }
 
+    /**
+     * Used by isLive() for a live selected by ?u=/?c=/?live_schedule=/?live_transmitions_id=: the same object and
+     * userCanSeeTransmition() rule as modeYoutubeLive.php/videoEmbeded.php/videoEmbededV2.php. A live not selected
+     * by the request (streamer panel, app pages, latestOrLive) keeps today's output. Cached per request; must never
+     * call isLive().
+     */
+    public static function canSeeRequestedLive($livet = null)
+    {
+        global $_canSeeRequestedLive;
+        if (!isset($livet)) {
+            $livet = LiveTransmition::getFromRequest();
+        }
+        if (empty($livet)) {
+            return true;
+        }
+        $id = $livet['id'] ?? 0;
+        $isSchedule = !empty($livet['live_schedule']);
+        $index = ($isSchedule ? 'schedule_' : 'transmition_') . intval($id) . '_' . intval(User::getId());
+        if (!isset($_canSeeRequestedLive[$index])) {
+            $lt = $isSchedule ? new Live_schedule($id) : new LiveTransmition($id);
+            $_canSeeRequestedLive[$index] = $lt->userCanSeeTransmition();
+        }
+        return $_canSeeRequestedLive[$index];
+    }
+
     public static function isPasswordProtected($key)
     {
         global $_isPasswordProtected;

@@ -4056,16 +4056,28 @@ function isLive($forceGetInfo = false)
     if (empty($forceGetInfo) && !empty($global['doNotLoadPlayer'])) {
         return false;
     }
+    $refusedLive = false;
     if (class_exists('LiveTransmition') && class_exists('Live')) {
         $livet = LiveTransmition::getFromRequest();
         if (!empty($livet)) {
-            setLiveKey($livet['key'], Live::getLiveServersIdRequest(), @$_REQUEST['live_index']);
-            $isLive = 1;
+            // ?u=/?c=/?live_schedule=/?live_transmitions_id= select a live on any page: apply the live pages'
+            // user-group rule, so a refused viewer never gets its stream key. The request alone does not make the
+            // page a live page for that viewer; a page that set $isLive itself still gets the array without a key
+            // (GHSA-vrqc-qw2w-fcfr)
+            if (Live::canSeeRequestedLive($livet)) {
+                setLiveKey($livet['key'], Live::getLiveServersIdRequest(), @$_REQUEST['live_index']);
+                $isLive = 1;
+            } else {
+                $refusedLive = true;
+            }
         }
     }
     if (!empty($isLive)) {
         $live = getLiveKey();
-        if (empty($live)) {
+        if ($refusedLive) {
+            // a live page refusing this viewer may already have called setLiveKey() itself
+            $live = ['key' => false, 'live_servers_id' => false, 'live_index' => false, 'cleanKey' => false, 'live_schedule' => false, 'users_id' => false];
+        } elseif (empty($live)) {
             $live = ['key' => false, 'live_servers_id' => false, 'live_index' => false, 'live_schedule' => false, 'users_id' => false];
         }
         $live['liveLink'] = isLiveLink();

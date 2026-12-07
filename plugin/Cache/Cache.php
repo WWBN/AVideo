@@ -318,6 +318,13 @@ class Cache extends PluginAbstract {
 
     private function shouldSkipPageCacheForCurrentRequest()
     {
+        // Match LiveTransmition::getFromRequest() selectors even before Live is loaded.
+        // Old HTML may contain a key that isLive() now hides from a group-refused viewer.
+        foreach (['live_transmitions_id', 'live_schedule', 'u', 'c'] as $selector) {
+            if (!empty($_REQUEST[$selector])) {
+                return true;
+            }
+        }
         // Admin HTML contains a live PHP-runtime observation. Shared page caches
         // must not let one updated node hide another node's outdated runtime.
         if (class_exists('User', false) && User::isLogged() && User::isAdmin()) {
