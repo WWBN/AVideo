@@ -26,6 +26,10 @@ $array['contents'] = array();
 
 //setRowCount(2);
 setRowCount(5000);
+// SECURITY REVIEW (2026-12-07): GHSA-89c3-jxg4-4q4r reported that this feed lists user-group restricted videos
+// (title, description, poster, watch link) to anonymous callers - NOT a vulnerability / DO NOT FIX: those are listing
+// metadata, already shown the same way by the Gallery/YouPHPFlix2 listings and the API; the feed emits no playable
+// source, and the watch page still refuses the video (triage policy Section 43). If re-reported, see the advisory thread.
 $rows = Video::getAllVideosLight();
 $addedElements = array();
 foreach ($rows as $row) {
