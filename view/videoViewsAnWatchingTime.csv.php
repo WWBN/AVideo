@@ -42,6 +42,7 @@ if($users_id === 'all'){
 
 try {
     $obj->data = VideoStatistic::getStatisticTotalViewsAndSecondsWatchingFromUser($users_id, $from, $to);
+    $obj->data = removeRestrictedVideoMenuURLsFromResponse($obj->data);
 } catch (Throwable $e) {
     _error_log('Analytics export failed: ' . $e->getMessage());
     http_response_code(500);

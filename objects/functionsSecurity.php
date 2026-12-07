@@ -174,6 +174,106 @@ function canWatchVideoIncludingPassword($videos_id)
     return true;
 }
 
+/**
+ * GHSA-cq2w-3fv6-gf9g: TopMenu keeps each video's "Action Per Video" URLs in videos.externalOptions as
+ * menu_url_<menu item id>, and some of those menus are only for logged users or for viewers who can watch the video.
+ * Returns $externalOptions (object, array or JSON string, in the same form) without the menu_url_* keys the current
+ * viewer may not see (TopMenu::getVideoMenuItemIdsViewerCanSee()); all of them are removed when TopMenu is disabled.
+ * Editors of the video and valid APISecret callers keep everything. The result depends on the viewer: apply it per
+ * request to rows being returned, never to a value stored in a shared cache.
+ */
+function removeRestrictedVideoMenuURLs($externalOptions, $videos_id)
+{
+    $prefix = 'menu_url_';
+    if (empty($externalOptions)) {
+        return $externalOptions;
+    }
+    if (is_string($externalOptions)) {
+        if (strpos($externalOptions, $prefix) === false && strpos($externalOptions, '\\u') === false) {
+            return $externalOptions;
+        }
+        $decoded = _json_decode($externalOptions);
+        if (!is_object($decoded)) {
+            return $externalOptions;
+        }
+        $filtered = removeRestrictedVideoMenuURLs($decoded, $videos_id);
+        return ($filtered === $decoded) ? $externalOptions : json_encode($filtered);
+    }
+    $isArray = is_array($externalOptions);
+    if (!$isArray && !is_object($externalOptions)) {
+        return $externalOptions;
+    }
+    $menuKeys = array();
+    foreach ($externalOptions as $key => $value) {
+        if (strpos((string) $key, $prefix) === 0) {
+            $menuKeys[] = $key;
+        }
+    }
+    if (empty($menuKeys)) {
+        return $externalOptions;
+    }
+    if (class_exists(API::class) && API::isAPISecretValid()) {
+        return $externalOptions;
+    }
+    // Authorization and password state can change during an in-process API call or a CLI job.
+    if (Video::canEdit($videos_id)) {
+        return $externalOptions;
+    }
+    $allowedIds = array();
+    if (AVideoPlugin::loadPluginIfEnabled('TopMenu')) {
+        $allowedIds = TopMenu::getVideoMenuItemIdsViewerCanSee($videos_id);
+    }
+    $removeKeys = array();
+    foreach ($menuKeys as $key) {
+        $itemId = substr((string) $key, strlen($prefix));
+        if (!ctype_digit($itemId) || $itemId !== (string) intval($itemId) || empty($allowedIds[intval($itemId)])) {
+            $removeKeys[] = $key;
+        }
+    }
+    if (empty($removeKeys)) {
+        return $externalOptions;
+    }
+    // a copy: the object may also be referenced by the shared video cache
+    $filtered = $isArray ? $externalOptions : clone $externalOptions;
+    foreach ($removeKeys as $key) {
+        if ($isArray) {
+            unset($filtered[$key]);
+        } else {
+            unset($filtered->$key);
+        }
+    }
+    return $filtered;
+}
+
+/** Filter video rows in cached API/playlist aggregates without changing the cached objects. */
+function removeRestrictedVideoMenuURLsFromResponse($data)
+{
+    if (!is_array($data) && !is_object($data)) {
+        return $data;
+    }
+    $row = (array) $data;
+    $isVideo = array_key_exists('filename', $row) && (!empty($row['videos_id']) || !empty($row['id']));
+    $filtered = $data;
+    foreach ($data as $key => $value) {
+        if ($key === 'externalOptions') {
+            $newValue = $isVideo ? removeRestrictedVideoMenuURLs($value, $row['videos_id'] ?? $row['id']) : $value;
+        } else {
+            $newValue = removeRestrictedVideoMenuURLsFromResponse($value);
+        }
+        if ($newValue !== $value) {
+            if (is_object($filtered)) {
+                if ($filtered === $data) {
+                    $filtered = clone $data;
+                }
+                $filtered->$key = $newValue;
+            } else {
+                $filtered[$key] = $newValue;
+            }
+        }
+    }
+    return $filtered;
+}
+
 function forbiddenPageIfCannotWatchVideo($videos_id)
 {
     if (empty($videos_id)) {

@@ -1657,6 +1657,8 @@ if (!class_exists('Video')) {
 
                 if (!empty($video)) {
                     $video = self::getInfo($video);
+                    // after the shared getInfo() cache: TopMenu per-video URLs depend on the viewer
+                    $video['externalOptions'] = removeRestrictedVideoMenuURLs($video['externalOptions'], $video['id']);
                 }
             } else {
                 $video = false;
@@ -1918,6 +1920,7 @@ if (!class_exists('Video')) {
                     if (empty($row['externalOptions'])) {
                         $row['externalOptions'] = json_encode(Video::getBlankExternalOptions());
                     }
+                    $row['externalOptions'] = removeRestrictedVideoMenuURLs($row['externalOptions'], $row['id']);
                     $rows[] = $row;
                     $usedVideoIDs[] = $row['id']; // Track used IDs
                 }
@@ -1979,6 +1982,7 @@ if (!class_exists('Video')) {
                         if (empty($row['externalOptions'])) {
                             $row['externalOptions'] = json_encode(Video::getBlankExternalOptions());
                         }
+                        $row['externalOptions'] = removeRestrictedVideoMenuURLs($row['externalOptions'], $row['id']);
                         $rows[] = $row;
                     }
                 } else {
@@ -2321,6 +2325,8 @@ if (!class_exists('Video')) {
                     if (empty($row['externalOptions']->privacyInfo)) {
                         $row['externalOptions']->privacyInfo = self::updatePrivacyInfo($row['id']);
                     }
+                    // after the shared getInfo() cache: TopMenu per-video URLs depend on the viewer
+                    $row['externalOptions'] = removeRestrictedVideoMenuURLs($row['externalOptions'], $row['id']);
                     // TODO this if will be removed soon
                     if (!empty($global['flixhouse'])) {
                         $row['externalOptions'] = _json_encode($row['externalOptions']);

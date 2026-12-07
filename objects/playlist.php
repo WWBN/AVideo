@@ -146,7 +146,7 @@ class PlayList extends ObjectYPT
      * @param string $isVideoIdPresent pass the ID of the video checking
      * @return array
      */
-    public static function getAllFromUser($userId, $publicOnly = true, $status = false, $playlists_id = 0, $try = 0, $includeSeries = false)
+    public static function getAllFromUser($userId, $publicOnly = true, $status = false, $playlists_id = 0, $try = 0, $includeSeries = false, $filterMenuURLs = true)
     {
         global $global, $config, $refreshCacheFromPlaylist, $playListGetAllFromUserWasCache;
         $playlists_id = intval($playlists_id);
@@ -214,7 +214,7 @@ class PlayList extends ObjectYPT
             $rows = object_to_array($rows);
             //$rows['return'] = __LINE__;
             //$rows['userId'] = $userId;
-            return $rows;
+            return $filterMenuURLs ? removeRestrictedVideoMenuURLsFromResponse($rows) : $rows;
         }
         _session_write_close();
         $res = sqlDAL::readSql($sql, $formats, $values, $refreshCacheFromPlaylist);
@@ -234,7 +234,8 @@ class PlayList extends ObjectYPT
                 $row['name_translated'] = __($row['name']);
                 $TimeLog3 = "static::getVideosFromPlaylist({$row['id']})";
                 TimeLogStart($TimeLog3);
-                $row['videos'] = static::getVideosFromPlaylist($row['id'], false);
+                // Keep the outer shared snapshot raw too; filter only the returned copy.
+                $row['videos'] = static::getVideosFromPlaylist($row['id'], false, false, false);
                 TimeLogEnd($TimeLog3, __LINE__, 0.2);
                 $row['isFavorite'] = false;
                 $row['isWatchLater'] = false;
@@ -256,7 +257,7 @@ class PlayList extends ObjectYPT
                 if ($try == 0 && ($favoriteCount > 1 || $watch_laterCount > 1)) {
                     self::fixDuplicatePlayList($userId);
                     $refreshCacheFromPlaylist = true;
-                    $return = self::getAllFromUser($userId, $publicOnly, $status, $playlists_id, $try + 1);
+                    $return = self::getAllFromUser($userId, $publicOnly, $status, $playlists_id, $try + 1, $includeSeries, $filterMenuURLs);
                     return $return;
                 }
                 // Favorite/Watch Later are private playlists; never materialize or expose them on a publicOnly (guest/other-user) request
@@ -302,7 +303,7 @@ class PlayList extends ObjectYPT
         }
 
         $cacheHandler->setCache($rows);
-        return $rows;
+        return $filterMenuURLs ? removeRestrictedVideoMenuURLsFromResponse($rows) : $rows;
     }
 
     public static function getTotalFromUser($userId, $publicOnly = true, $status = false, $playlists_id = 0, $try = 0, $includeSeries = false)
@@ -488,7 +489,7 @@ class PlayList extends ObjectYPT
         $cacheHandler = new PlayListUserCacheHandler($userId);
         $rows = $cacheHandler->getCache($cacheName, 0);
         if (empty($rows)) {
-            $rows = self::getAllFromUser($userId, $publicOnly, $status);
+            $rows = self::getAllFromUser($userId, $publicOnly, $status, 0, 0, false, false);
             TimeLogEnd($TimeLog1, __LINE__, 0.05);
             foreach ($rows as $key => $value) {
                 $rows[$key]['name_translated'] = __($rows[$key]['name']);
@@ -502,7 +503,7 @@ class PlayList extends ObjectYPT
         }
         TimeLogEnd($TimeLog1, __LINE__);
 
-        return $rows;
+        return removeRestrictedVideoMenuURLsFromResponse($rows);
     }
 
     static function removeCache($videos_id, $schedule = true)
@@ -587,7 +588,7 @@ class PlayList extends ObjectYPT
         return $rows;
     }
 
-    public static function getVideosFromPlaylist($playlists_id, $getExtraInfo = true, $forceRecreateCache = false)
+    public static function getVideosFromPlaylist($playlists_id, $getExtraInfo = true, $forceRecreateCache = false, $filterMenuURLs = true)
     {
         global $getVideosFromPlaylistWasCache;
         //_error_log("playlist::getVideosFromPlaylist($playlists_id)");
@@ -706,6 +707,16 @@ class PlayList extends ObjectYPT
         } else {
             $getVideosFromPlaylistWasCache = true;
             //_error_log("playlist getVideosFromPlaylist($playlists_id) cache ");
+        }
+        // Internal aggregates must also cache raw rows before filtering their returned copy.
+        if (!$filterMenuURLs) {
+            return $rows;
+        }
+        // after the shared playlist cache: TopMenu per-video URLs depend on the viewer
+        foreach ((is_array($rows) ? $rows : []) as $key => $row) {
+            if (is_array($row) && !empty($row['externalOptions'])) {
+                $rows[$key]['externalOptions'] = removeRestrictedVideoMenuURLs($row['externalOptions'], $row['videos_id'] ?? ($row['id'] ?? 0));
+            }
         }
         return $rows;
     }

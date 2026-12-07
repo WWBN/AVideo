@@ -32,6 +32,7 @@ class ObjectYPT
 class AVideoPlugin
 {
     public static function loadPlugin($name) { return new \stdClass(); }
+    public static function loadPluginIfEnabled($name) { return $name === 'VideoTags' ? new \stdClass() : false; }
     public static function isEnabledByName($name) { return false; }
     public static function getVideoWhereClause() { return ''; }
 }
@@ -82,6 +83,22 @@ class Category
     public static function getCategory($id) { return ['id' => $id]; }
 }
 
+class VideoTags
+{
+    public static function getAll($userId) { return [['id' => 8, 'subscription' => 1]]; }
+}
+
+class TagsHasVideos
+{
+    public static function getAllVideosFromTagsId($id, $limit, $status) { return ApiVideoFromProgramState::$rows; }
+}
+
+class ImagesPlaceHolders
+{
+    public static $RETURN_URL = 1;
+    public static function getVideoPlaceholder($format) { return 'placeholder.jpg'; }
+}
+
 class AVideoConf
 {
     public function getWebSiteTitle() { return 'Site'; }
@@ -90,6 +107,7 @@ class AVideoConf
 
 class VideoDependencies
 {
+    const SORT_TYPE_VIEWABLENOTUNLISTED = 'viewableNotUnlisted';
     private $fixtureId;
     public function __construct($title = '', $filename = '', $id = 0) { $this->fixtureId = $id; }
     public function getVideo_password()
@@ -102,6 +120,7 @@ class VideoDependencies
         return '';
     }
     public static function canViewStatus($id) { return true; }
+    public static function canEdit($id) { return false; }
     // The real catalog rows pass through Video::getInfo(), which reduces video_password to a ''/'1' flag.
     public static function getAllVideos()
     {
@@ -148,6 +167,7 @@ function cleanSearchVar() {}
 function reloadSearchVar() {}
 function convertVideoToMP3FileIfNotExists($id) { return 'media/' . $id . '.mp3'; }
 function isForKidsSet() { return false; }
+function isToHidePrivateVideos() { return false; }
 function getRequestUniqueString() { return 'fixture-request'; }
 function getVideoListVisibilityCacheKey() { return 'fixture-visibility'; }
 function addQueryStringParameter($url, $name, $value)
@@ -199,12 +219,15 @@ eval('namespace ' . __NAMESPACE__ . '; class PlayLists {
 }');
 eval('namespace ' . __NAMESPACE__ . '; ' . $apiVideoFromProgramExtract('objects/functionsSecurity.php', 'function getSensitiveUserFields()'));
 eval('namespace ' . __NAMESPACE__ . '; ' . $apiVideoFromProgramExtract('objects/functionsSecurity.php', 'function removeSensitiveUserFields(&$data)'));
+// getRelatedMovies() passes each row through it; these rows have no TopMenu menu_url_* keys, so it returns them unchanged.
+eval('namespace ' . __NAMESPACE__ . '; ' . $apiVideoFromProgramExtract('objects/functionsSecurity.php', 'function removeRestrictedVideoMenuURLs($externalOptions, $videos_id)'));
 eval('namespace ' . __NAMESPACE__ . '; use stdClass; class API {
     public static function isAPISecretValid() { return ApiVideoFromProgramState::$apiSecret; } '
     . $apiVideoFromProgramExtract('plugin/API/API.php', 'private static function removeSensitiveUserFieldsFromVideoRows($videos)')
     . $apiVideoFromProgramExtract('plugin/API/API.php', 'private static function filterVideoSources(&$row, $parameters, $hasAPISecret)')
     . $apiVideoFromProgramExtract('plugin/API/API.php', 'private static function filterVideosCallerCanPlay($videos, $parameters)')
     . $apiVideoFromProgramExtract('plugin/API/API.php', 'public function get_api_video_from_program($parameters)')
+    . $apiVideoFromProgramExtract('plugin/API/API.php', 'public function get_api_tags($parameters)')
     . $apiVideoFromProgramExtract('plugin/API/API.php', 'public function get_api_audio_from_program($parameters)') . ' }');
 eval('namespace ' . __NAMESPACE__ . '; use stdClass; class SectionFirstPage { '
     . $apiVideoFromProgramExtract('plugin/API/API.php', 'public function __construct($type, $title, $endpoint, $rowCount, $childs = array())') . '
@@ -315,6 +338,24 @@ class ApiVideoFromProgramPasswordTest extends TestCase
         $json = json_encode($this->response());
         $this->assertStringNotContainsString('SuperSecret!', $json);
         $this->assertStringNotContainsString('$2y$', $json);
+    }
+
+    public function testProgramRowsRemoveMenuURLsWhenTopMenuIsDisabled()
+    {
+        ApiVideoFromProgramState::$rows[0]['externalOptions'] = ['menu_url_51' => 'https://example.invalid/logged', 'videoStartSeconds' => 12];
+        $videos = $this->response()['videos'];
+        $this->assertSame(['videoStartSeconds' => 12], $videos[0]['externalOptions']);
+        $this->assertSame([1, 2, 3], array_column($videos, 'id'));
+        ApiVideoFromProgramState::$apiSecret = true;
+        $this->assertSame(ApiVideoFromProgramState::$rows[0]['externalOptions'], $this->response()['videos'][0]['externalOptions']);
+    }
+
+    public function testSubscribedTagRowsRemoveMenuURLsWhenTopMenuIsDisabled()
+    {
+        ApiVideoFromProgramState::$rows[0]['externalOptions'] = ['menu_url_51' => 'https://example.invalid/logged', 'videoStartSeconds' => 12];
+        $response = (new API())->get_api_tags([])->response;
+        $this->assertSame(['videoStartSeconds' => 12], $response[0]['videos']['videos'][0]['externalOptions']);
+        $this->assertSame(1, $response[0]['videos']['videos'][0]['id']);
     }
 
     public function testPasswordProtectedVideosAreStillListedWithThePresenceFlag()

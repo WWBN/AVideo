@@ -162,6 +162,51 @@ class TopMenu extends PluginAbstract {
         return $_getVideoMenuURL[$index];
     }
     
+    /**
+     * Ids of the active items of the active menus of this type.
+     * Reuse the model caches, which are invalidated by menu/item saves and deletes.
+     * @return array item id => true
+     */
+    private static function getActiveVideoMenuItemIds($type) {
+        $ids = array();
+        try {
+            foreach (Menu::getAllActive($type) as $menu) {
+                $menuItems = MenuItem::getAllFromMenu($menu['id'], true);
+                if (empty($menuItems)) {
+                    continue;
+                }
+                foreach ($menuItems as $menuItem) {
+                    $ids[intval($menuItem['id'])] = true;
+                }
+            }
+        } catch (\Throwable $th) {
+            _error_log('TopMenu: unable to load active video menu items: ' . $th->getMessage());
+            $ids = array();
+        }
+        return $ids;
+    }
+
+    /**
+     * Item ids whose per-video URL (externalOptions menu_url_<id>) the current viewer may receive for this video,
+     * Only active items of active menus are exported. Types 4/7 stay public in row output; the renderers show
+     * type 7 only when the viewer cannot watch. Type 5 requires login; type 6 also requires playback access
+     * including status, user groups and password. User::canWatchVideo() is the renderers' check: a viewer who may
+     * only watch with ads (allowFreePlayWithAds) does not get type 6.
+     * @return array item id => true
+     */
+    static function getVideoMenuItemIdsViewerCanSee($videos_id) {
+        $ids = self::getActiveVideoMenuItemIds(Menu::$typeActionMenuCustomURL)
+            + self::getActiveVideoMenuItemIds(Menu::$typeActionMenuCustomURLForUsersThatCanNotWatchVideo);
+        if (User::isLogged()) {
+            $ids += self::getActiveVideoMenuItemIds(Menu::$typeActionMenuCustomURLForLoggedUsers);
+            $canWatchIds = self::getActiveVideoMenuItemIds(Menu::$typeActionMenuCustomURLForUsersThatCanWatchVideo);
+            if (!empty($canWatchIds) && Video::canViewStatus($videos_id) && User::canWatchVideo($videos_id) && canWatchVideoIncludingPassword($videos_id)) {
+                $ids += $canWatchIds;
+            }
+        }
+        return $ids;
+    }
+
     static public function thereIsMenuItemsActive(){
         $menu = Menu::getAllActive(Menu::$typeActionMenuCustomURL);
         if(!empty($menu)){

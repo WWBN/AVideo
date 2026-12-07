@@ -48,6 +48,7 @@ if($users_id === 'all'){
 
 try {
     $obj->data = VideoStatistic::getStatisticTotalViewsAndSecondsWatchingFromUser($users_id, $from, $to);
+    $obj->data = removeRestrictedVideoMenuURLsFromResponse($obj->data);
 
 } catch (Throwable $e) {
     _error_log('Analytics query failed: ' . $e->getMessage());

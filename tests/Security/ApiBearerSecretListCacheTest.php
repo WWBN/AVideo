@@ -13,6 +13,12 @@ class User
 class Video
 {
     public static function getUserGroupsCanSeeSQL() { return 'fixture-groups'; }
+    public static function canEdit($videos_id) { return false; }
+}
+
+class TopMenu
+{
+    public static function getVideoMenuItemIdsViewerCanSee($videos_id) { return [41 => true]; }
 }
 
 class ApiObject
@@ -117,6 +123,7 @@ $apiBearerCacheExtract = function ($file, $signature, $endSignature = null) {
     return substr($source, $start, $index - $start + 1);
 };
 eval('namespace ' . __NAMESPACE__ . '; ' . $apiBearerCacheExtract('objects/functionsSecurity.php', 'function getBearerToken()'));
+eval('namespace ' . __NAMESPACE__ . '; ' . $apiBearerCacheExtract('objects/functionsSecurity.php', 'function removeRestrictedVideoMenuURLs('));
 foreach (['getVideoListVisibilityCacheKey()', 'addQueryStringParameter(', 'removeQueryStringParameter(',
     'fixURLQuery(', 'url_get_contents_with_cache('] as $apiBearerCacheFunction) {
     eval('namespace ' . __NAMESPACE__ . '; ' . $apiBearerCacheExtract('objects/functions.php', 'function ' . $apiBearerCacheFunction));
@@ -150,6 +157,7 @@ use Tests\Security\ApiBearerSecretListCacheFixtures\SectionFirstPage;
 use function Tests\Security\ApiBearerSecretListCacheFixtures\getVideoListVisibilityCacheKey;
 use function Tests\Security\ApiBearerSecretListCacheFixtures\addQueryStringParameter;
 use function Tests\Security\ApiBearerSecretListCacheFixtures\runGetJsonPrologue;
+use function Tests\Security\ApiBearerSecretListCacheFixtures\removeRestrictedVideoMenuURLs;
 use const Tests\Security\ApiBearerSecretListCacheFixtures\FIXTURE_API_SECRET;
 
 /**
@@ -274,6 +282,32 @@ class ApiBearerSecretListCacheTest extends TestCase
         $this->startRequest(['APIName' => 'video', 'APISecret' => 'other-value'], 'Bearer ' . FIXTURE_API_SECRET);
         $this->assertSame('other-value', $_REQUEST['APISecret']);
         $this->assertFalse(API::isAPISecretValid());
+    }
+
+    public static function malformedMenuURLSecrets()
+    {
+        return [
+            'array parameter' => [[FIXTURE_API_SECRET]],
+            'JSON object' => [(object) ['value' => FIXTURE_API_SECRET]],
+        ];
+    }
+
+    /** @dataProvider malformedMenuURLSecrets */
+    public function testMalformedSecretDoesNotInterruptVideoMenuURLFiltering($secret)
+    {
+        $this->startRequest(['APISecret' => $secret]);
+        $options = ['menu_url_41' => 'public-link', 'menu_url_51' => 'logged-link', 'videoStartSeconds' => 12];
+        $this->assertSame(['menu_url_41' => 'public-link', 'videoStartSeconds' => 12], removeRestrictedVideoMenuURLs($options, 7));
+        $this->assertFalse(API::isAPISecretValid());
+    }
+
+    public function testVideoMenuURLFilteringKeepsValidParameterAndBearerSecrets()
+    {
+        $options = ['menu_url_51' => 'logged-link', 'videoStartSeconds' => 12];
+        foreach ([['APISecret' => FIXTURE_API_SECRET], [], ['APISecret' => []]] as $query) {
+            $this->startRequest($query, 'Bearer ' . FIXTURE_API_SECRET);
+            $this->assertSame($options, removeRestrictedVideoMenuURLs($options, 7));
+        }
     }
 
     public function testListCacheDoesNotServeSnapshotsWrittenBeforeTheFix()

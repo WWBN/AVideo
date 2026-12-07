@@ -228,11 +228,14 @@ class API extends PluginAbstract
                 }
             }
         }
-        if (($parameters['APIName'] ?? '') === 'firstPage'
-            && in_array($parameters['APIPlugin'] ?? '', ['Gallery', 'YouPHPFlix2'], true)
+        // Method and class names are case-insensitive; a non-string name never dispatches to firstPage.
+        if (is_string($parameters['APIName'] ?? null) && strcasecmp($parameters['APIName'], 'firstPage') === 0
+            && is_string($parameters['APIPlugin'] ?? null)
+            && in_array(strtolower($parameters['APIPlugin']), ['gallery', 'youphpflix2'], true)
             && isset($object->response)) {
             // Homepage snapshots contain cached video responses without calling get_api_video() again.
             self::filterSeriePlaylistVisibility($object->response);
+            $object = removeRestrictedVideoMenuURLsFromResponse($object);
         }
         return $object;
     }
@@ -793,6 +796,9 @@ class API extends PluginAbstract
             // stored video_password here, as get_api_tags does (GHSA-7qrc-6vhr-4rhj).
             foreach ($videos as $key => $video) {
                 $videos[$key] = cleanUpRowFromDatabase($video);
+                if (array_key_exists('externalOptions', $video)) {
+                    $videos[$key]['externalOptions'] = removeRestrictedVideoMenuURLs($video['externalOptions'], $video['id']);
+                }
             }
         }
         if (empty($videos)) {
@@ -1000,6 +1006,9 @@ class API extends PluginAbstract
                         $video['id'] = $video['videos_id'];
                         if ($hidePrivateVideos && !Video::userGroupAndVideoGroupMatch(User::getId(), $video['id'])) {
                             continue;
+                        }
+                        if (array_key_exists('externalOptions', $video)) {
+                            $video['externalOptions'] = removeRestrictedVideoMenuURLs($video['externalOptions'], $video['id']);
                         }
                         $videos[] = cleanUpRowFromDatabase($video);
                     }
@@ -1730,6 +1739,7 @@ class API extends PluginAbstract
             //$obj = ObjectYPT::getCacheGlobal($cacheName, 3600);
             $obj = $videosListCache->getCacheWithAutoSuffix(3600);
             if (!empty($obj)) {
+                $obj = removeRestrictedVideoMenuURLsFromResponse($obj);
                 // Recheck playlist privacy on old snapshots and after a public playlist becomes private.
                 self::filterSeriePlaylistVisibility($obj);
                 // Apply newly saved mandatory rules even to an older catalog cache.
@@ -6485,7 +6495,7 @@ class API extends PluginAbstract
         if (empty($_REQUEST['APISecret'])) {
             $_REQUEST['APISecret'] = getBearerToken();
         }
-        if (!empty($_REQUEST['APISecret'])) {
+        if (!empty($_REQUEST['APISecret']) && is_scalar($_REQUEST['APISecret'])) {
             $dataObj = AVideoPlugin::getDataObject('API');
             if (trim($dataObj->APISecret) === trim($_REQUEST['APISecret'])) {
                 $global['bypassSameDomainCheck'] = 1;

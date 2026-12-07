@@ -136,6 +136,8 @@ if (!preg_match('/\$rows\[\$key\]\[\'relatedVideos\'\] = ([^;]+);/', $seriePlayl
 }
 eval('namespace ' . __NAMESPACE__ . '; ' . $seriePlaylistExtract('objects/functionsSecurity.php', 'function getSensitiveUserFields()'));
 eval('namespace ' . __NAMESPACE__ . '; ' . $seriePlaylistExtract('objects/functionsSecurity.php', 'function removeSensitiveUserFields(&$data)'));
+eval('namespace ' . __NAMESPACE__ . '; ' . $seriePlaylistExtract('objects/functionsSecurity.php', 'function removeRestrictedVideoMenuURLs($externalOptions, $videos_id)'));
+eval('namespace ' . __NAMESPACE__ . '; ' . $seriePlaylistExtract('objects/functionsSecurity.php', 'function removeRestrictedVideoMenuURLsFromResponse($data)'));
 eval('namespace ' . __NAMESPACE__ . '; use stdClass; class API {
     public static function isAPISecretValid() { return SeriePlaylistState::$apiSecret; } '
     . $seriePlaylistExtract('plugin/API/API.php', 'private static function removeSensitiveUserFieldsFromVideoRows($videos)')

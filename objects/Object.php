@@ -1426,7 +1426,9 @@ class VideosListCacheHandler extends CacheHandler
             // Exclude catalog snapshots containing unfiltered next-video columns (GHSA-pfxh-vphp-6687).
             'nextVideoFormatVersion' => 1,
             // Exclude snapshots a Bearer-only API-secret caller of get.json.php wrote under the anonymous key.
-            'bearerSecretFormatVersion' => 1
+            'bearerSecretFormatVersion' => 1,
+            // Exclude snapshots with TopMenu per-video URLs the viewer may not see (GHSA-cq2w-3fv6-gf9g).
+            'videoMenuURLFormatVersion' => 1
         );
         foreach ($cacheParameters as $value) {
             $cacheVars[$value] = @$_REQUEST[$value];
