@@ -2321,8 +2321,10 @@ class API extends PluginAbstract
         }
 
         // SECURITY REVIEW (2026-12-03): reported as "next_videos_id accepts any video id" (GHSA-pfxh-vphp-6687) —
-        // DO NOT FIX here: storing the id exposes nothing; Video::getVideo() only describes a next video the
-        // reader could open. Rejecting ids here would break saves of existing values. See that join instead.
+        // DO NOT FIX here: storing the id exposes nothing; Video::getVideo() only describes a next video that
+        // passes the reader's status/group SQL (it does not check video_password, so the autoplay sources in
+        // view/modeYoutube.php also require the next video's password, GHSA-qfhq-f5r9-5p84). Rejecting ids here
+        // would break saves of existing values. See that join instead.
         if (isset($parameters['next_videos_id'])) {
             $obj->setNext_videos_id($parameters['next_videos_id']);
         }

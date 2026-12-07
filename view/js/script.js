@@ -1134,6 +1134,11 @@ function playNext(url) {
                             document.location = response.url;
                         }
                     } else {
+                        // Refused sources need the watch/embed page's access prompt.
+                        if (!response.sources || !response.sources.length) {
+                            document.location = url;
+                            return false;
+                        }
                         //console.log("playNext ajax success");
                         playNextURL = (typeof isEmbed !== 'undefined' && isEmbed) ? response.nextURLEmbed : response.nextURL;
                         //console.log("New playNextURL", playNextURL);

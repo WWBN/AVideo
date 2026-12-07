@@ -190,7 +190,8 @@ if (empty($_POST['id'])) {
 
 TimeLogEnd(__FILE__, __LINE__);
 // SECURITY REVIEW (2026-12-03): any video id is accepted (GHSA-pfxh-vphp-6687) — see the comment at
-// set_api_video_save() in plugin/API/API.php; Video::getVideo() filters the joined next video.
+// set_api_video_save() in plugin/API/API.php; Video::getVideo() filters the joined next video by status/group,
+// and the autoplay sources in view/modeYoutube.php also require its video password (GHSA-qfhq-f5r9-5p84).
 $obj->setNext_videos_id($_POST['next_videos_id']);
 if (isset($_POST['description'])) {
     $rowsPath[] = array('line' => __LINE__, 'ElapsedTime' => getElapsedTime());

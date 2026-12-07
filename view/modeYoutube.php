@@ -355,7 +355,13 @@ if (!empty($evideo)) {
     $modeYouTubeTime = microtime(true);
     if (!empty($autoPlayVideo) && !empty($autoPlayVideo['filename']) && PlaybackAccess::isAllowed($autoPlayVideo['id'])) {
         $s = getVideosURL_V2($autoPlayVideo['filename']);
-        $autoPlaySources = getSources($autoPlayVideo['filename'], true);
+        // Video::getVideo() does not check the next video's video_password: like its watch page
+        // (CustomizeUser::getModeYouTube()), its sources need that password (GHSA-qfhq-f5r9-5p84).
+        // The link stays, so autoplay still opens its page, which asks for the password.
+        $customizeUserPlugin = AVideoPlugin::loadPluginIfEnabled('CustomizeUser');
+        $autoPlayPasswordIsGood = empty($customizeUserPlugin) || empty($customizeUserPlugin->getDataObject()->userCanProtectVideosWithPassword)
+            || CustomizeUser::videoPasswordIsGood($autoPlayVideo['id']);
+        $autoPlaySources = $autoPlayPasswordIsGood ? getSources($autoPlayVideo['filename'], true) : [];
         $autoPlayURL = $autoPlayVideo['url'];
         $autoPlayPoster = empty($s['jpg_thumbsV2']) ? (empty($s['jpg']) ? '' : $s['jpg']['url']) : $s['jpg_thumbsV2']['url'];
         $autoPlayThumbsSprit = empty($s['jpg_thumbsSprit']) ? '' : $s['jpg_thumbsSprit']['url'];

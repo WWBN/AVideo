@@ -63,10 +63,26 @@ function matchWithRequest($row)
     return true;
 }
 
-/** Newest VOD of the same selection that the viewer passes the mandatory playback group rule for, or false. */
+/**
+ * Whether this viewer may get the sources of a VOD here: the mandatory playback group rule and, like the watch page
+ * (CustomizeUser::getModeYouTube()), the video password, which Video::getAllVideos() does not check (GHSA-qfhq-f5r9-5p84).
+ */
+function latestOrLiveCanPlayVOD($videos_id)
+{
+    if (!PlaybackAccess::isAllowed($videos_id)) {
+        return false;
+    }
+    $customizeUserPlugin = AVideoPlugin::loadPluginIfEnabled('CustomizeUser');
+    return empty($customizeUserPlugin) || empty($customizeUserPlugin->getDataObject()->userCanProtectVideosWithPassword)
+        || CustomizeUser::videoPasswordIsGood($videos_id);
+}
+
+/** Newest VOD of the same selection that the viewer may play (latestOrLiveCanPlayVOD()), or false. */
 function latestOrLiveGetPermittedVOD($categories_id, $users_id, $limit = 100)
 {
     // One wider page instead of pagination: paginated requests can be refused for bots and visitors.
+    // SECURITY REVIEW (2026-12-07): this fixed window can miss an older playable VOD (GHSA-qfhq-f5r9-5p84).
+    // DO NOT remove the bound without a catalog-scan/query design decision for this public widget.
     $previousRowCount = [$_REQUEST['rowCount'] ?? null, $_POST['rowCount'] ?? null];
     $_REQUEST['rowCount'] = $_POST['rowCount'] = $limit;
     unset($_POST['sort']);
@@ -77,7 +93,7 @@ function latestOrLiveGetPermittedVOD($categories_id, $users_id, $limit = 100)
     foreach (empty($categories_id) ? [true, false] : [false] as $suggestedOnly) {
         $videos = Video::getAllVideos(Video::SORT_TYPE_VIEWABLENOTUNLISTED, $users_id, false, [], false, false, true, $suggestedOnly, null, Video::$videoTypeVideo, 0);
         foreach ($videos as $candidate) {
-            if (PlaybackAccess::isAllowed($candidate['id'])) {
+            if (latestOrLiveCanPlayVOD($candidate['id'])) {
                 $permitted = $candidate;
                 break 2;
             }
@@ -218,9 +234,9 @@ if (!$liveFound) {
         videoNotFound('');
     }
     $video = $videos[0];
-    // This widget must always show something playable: a newest title behind a mandatory group rule
-    // falls back to the newest one this viewer may play, never to a forbidden/login page.
-    if (!PlaybackAccess::isAllowed($video['id'])) {
+    // This widget must always show something playable: a newest title behind a mandatory group rule or a
+    // video password falls back to the newest one this viewer may play, never to a forbidden/login page.
+    if (!latestOrLiveCanPlayVOD($video['id'])) {
         $video = latestOrLiveGetPermittedVOD($categories_id, $users_id);
         if (empty($video)) {
             videoNotFound(''); // same response as a selection without any video

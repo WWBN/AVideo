@@ -67,6 +67,11 @@ if (empty($video)) {
 }
 Video::unsetAddView($video['id']);
 
+// SECURITY REVIEW (2026-12-07): reported as "the embed prints the sources of a password-protected video"
+// (GHSA-qfhq-f5r9-5p84) — NOT a gap here / DO NOT add a second password check: this hook runs
+// CustomizeUser::getEmbed() -> getModeYouTube(), the same check as the watch page, which shows the password
+// form (confirmVideoPassword.php) and exits until the password is given. Its exceptions (option
+// userCanProtectVideosWithPassword off, SecureVideosDirectory whitelist) are the watch page's as well.
 AVideoPlugin::getEmbed($video['id']);
 
 if ($video['status'] == 'i') {

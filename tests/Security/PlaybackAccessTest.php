@@ -114,6 +114,8 @@ class AVideoPlugin
     public static function userCanWatchVideo($user, $video) { Fixture::$pluginCalls++; return true; }
     public static function userCanWatchVideoWithAds($user, $video) { Fixture::$pluginCalls++; return true; }
     public static function getObjectDataIfEnabled($plugin) { return (object) []; }
+    // CustomizeUser (video password) is covered by VideoPasswordPlaybackSourcesTest; disabled here.
+    public static function loadPluginIfEnabled($plugin) { return false; }
 }
 class AVideoLog { public static $ERROR = 1; }
 function _error_log($message, $level = null) {}

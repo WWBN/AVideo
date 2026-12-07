@@ -47,7 +47,12 @@ $obj->error = false;
 
 $obj->friendly = Video::getURLFriendly($obj->videos_id);
 $obj->embed = Video::getURLFriendly($obj->videos_id, true);
-$obj->sources = PlaybackAccess::isAllowed($video['id']) ? getSources($video['filename'], true) : [];
+// Video::getVideo() does not check video_password: like the watch page (CustomizeUser::getModeYouTube()),
+// a password-protected video's sources need its password (GHSA-qfhq-f5r9-5p84). The metadata stays.
+$customizeUserPlugin = AVideoPlugin::loadPluginIfEnabled('CustomizeUser');
+$videoPasswordIsGood = empty($customizeUserPlugin) || empty($customizeUserPlugin->getDataObject()->userCanProtectVideosWithPassword)
+    || CustomizeUser::videoPasswordIsGood($video['id']);
+$obj->sources = (PlaybackAccess::isAllowed($video['id']) && $videoPasswordIsGood) ? getSources($video['filename'], true) : [];
 $obj->poster = "{$global['webSiteRootURL']}videos/{$video['filename']}.jpg";
 $obj->sprits = "{$global['webSiteRootURL']}videos/{$video['filename']}_thumbsSprit.jpg";
 $obj->title = $video['title'];
