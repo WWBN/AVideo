@@ -46,6 +46,10 @@ if (empty($playList)) {
 
 $videos = array();
 foreach ($playList as $key => $value) {
+    // Do not list a member whose status this viewer cannot see (GHSA-w4f6-wc25-wvjx).
+    if (!Video::canViewStatus($value['videos_id'])) {
+        continue;
+    }
     $videos[$key] = $value;
     $videos[$key]['id'] = $value['videos_id'];
 }

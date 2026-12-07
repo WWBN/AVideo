@@ -1315,6 +1315,25 @@ class PlayListPlayer
         $this->name = $this->_getName();
         $this->ObjectData = AVideoPlugin::getObjectData("PlayLists");
         $this->videos = $this->_getVideos();
+        $this->startOnFirstViewableMember();
+    }
+
+    /**
+     * Without an explicit position, start on the first member whose status this viewer can see (GHSA-w4f6-wc25-wvjx).
+     * A position that points at a hidden member is kept, so the pages still refuse it.
+     */
+    private function startOnFirstViewableMember()
+    {
+        if (isset($_REQUEST['playlist_index']) || !empty($this->index) || empty($this->videos[0]['id']) || Video::canViewStatus($this->videos[0]['id'])) {
+            return;
+        }
+        foreach ($this->videos as $key => $video) {
+            if (!empty($video['id']) && Video::canViewStatus($video['id'])) {
+                $this->index = $key;
+                setPlayListIndex($key);
+                return;
+            }
+        }
     }
 
     private function _getName()

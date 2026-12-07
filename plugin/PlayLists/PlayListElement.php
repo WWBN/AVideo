@@ -18,6 +18,13 @@ class PlayListElement {
         $this->videos_id = $videos_id;
         $this->className = $className;
         $this->tracks = $tracks;
+        // Do not describe a member whose status this viewer cannot see (GHSA-w4f6-wc25-wvjx). The element is kept, so the
+        // player positions (playlist_index) stay the same; playListSource already empties its sources.
+        if (!empty($videos_id) && !Video::canViewStatus($videos_id)) {
+            $this->name = $this->description = $this->poster = '';
+            $this->duration = $this->created = $this->likes = $this->views = 0;
+            $this->thumbnail = $this->tracks = array();
+        }
     }
 
     

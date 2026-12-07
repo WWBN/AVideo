@@ -732,6 +732,7 @@ class PlayList extends ObjectYPT
             return $images;
         }
 
+        // Shared by all viewers: any non-inactive member can be picked, and the cached images carry no member id (GHSA-w4f6-wc25-wvjx).
         $sql = "SELECT v.* "
             . " FROM  playlists_has_videos p "
             . " LEFT JOIN videos as v ON videos_id = v.id "

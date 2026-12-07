@@ -126,6 +126,11 @@ if (!empty($videoSerie)) {
             $count = 0;
             foreach ($playlistVideos as $value) {
                 $value = object_to_array($value);
+                // Do not list a member whose status this viewer cannot see (GHSA-w4f6-wc25-wvjx); keep the positions of the others.
+                if (!Video::canViewStatus(!empty($value['videos_id']) ? $value['videos_id'] : $value['id'])) {
+                    $count++;
+                    continue;
+                }
                 $class = '';
                 $indicator = $count + 1;
                 if ($count == $playlist_index) {
@@ -196,7 +201,9 @@ if (!empty($videoSerie)) {
     $(function() {
         var ul = $(".playlistList ul");
         var li = ul.find("li.active");
-        ul.scrollTop(ul.scrollTop() + li.position().top);
+        if (li.length) {
+            ul.scrollTop(ul.scrollTop() + li.position().top);
+        }
     });
 
     async function removeFromPlayList(videos_id, liID) {

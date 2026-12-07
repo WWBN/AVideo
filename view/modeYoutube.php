@@ -135,6 +135,10 @@ if (!empty($evideo)) {
 
         $video = $plp->getCurrentVideo();
         if (!empty($video)) {
+            // This page renders the original row, not the redacted PlayListElement.
+            if (!Video::canViewStatus($video['id'])) {
+                videoNotFound('');
+            }
             $videos_id = $_getVideos_id = intval($video['id']);
             $playlist_index = $plp->getIndex();
             $videosPlayList = $plp->getVideos();
@@ -353,7 +357,7 @@ if (!empty($evideo)) {
     $objSecure = AVideoPlugin::getObjectDataIfEnabled('SecureVideosDirectory');
     $modeYouTubeTimeLog['Code part 3'] = microtime(true) - $modeYouTubeTime;
     $modeYouTubeTime = microtime(true);
-    if (!empty($autoPlayVideo) && !empty($autoPlayVideo['filename']) && PlaybackAccess::isAllowed($autoPlayVideo['id'])) {
+    if (!empty($autoPlayVideo) && !empty($autoPlayVideo['filename']) && Video::canViewStatus($autoPlayVideo['id']) && PlaybackAccess::isAllowed($autoPlayVideo['id'])) {
         $s = getVideosURL_V2($autoPlayVideo['filename']);
         // Video::getVideo() does not check the next video's video_password: like its watch page
         // (CustomizeUser::getModeYouTube()), its sources need that password (GHSA-qfhq-f5r9-5p84).

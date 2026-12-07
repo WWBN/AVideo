@@ -11,6 +11,7 @@ class State
 {
     public static $passwords = [];
     public static $playbackRefused = [];
+    public static $statusRefused = [];
     public static $customizeUserEnabled = true;
     public static $passwordProtectionEnabled = true;
     public static $catalog = [];
@@ -35,6 +36,7 @@ class VideoStub
     public function getVideo_password() { return State::$passwords[$this->fixtureId] ?? ''; }
     public static function getVideoLight($id) { return ['id' => $id]; }
     public static function canVideoBePurchased($id) { return false; }
+    public static function canViewStatus($id) { return !in_array($id, State::$statusRefused, true); }
     public static function getURLFriendly($id, $embed = false) { return 'https://example.test/' . ($embed ? 'vEmbed/' : 'video/') . $id; }
     public static function getPoster($id) { return 'poster-' . $id . '.jpg'; }
     public static function getAllVideos() { return array_slice(State::$catalog, 0, $_REQUEST['rowCount'] ?? $_POST['rowCount'] ?? count(State::$catalog)); }
@@ -146,6 +148,7 @@ class VideoPasswordPlaybackSourcesTest extends TestCase
         $_SESSION = [];
         F\State::$passwords = [self::PASSWORD_VIDEO => password_hash('secret', PASSWORD_BCRYPT)];
         F\State::$playbackRefused = [];
+        F\State::$statusRefused = [];
         F\State::$customizeUserEnabled = true;
         F\State::$passwordProtectionEnabled = true;
         F\State::$catalog = [
@@ -180,8 +183,50 @@ class VideoPasswordPlaybackSourcesTest extends TestCase
         $this->assertMatchesRegularExpression('/^\s*else\s*\{/', $rest);
         $else = F\extractBlock($rest, 'else', $file);
         $run = eval('namespace Tests\Security\VideoPasswordSourcesFixtures; return function ($autoPlayVideo) {'
-            . $if . ' ' . $else . ' return compact("autoPlaySources", "autoPlayURL"); };');
+            . $if . ' ' . $else . ' return compact("autoPlaySources", "autoPlayURL", "autoPlayPoster", "autoPlayThumbsSprit"); };');
         return $run($this->row($videos_id));
+    }
+
+    public function autoplayAccessProvider()
+    {
+        return [
+            'visible unprotected' => [false, false, false, true, true],
+            'visible password missing' => [false, false, true, false, true],
+            'visible password accepted' => [false, false, true, true, true],
+            'hidden unprotected' => [true, false, false, true, true],
+            'hidden password missing' => [true, false, true, false, true],
+            'hidden password accepted' => [true, false, true, true, true],
+            'group refused unprotected' => [false, true, false, true, true],
+            'group refused password missing' => [false, true, true, false, true],
+            'group refused password accepted' => [false, true, true, true, true],
+            'visible password option off' => [false, false, true, false, false],
+            'hidden password option off' => [true, false, true, false, false],
+        ];
+    }
+
+    /** @dataProvider autoplayAccessProvider */
+    public function testAutoplayCombinesStatusGroupAndPasswordRules($hidden, $groupRefused, $protected, $passwordAccepted, $passwordOption)
+    {
+        $id = $protected ? self::PASSWORD_VIDEO : self::OPEN_VIDEO;
+        F\State::$statusRefused = $hidden ? [$id] : [];
+        F\State::$playbackRefused = $groupRefused ? [$id] : [];
+        F\State::$passwordProtectionEnabled = $passwordOption;
+        if ($passwordAccepted) {
+            $_REQUEST['video_password'] = 'secret';
+        }
+        $autoplay = $this->modeYoutubeAutoplay($id);
+        if ($hidden || $groupRefused) {
+            $this->assertSame([
+                'autoPlaySources' => [], 'autoPlayURL' => '', 'autoPlayPoster' => '', 'autoPlayThumbsSprit' => '',
+            ], $autoplay);
+        } else {
+            $sources = $protected && !$passwordAccepted && $passwordOption ? []
+                : [['src' => 'https://example.test/videos/file' . $id . '.mp4']];
+            $this->assertSame([
+                'autoPlaySources' => $sources, 'autoPlayURL' => 'https://example.test/video/' . $id,
+                'autoPlayPoster' => 'file' . $id . '.jpg', 'autoPlayThumbsSprit' => '',
+            ], $autoplay);
+        }
     }
 
     /** plugin/Live/latestOrLive.php VOD branch from the newest row to the sources it prints. */

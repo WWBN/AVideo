@@ -7,6 +7,9 @@
                 <option value="0"> <?php echo __("Show all"); ?></option>
                 <?php
                 foreach ($collectionsList as $value) {
+                    if (!Video::canViewStatus($value['videos_id'])) {
+                        continue;
+                    }
                     echo '<option value="' . $value['serie_playlists_id'] . '">' . $value['title'] . '</option>';
                 }
                 ?>

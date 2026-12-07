@@ -15,6 +15,10 @@ if (!$plp->canSee()) {
 $playListData = $plp->getPlayListData();
 
 $video = $plp->getCurrentVideo();
+// The selected row is also rendered directly, outside PlayListElement (GHSA-w4f6-wc25-wvjx).
+if (!empty($video['id']) && !Video::canViewStatus($video['id'])) {
+    videoNotFound('');
+}
 
 $playlist_index = $plp->getIndex();
 
@@ -136,7 +140,9 @@ echo AVideoPlugin::afterVideoJS();
             <?php echo PlayerSkins::getDataSetup(); ?>);
     }
 
-    var videos_id = playerPlaylist[0].videos_id;
+    // currentItem() below ignores a position outside the list and plays item 0.
+    var initialPlaylistItem = playerPlaylist[<?php echo $playlist_index; ?>] || playerPlaylist[0];
+    var videos_id = initialPlaylistItem.videos_id;
 
     player.on('play', function() {
         addView(videos_id, this.currentTime());
@@ -202,8 +208,8 @@ echo AVideoPlugin::afterVideoJS();
         });
 
         console.log('currentTime player 1');
-        player.currentTime(playerPlaylist[0].videoStartSeconds);
-        $("#modeYoutubeBottomContent").load("<?php echo $global['webSiteRootURL']; ?>view/modeYoutubeBottom.php?videos_id=" + playerPlaylist[0].videos_id);
+        player.currentTime(initialPlaylistItem.videoStartSeconds);
+        $("#modeYoutubeBottomContent").load("<?php echo $global['webSiteRootURL']; ?>view/modeYoutubeBottom.php?videos_id=" + initialPlaylistItem.videos_id);
         $(".vjs-playlist-item ").click(function() {
 
         });
