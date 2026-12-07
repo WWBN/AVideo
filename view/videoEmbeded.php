@@ -474,6 +474,10 @@ if (User::hasBlockedUser($video['users_id'])) {
     <?php
     } elseif ($video['type'] == Video::$videoTypeLinkVideo || $video['type'] == "liveLink") {
         $t = ['id' => $_GET['link']];
+        if (!empty($isDynamicLiveLink)) {
+            // Dynamic LiveLink (no stored row): keep the source plugin/LiveLinks/view/Live.php decoded from its hash.
+            $t['link'] = $video['videoLink'];
+        }
     ?>
         <!-- videoLink include liveVideo.php [<?php echo htmlspecialchars($_GET['link'], ENT_QUOTES | ENT_HTML5); ?>] -->
         <?php
@@ -502,7 +506,8 @@ if (User::hasBlockedUser($video['users_id'])) {
     if (empty($disableEmbedTopInfo)) {
     ?>
         <div id="topInfoTemplate" class="hideOnPlayerUserInactive" style="display: none;">
-            <a href="<?php echo $url; ?>" target="_blank">
+            <?php // On a dynamic LiveLink $url is the source set by liveVideo.php, so its title is not a link. ?>
+            <a <?php if (empty($isDynamicLiveLink)) { ?>href="<?php echo $url; ?>" <?php } ?>target="_blank">
                 <img src="<?php echo $photo; ?>" class="img img-responsive img-circle" style="" alt="User Photo">
                 <div class="topInfoTitle">
                     <?php echo $title; ?>
@@ -575,7 +580,8 @@ if (User::hasBlockedUser($video['users_id'])) {
     <?php
     showCloseButton();
     $obj = AVideoPlugin::getObjectDataIfEnabled('PlayerSkins');
-    if ($obj->showShareSocial && CustomizeUser::canShareVideosFromVideo(@$video['id'])) {
+    // A dynamic LiveLink has no page to share and its own URL carries the encrypted source link.
+    if ($obj->showShareSocial && empty($isDynamicLiveLink) && CustomizeUser::canShareVideosFromVideo(@$video['id'])) {
         $social = getSocialModal(@$video['id'], @$url, @$title);
         PlayerSkins::getStartPlayerJS(file_get_contents("{$global['systemRootPath']}plugin/PlayerSkins/shareButton.js"));
         $js = $social['html'];

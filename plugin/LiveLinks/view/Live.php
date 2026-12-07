@@ -82,7 +82,8 @@ if (isAVideoMobileApp()) {
 }
 
 if (!empty($_GET['embed'])) {
-    $video['videoLink'] = LiveLinks::getSourceLink($t['id']);
+    // A dynamic link has no stored row: its source is the link decoded above (view/videoEmbeded.php reads it here).
+    $video['videoLink'] = empty($isDynamicLiveLink) ? LiveLinks::getSourceLink($t['id']) : $t['link'];
     include $global['systemRootPath'] . 'view/videoEmbeded.php';
     return false;
 }
