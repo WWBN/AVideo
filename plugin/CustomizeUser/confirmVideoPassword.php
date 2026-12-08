@@ -1,5 +1,5 @@
 <?php
-require_once '../videos/configuration.php';
+require_once __DIR__ . '/../../videos/configuration.php';
 setIsConfirmationPage();
 $images = Video::getImageFromFilename($video['filename']);
 $img = $images->poster;

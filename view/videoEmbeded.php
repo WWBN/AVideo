@@ -70,14 +70,14 @@ Video::unsetAddView($video['id']);
 // SECURITY REVIEW (2026-12-07): reported as "the embed prints the sources of a password-protected video"
 // (GHSA-qfhq-f5r9-5p84) — NOT a gap here / DO NOT add a second password check: this hook runs
 // CustomizeUser::getEmbed() -> getModeYouTube(), the same check as the watch page, which shows the password
-// form (confirmVideoPassword.php) and exits until the password is given. Its exceptions (option
-// userCanProtectVideosWithPassword off, SecureVideosDirectory whitelist) are the watch page's as well.
+// form (confirmVideoPassword.php) and exits until the password is given. Its only exception (option
+// userCanProtectVideosWithPassword off) is the watch page's as well; the SecureVideosDirectory whitelist does not skip it.
 AVideoPlugin::getEmbed($video['id']);
 
 if ($video['status'] == 'i') {
     forbiddenPage("Video inactive");
 }
-// getEmbed() hooks can return early (SecureVideosDirectory whitelist, free playback with ads);
+// getEmbed() hooks may not run that check (CustomizeUser disabled) or may allow free playback with ads;
 // the mandatory group prerequisite must still hold before any source is printed.
 if (!PlaybackAccess::isAllowed($video['id'])) {
     forbiddenPage(__('Playback requires membership in an authorized user group'), true);

@@ -15,6 +15,15 @@ class State
     public static $customizeUserEnabled = true;
     public static $passwordProtectionEnabled = true;
     public static $catalog = [];
+    public static $cannotWatch = [];
+    public static $selectedVideosId = null;
+    public static $hookVideosIds = [];
+    public static $accessCheckedVideosIds = [];
+    public static $customizeAdvancedEnabled = false;
+    public static $redirects = [];
+    public static $mp3VideosIds = [];
+    // null = SecureVideosDirectory disabled, otherwise what its isWhiteListed() answers.
+    public static $secureVideosDirectoryWhitelisted = null;
 }
 
 class PasswordFormShown extends \RuntimeException
@@ -22,6 +31,10 @@ class PasswordFormShown extends \RuntimeException
 }
 
 class NotFound extends \RuntimeException
+{
+}
+
+class PluginRedirect extends \RuntimeException
 {
 }
 
@@ -35,6 +48,8 @@ class VideoStub
     public function __construct($title = '', $filename = '', $id = 0) { $this->fixtureId = $id; }
     public function getVideo_password() { return State::$passwords[$this->fixtureId] ?? ''; }
     public static function getVideoLight($id) { return ['id' => $id]; }
+    public static function getVideo($id, ...$options) { return ['id' => $id]; }
+    const SORT_TYPE_VIEWABLE = 'viewable';
     public static function canVideoBePurchased($id) { return false; }
     public static function canViewStatus($id) { return !in_array($id, State::$statusRefused, true); }
     public static function getURLFriendly($id, $embed = false) { return 'https://example.test/' . ($embed ? 'vEmbed/' : 'video/') . $id; }
@@ -44,7 +59,10 @@ class VideoStub
 
 class User
 {
-    public static function canWatchVideoWithAds($id) { return true; }
+    public static function canWatchVideoWithAds($id) {
+        State::$accessCheckedVideosIds[] = $id;
+        return !in_array($id, State::$cannotWatch, true);
+    }
 }
 
 class PlaybackAccess
@@ -52,10 +70,29 @@ class PlaybackAccess
     public static function isAllowed($id) { return !in_array($id, State::$playbackRefused, true); }
 }
 
+class SecureVideosDirectoryStub
+{
+    public function isWhiteListed() { return State::$secureVideosDirectoryWhitelisted; }
+}
+
 class AVideoPlugin
 {
+    public static function getModeYouTube($id)
+    {
+        State::$hookVideosIds[] = $id;
+        if (State::$customizeAdvancedEnabled) {
+            (new CustomizeAdvanced())->getModeYouTube($id);
+        }
+        if (State::$customizeUserEnabled) {
+            (new CustomizeUser())->getModeYouTube($id);
+        }
+    }
+
     public static function loadPluginIfEnabled($name)
     {
+        if ($name === 'SecureVideosDirectory') {
+            return State::$secureVideosDirectoryWhitelisted === null ? false : new SecureVideosDirectoryStub();
+        }
         return ($name === 'CustomizeUser' && State::$customizeUserEnabled) ? new CustomizeUser() : false;
     }
 }
@@ -63,7 +100,10 @@ class AVideoPlugin
 function __($text) { return $text; }
 function _error_log($message) {}
 function _session_start() {}
-function isValidURL($url) { return false; }
+function setVideos_id($id) { State::$selectedVideosId = $id; }
+function isValidURL($url) { return filter_var($url, FILTER_VALIDATE_URL) !== false; }
+function getSelfURI() { return 'https://example.test/watch'; }
+function header($value, ...$options) { throw new PluginRedirect($value); }
 function forbiddenPage($message = '') { throw new \RuntimeException('forbidden: ' . $message); }
 function videoNotFound($message) { throw new NotFound($message); }
 function getSources($filename, $returnArray = false) { return [['src' => 'https://example.test/videos/' . $filename . '.mp4']]; }
@@ -124,6 +164,14 @@ eval('namespace ' . __NAMESPACE__ . '; class CustomizeUser {'
 eval('namespace ' . __NAMESPACE__ . '; class Video extends VideoStub { '
     . extractBlock(readSource('objects/video.php'), 'public static function verifyVideoPassword(', 'objects/video.php') . ' }');
 
+// Run the real hook: its redirect and conversion dependencies are isolated from HTTP and FFmpeg.
+eval('namespace ' . __NAMESPACE__ . '; class CustomizeAdvanced {'
+    . ' public static function getRedirectVideo($id) { return State::$redirects[$id] ?? null; } '
+    . ' public static function createMP3($id) { State::$mp3VideosIds[] = $id; } '
+    . ' public function getDataObject() { return (object) []; } '
+    . extractBlock(readSource('plugin/CustomizeAdvanced/CustomizeAdvanced.php'), 'public function getModeYouTube($videos_id)', 'CustomizeAdvanced.php')
+    . ' }');
+
 $latestOrLiveSource = readSource('plugin/Live/latestOrLive.php');
 if (strpos($latestOrLiveSource, 'function latestOrLiveCanPlayVOD(') !== false) {
     eval('namespace ' . __NAMESPACE__ . '; ' . extractBlock($latestOrLiveSource, 'function latestOrLiveCanPlayVOD(', 'latestOrLive.php'));
@@ -151,6 +199,14 @@ class VideoPasswordPlaybackSourcesTest extends TestCase
         F\State::$statusRefused = [];
         F\State::$customizeUserEnabled = true;
         F\State::$passwordProtectionEnabled = true;
+        F\State::$cannotWatch = [];
+        F\State::$selectedVideosId = null;
+        F\State::$hookVideosIds = [];
+        F\State::$accessCheckedVideosIds = [];
+        F\State::$customizeAdvancedEnabled = false;
+        F\State::$redirects = [];
+        F\State::$mp3VideosIds = [];
+        F\State::$secureVideosDirectoryWhitelisted = null;
         F\State::$catalog = [
             $this->row(self::PASSWORD_VIDEO),
             $this->row(self::OPEN_VIDEO),
@@ -384,6 +440,229 @@ class VideoPasswordPlaybackSourcesTest extends TestCase
         (new F\CustomizeUser())->getEmbed(self::PASSWORD_VIDEO);
         (new F\CustomizeUser())->getEmbed(self::OPEN_VIDEO);
         $this->assertNotEmpty($_SESSION['video_password_token'][self::PASSWORD_VIDEO]);
+    }
+
+    public function secureVideosDirectoryProvider()
+    {
+        return ['whitelisted request' => [true], 'request not whitelisted' => [false]];
+    }
+
+    private function resolvedWatchPageHook($requestedId, $resolvedId)
+    {
+        $file = 'view/modeYoutube.php';
+        $snippet = F\between(F\readSource($file), "//_error_log('AVideoPlugin::getModeYouTube');", '//var_dump(__LINE__);exit;', $file);
+        $run = eval('namespace Tests\\Security\\VideoPasswordSourcesFixtures; return function ($videos_id, $video) {' . $snippet . ' };');
+        $run($requestedId, $this->row($resolvedId));
+    }
+
+    public function watchPageSelectionProvider()
+    {
+        return ['no requested video' => [0], 'different requested video' => [self::OPEN_VIDEO],
+            'matching requested video' => [self::PASSWORD_VIDEO]];
+    }
+
+    /** @dataProvider watchPageSelectionProvider */
+    public function testResolvedWatchVideoRequiresItsPassword($requestedId)
+    {
+        F\State::$secureVideosDirectoryWhitelisted = true;
+        $formShown = false;
+        try {
+            $this->resolvedWatchPageHook($requestedId, self::PASSWORD_VIDEO);
+        } catch (F\PasswordFormShown $e) {
+            $formShown = true;
+        }
+        $this->assertTrue($formShown, 'The selected video needs its own password even after a fallback');
+        $_REQUEST['video_password'] = 'secret';
+        $this->resolvedWatchPageHook($requestedId, self::PASSWORD_VIDEO);
+        unset($_REQUEST['video_password']);
+        F\State::$hookVideosIds = [];
+        F\State::$accessCheckedVideosIds = [];
+        $this->resolvedWatchPageHook($requestedId, self::PASSWORD_VIDEO);
+        // Only access/password checks repeat for a different shown video; other plugin hooks run once.
+        $expected = empty($requestedId) || $requestedId === self::PASSWORD_VIDEO ? [self::PASSWORD_VIDEO] : [$requestedId, self::PASSWORD_VIDEO];
+        $this->assertSame([$requestedId], F\State::$hookVideosIds);
+        $this->assertSame($expected, F\State::$accessCheckedVideosIds);
+        $this->assertNull(F\State::$selectedVideosId, 'The page-wide getVideos_id() must not change');
+        $this->assertNotEmpty($_SESSION['video_password_token'][self::PASSWORD_VIDEO]);
+    }
+
+    /** @dataProvider watchPageSelectionProvider */
+    public function testResolvedWatchVideoUsesItsOwnPrivateAccessRule($requestedId)
+    {
+        F\State::$cannotWatch = [self::PASSWORD_VIDEO];
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('forbidden: Sorry, this video is private');
+        $this->resolvedWatchPageHook($requestedId, self::PASSWORD_VIDEO);
+    }
+
+    /**
+     * A requested video hidden by the viewable SQL (user groups, inactive) is replaced by a fallback; its own
+     * hook result (private page, buy redirect, password form) must still win instead of silently showing another video.
+     */
+    public function testRequestedVideoKeepsItsOwnChecksWhenAFallbackIsShown()
+    {
+        F\State::$cannotWatch = [self::OPEN_VIDEO];
+        try {
+            $this->resolvedWatchPageHook(self::OPEN_VIDEO, self::OLDER_OPEN_VIDEO);
+            $this->fail('The requested private video must still be refused');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('forbidden: Sorry, this video is private', $e->getMessage());
+        }
+        F\State::$cannotWatch = [];
+        $this->expectException(F\PasswordFormShown::class);
+        $this->resolvedWatchPageHook(self::PASSWORD_VIDEO, self::OPEN_VIDEO);
+    }
+
+    public function testOpenFallbackOfAnOpenRequestedVideoPlays()
+    {
+        $this->resolvedWatchPageHook(self::OLDER_OPEN_VIDEO, self::OPEN_VIDEO);
+        $this->assertSame([self::OLDER_OPEN_VIDEO], F\State::$hookVideosIds);
+        $this->assertSame([self::OLDER_OPEN_VIDEO, self::OPEN_VIDEO], F\State::$accessCheckedVideosIds);
+        $this->assertNull(F\State::$selectedVideosId);
+    }
+
+    public function testFallbackAccessCheckDoesNotRunAnotherPluginsRedirect()
+    {
+        F\State::$customizeAdvancedEnabled = true;
+        F\State::$redirects[self::OPEN_VIDEO] = (object) ['code' => 302, 'url' => 'https://example.test/redirect'];
+        $this->resolvedWatchPageHook(self::OLDER_OPEN_VIDEO, self::OPEN_VIDEO);
+        $this->assertSame([self::OLDER_OPEN_VIDEO], F\State::$hookVideosIds);
+        $this->assertSame([self::OLDER_OPEN_VIDEO, self::OPEN_VIDEO], F\State::$accessCheckedVideosIds);
+    }
+
+    public function testFallbackAccessCheckDoesNotRepeatConversionHooks()
+    {
+        F\State::$customizeAdvancedEnabled = true;
+        $this->resolvedWatchPageHook(self::OLDER_OPEN_VIDEO, self::OPEN_VIDEO);
+        $this->assertSame([self::OLDER_OPEN_VIDEO], F\State::$mp3VideosIds);
+        $this->assertSame([self::OLDER_OPEN_VIDEO, self::OPEN_VIDEO], F\State::$accessCheckedVideosIds);
+    }
+
+    public function testRequestedVideoKeepsAnotherPluginsRedirect()
+    {
+        F\State::$customizeAdvancedEnabled = true;
+        F\State::$redirects[self::OLDER_OPEN_VIDEO] = (object) ['code' => 302, 'url' => 'https://example.test/redirect'];
+        $this->expectException(F\PluginRedirect::class);
+        $this->expectExceptionMessage('Location: https://example.test/redirect');
+        $this->resolvedWatchPageHook(self::OLDER_OPEN_VIDEO, self::OPEN_VIDEO);
+    }
+
+    public function testFallbackWithoutCustomizeUserKeepsTheExistingPluginDispatch()
+    {
+        F\State::$customizeUserEnabled = false;
+        F\State::$customizeAdvancedEnabled = true;
+        $this->resolvedWatchPageHook(self::OLDER_OPEN_VIDEO, self::PASSWORD_VIDEO);
+        $this->assertSame([self::OLDER_OPEN_VIDEO], F\State::$hookVideosIds);
+        $this->assertSame([self::OLDER_OPEN_VIDEO], F\State::$mp3VideosIds);
+        $this->assertSame([], F\State::$accessCheckedVideosIds);
+    }
+
+    public function testEvideoWithNoLocalVideoIdDoesNotAddAnAccessCheck()
+    {
+        $this->resolvedWatchPageHook(0, 0);
+        $this->assertSame([0], F\State::$hookVideosIds);
+        $this->assertSame([], F\State::$accessCheckedVideosIds);
+    }
+
+    public function passwordFormCallerProvider()
+    {
+        return [
+            'watch and embed' => ['view'],
+            'playlist embed' => ['plugin/PlayLists'],
+            'image gallery' => ['plugin/ImageGallery'],
+            'offline video' => ['plugin/VideoOffline'],
+        ];
+    }
+
+    /**
+     * Execute the unchanged production template with a harmless, already-loaded configuration.
+     * Stop at the first rendering helper so no database or real installation config is loaded.
+     *
+     * @dataProvider passwordFormCallerProvider
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testPasswordFormBootstrapWorksFromEveryCallerDirectory($callerDirectory)
+    {
+        // Outside the repository; shutdown cleanup also covers termination before finally can run.
+        $fixtureRoot = sys_get_temp_dir() . '/avideo-video-password-form-' . bin2hex(random_bytes(6));
+        $originalDirectory = getcwd();
+        $removeFixture = function () use ($fixtureRoot, $originalDirectory) {
+            chdir($originalDirectory);
+            if (!is_dir($fixtureRoot)) {
+                return;
+            }
+            $items = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($fixtureRoot, \FilesystemIterator::SKIP_DOTS),
+                \RecursiveIteratorIterator::CHILD_FIRST
+            );
+            foreach ($items as $item) {
+                $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+            }
+            rmdir($fixtureRoot);
+        };
+        register_shutdown_function($removeFixture);
+        try {
+            foreach (['videos', 'plugin/CustomizeUser', $callerDirectory] as $directory) {
+                if (!is_dir($fixtureRoot . '/' . $directory)) {
+                    mkdir($fixtureRoot . '/' . $directory, 0777, true);
+                }
+            }
+            file_put_contents($fixtureRoot . '/videos/configuration.php', '<?php');
+            copy(dirname(__DIR__, 2) . '/plugin/CustomizeUser/confirmVideoPassword.php',
+                $fixtureRoot . '/plugin/CustomizeUser/confirmVideoPassword.php');
+            eval('function setIsConfirmationPage() { throw new \\RuntimeException("password form reached"); }');
+            chdir($fixtureRoot . '/' . $callerDirectory);
+            require_once $fixtureRoot . '/videos/configuration.php';
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('password form reached');
+            include $fixtureRoot . '/plugin/CustomizeUser/confirmVideoPassword.php';
+        } finally {
+            $removeFixture();
+        }
+    }
+
+    /**
+     * SecureVideosDirectory's isWhiteListed() is true for request headers (same-site/whitelisted Referer, configured
+     * User-Agent/X-Requested-With) and for every non-embed request with playOnlyWhitelisted off. It governs that
+     * plugin's own checks only; the video password and the private/paid check of getModeYouTube() still apply.
+     *
+     * @dataProvider secureVideosDirectoryProvider
+     */
+    public function testSecureVideosDirectoryWhitelistKeepsThePasswordCheck($whitelisted)
+    {
+        F\State::$secureVideosDirectoryWhitelisted = $whitelisted;
+        $this->assertTrue($this->watchPageShowsPasswordForm(self::PASSWORD_VIDEO));
+        try {
+            (new F\CustomizeUser())->getEmbed(self::PASSWORD_VIDEO);
+            $this->fail('The embed must run the password form before playback');
+        } catch (F\PasswordFormShown $e) {
+            $this->assertTrue(true);
+        }
+        $this->assertFalse($this->watchPageShowsPasswordForm(self::OPEN_VIDEO));
+        (new F\CustomizeUser())->getEmbed(self::OPEN_VIDEO);
+
+        $_REQUEST['video_password'] = 'secret';
+        $this->assertFalse($this->watchPageShowsPasswordForm(self::PASSWORD_VIDEO));
+        unset($_REQUEST['video_password']);
+        (new F\CustomizeUser())->getEmbed(self::PASSWORD_VIDEO);
+        $this->assertNotEmpty($_SESSION['video_password_token'][self::PASSWORD_VIDEO]);
+    }
+
+    /** @dataProvider secureVideosDirectoryProvider */
+    public function testSecureVideosDirectoryWhitelistKeepsThePrivateVideoCheck($whitelisted)
+    {
+        F\State::$secureVideosDirectoryWhitelisted = $whitelisted;
+        F\State::$cannotWatch = [self::OPEN_VIDEO];
+        foreach (['getModeYouTube', 'getEmbed'] as $hook) {
+            $refusal = null;
+            try {
+                (new F\CustomizeUser())->$hook(self::OPEN_VIDEO);
+            } catch (\RuntimeException $e) {
+                $refusal = $e->getMessage();
+            }
+            $this->assertSame('forbidden: Sorry, this video is private', $refusal, "{$hook}() must refuse a video the viewer cannot watch");
+        }
     }
 
     /** The embed prints sources only after the getEmbed() hook, which runs the watch page check above. */

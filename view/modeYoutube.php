@@ -410,6 +410,13 @@ if (!empty($evideo)) {
 
 //_error_log('AVideoPlugin::getModeYouTube');
 AVideoPlugin::getModeYouTube($videos_id);
+// Check a different shown video's access/password without repeating other plugins' redirects or side effects.
+if (!empty($video['id']) && intval($video['id']) !== intval($videos_id)) {
+    $customizeUserPlugin = AVideoPlugin::loadPluginIfEnabled('CustomizeUser');
+    if (!empty($customizeUserPlugin)) {
+        $customizeUserPlugin->getModeYouTube(intval($video['id']));
+    }
+}
 //var_dump(__LINE__);exit;
 TimeLogEnd($timeLogNameMY, __LINE__, $TimeLogLimitMY);
 
