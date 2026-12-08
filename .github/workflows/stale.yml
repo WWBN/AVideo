@@ -43,8 +43,8 @@ jobs:
           ACTIONS_RESULTS_URL: ''
         with:
           # Configurações gerais
-          # Fecha automaticamente issues/PRs sem atividade por 3 meses (90 dias)
-          days-before-stale: 90
+          # Fecha automaticamente issues/PRs sem atividade por 30 dias
+          days-before-stale: 30
           days-before-close: 0
 
           # Labels
@@ -57,7 +57,7 @@ jobs:
           # Mensagens para Issues
           stale-issue-message: >
             This issue has been automatically closed because it has not had
-            activity in over 3 months. Feel free to reopen if it is still relevant.
+            activity in over 30 days. Feel free to reopen if it is still relevant.
             Thank you for your contributions.
           close-issue-message: >
             This issue has been automatically closed due to inactivity.
@@ -66,7 +66,7 @@ jobs:
           # Mensagens para PRs
           stale-pr-message: >
             This pull request has been automatically closed because it has not had
-            activity in over 3 months. Feel free to reopen if it is still relevant.
+            activity in over 30 days. Feel free to reopen if it is still relevant.
           close-pr-message: false
 
           # Limites por execução (importante para repos com muitas issues!)
