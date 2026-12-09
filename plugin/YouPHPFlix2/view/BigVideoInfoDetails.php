@@ -1,5 +1,6 @@
 <?php
-$ads1 = getAdsLeaderBoardTop();
+// BigVideo.php already printed the top banner above the hero on channel pages.
+$ads1 = empty($bigVideoTopAdAboveHero) ? getAdsLeaderBoardTop() : '';
 if (!empty($ads1)) {
     ?>
     <div class="row text-center" style="padding: 10px;">

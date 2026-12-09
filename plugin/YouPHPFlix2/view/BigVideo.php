@@ -20,8 +20,21 @@ if ($obj->BigVideo && empty($_GET['showOnly'])) {
         $images = Video::getImageFromFilename($video['filename'], $video['type']);
         $imgGif = $images->thumbsGif;
         $poster = $images->poster;
+        // On channel pages the hero artwork fills its right half (css/channel.css), so a banner
+        // printed inside the hero covers it: show the top banner above the hero instead.
+        $bigVideoTopAdAboveHero = !empty($global['isChannel']);
+        if ($bigVideoTopAdAboveHero) {
+            $ads1 = getAdsLeaderBoardTop();
+            if (!empty($ads1)) {
     ?>
-        <div class="flix-hero" id="bigVideo" style="background-image: url('<?php echo $poster; ?>');">
+        <div class="text-center">
+            <?php echo $ads1; ?>
+        </div>
+    <?php
+            }
+        }
+    ?>
+        <div class="flix-hero" id="bigVideo"style="background-image: url('<?php echo $poster; ?>');">
             <?php
             if (!isMobile() && isValidURL($video['trailer1'])) {
             ?>
