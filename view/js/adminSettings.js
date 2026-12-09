@@ -47,7 +47,8 @@
             });
         });
 
-        $(document).on('change.avideoAdmin', '.pluginSwitch', function () {
+        // Only the switches of getPluginSwitch() (uuid attribute); the plugin manager table has its own handler.
+        $(document).on('change.avideoAdmin', '.pluginSwitch[uuid]', function () {
             var toggle = $(this);
             var enabled = toggle.prop('checked');
             var peers = $('.pluginSwitch').filter(function () {
