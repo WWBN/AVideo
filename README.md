@@ -1,5 +1,12 @@
 # AVideo
 
+I thank God for graciously, through His mercy, giving me all the necessary knowledge acquired throughout my life and throughout the development of this project. It is only through His grace and provision that this was possible, and I am truly grateful for His presence every step of the way.
+
+> **For of Him, and through Him, and to Him, are all things: to whom be glory forever. Amen.**
+> `Apostle Paul in Romans 11:36`
+
+---
+
 AVideo is a self-hosted video platform for publishing, managing, and monetizing on-demand videos and live broadcasts on your own infrastructure.
 
 Created and maintained by [Daniel Neto](https://github.com/DanielnetoDotCom). Explore the [engineering portfolio](https://danielneto.com/) for background and professional contact.
@@ -364,14 +371,7 @@ See [LICENSE](LICENSE) for the software license, including its requirement that 
 The project's installation agreement prohibits using this software to create sexually explicit material, pornography, or adult-themed content.
 
 <details>
-<summary>Acknowledgements and project history</summary>
-
-### Acknowledgements
-
-I thank God for graciously, through His mercy, giving me all the necessary knowledge acquired throughout my life and throughout the development of this project. It is only through His grace and provision that this was possible, and I am truly grateful for His presence every step of the way.
-
-> **For of Him, and through Him, and to Him, are all things: to whom be glory forever. Amen.**
-> `Apostle Paul in Romans 11:36`
+<summary>Project history</summary>
 
 ### Project history and official domain
 
