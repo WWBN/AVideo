@@ -1,9 +1,8 @@
-# First thing...
+# AVideo
 
-I thank God for graciously, through His mercy, giving me all the necessary knowledge acquired throughout my life and throughout the development of this project. It is only through His grace and provision that this was possible, and I am truly grateful for His presence every step of the way.
+AVideo is a self-hosted video platform for publishing, managing, and monetizing on-demand videos and live broadcasts on your own infrastructure.
 
-> **For of Him, and through Him, and to Him, are all things: to whom be glory forever. Amen.**
-> `Apostle Paul in Romans 11:36`
+Created and maintained by [Daniel Neto](https://github.com/DanielnetoDotCom). Explore the [engineering portfolio](https://danielneto.com/) for background and professional contact.
 
 <p align="center">
 
@@ -27,22 +26,6 @@ I thank God for graciously, through His mercy, giving me all the necessary knowl
     <img src="https://img.shields.io/github/languages/code-size/WWBN/AVideo?style=flat-square" alt="Code Size"/>
   </a>
 </p>
-
-### [!IMPORTANT] Domain Update Notice
-
-Our previous domains — **youphptube.com** and **youphp.tube** — are being retired following a dispute initiated by **Google LLC (YouTube)**.
-Although we firmly believe that **YouPHPTube** has always been an **independent, open-source project**, created to empower developers and organizations to host their own video platforms, we have decided to **respect the process and move forward peacefully**.
-
-🆕 **Please update your bookmarks and references to the new official domain:**
-
-👉 [https://streamphp.com/](https://streamphp.com/)
-
-Thank you for your continued support and for standing with open-source freedom.
-
-
-# AVideo
-
-AVideo is a self-hosted video platform for publishing, managing, and monetizing on-demand videos and live broadcasts on your own infrastructure.
 
 **[Try the live demo](https://demo.avideo.com/)** · [Use cases](#use-cases) · [White label and layouts](#white-label-and-layouts) · [Monetization](#monetization) · [Content tools](#content-tools-and-platform-growth) · [Quickstart](#quickstart-docker-compose) · [Installation](#installation) · [How it works](#how-your-site-works) · [Wiki](https://github.com/WWBN/AVideo/wiki) · [Website](https://streamphp.com/) · [Releases](https://github.com/WWBN/AVideo/releases)
 
@@ -379,3 +362,26 @@ These are shared, public demo accounts. Choose your own administrator password w
 See [LICENSE](LICENSE) for the software license, including its requirement that the software be used for Good, not Evil.
 
 The project's installation agreement prohibits using this software to create sexually explicit material, pornography, or adult-themed content.
+
+<details>
+<summary>Acknowledgements and project history</summary>
+
+### Acknowledgements
+
+I thank God for graciously, through His mercy, giving me all the necessary knowledge acquired throughout my life and throughout the development of this project. It is only through His grace and provision that this was possible, and I am truly grateful for His presence every step of the way.
+
+> **For of Him, and through Him, and to Him, are all things: to whom be glory forever. Amen.**
+> `Apostle Paul in Romans 11:36`
+
+### Project history and official domain
+
+Our previous domains — **youphptube.com** and **youphp.tube** — are being retired following a dispute initiated by **Google LLC (YouTube)**.
+Although we firmly believe that **YouPHPTube** has always been an **independent, open-source project**, created to empower developers and organizations to host their own video platforms, we have decided to **respect the process and move forward peacefully**.
+
+🆕 **Please update your bookmarks and references to the new official domain:**
+
+👉 [https://streamphp.com/](https://streamphp.com/)
+
+Thank you for your continued support and for standing with open-source freedom.
+
+</details>
