@@ -67,4 +67,50 @@ class AdminPluginSettingsTest extends TestCase
         preg_match("/id='([^']+)'/", $form['amount'], $matches);
         $this->assertStringContainsString("for='{$matches[1]}'", $form['amount']);
     }
+
+    public function testSettingsWithoutAHelperNameGetTheSameLabelsAsThePluginsPage(): void
+    {
+        // Same cases as tests/plugin-parameters-form.test.cjs (pluginParamHumanizeKey()).
+        $cases = [
+            'hidePrivateVideos' => 'Hide private videos',
+            'SuggestedCustomTitle' => 'Suggested custom title',
+            'backgroundRGB' => 'Background RGB',
+            'titleLabelCSS' => 'Title label CSS',
+            'show_in_menu' => 'Show in menu',
+            'RTMPServer' => 'RTMP server',
+            'hlsURL' => 'HLS URL',
+            'API_KEY' => 'API key',
+            'Tag1' => 'Tag 1',
+            'a' => 'A',
+            '___' => '___',
+        ];
+        foreach ($cases as $key => $label) {
+            $this->assertSame($label, getAdminPluginFieldLabel($key), $key);
+        }
+    }
+
+    public function testRowsUseThePluginNamesDescriptionsAndCategories(): void
+    {
+        $plugin = (object) ['named' => 'x', 'plain' => true];
+        $helper = ['named' => ['name' => 'Named setting', 'description' => 'What it does']];
+        $info = ['named' => ['is_advanced' => false, 'is_experimental' => false, 'is_deprecated' => false]];
+        $form = jsonToFormElements($plugin, [], $helper, $info);
+        $this->assertStringContainsString('Named setting</label>', $form['named']);
+        $this->assertStringContainsString("<code class='admin-setting-key'>named</code>", $form['named']);
+        $this->assertStringContainsString('What it does', $form['named']);
+        $this->assertStringNotContainsString('admin-setting-advanced', $form['named']);
+        $this->assertStringContainsString('Plain</label>', $form['plain']);
+        $this->assertStringContainsString('admin-setting-boolean', $form['plain']);
+        // createTable() hides these rows behind "More options".
+        $flags = ['a' => ['is_advanced' => true, 'is_deprecated' => true], 'b' => ['is_advanced' => false], 'c' => 'invalid'];
+        $this->assertSame(['advanced', 'deprecated'], getAdminPluginFieldCategories('a', $flags));
+        $this->assertSame([], getAdminPluginFieldCategories('b', $flags));
+        $this->assertSame([], getAdminPluginFieldCategories('c', $flags));
+        $this->assertSame([], getAdminPluginFieldCategories('missing', $flags));
+        // A page's own description wins over the plugin's.
+        $filtered = jsonToFormElements($plugin, ['named' => 'Page text'], $helper, $info);
+        $this->assertSame(['named'], array_keys($filtered));
+        $this->assertStringContainsString('Page text', $filtered['named']);
+        $this->assertStringNotContainsString('What it does', $filtered['named']);
+    }
 }

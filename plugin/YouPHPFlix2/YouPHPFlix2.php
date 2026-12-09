@@ -50,7 +50,9 @@ class YouPHPFlix2 extends PluginAbstract
         global $global;
         $obj = new stdClass();
         $obj->hidePrivateVideos = false;
+        self::addDataObjectHelper('hidePrivateVideos', 'Hide private videos', 'Hide the videos restricted to user groups the visitor is not in. When off, they are listed (with a lock) and only the allowed users can watch them.');
         $obj->pageDots = true;
+        self::addDataObjectHelper('pageDots', 'Page dots', 'Show the page indicators (dots) below each carousel.');
         $o = new stdClass();
         $o->type = array(
             self::PAGE_DOTS_ALIGN_LEFT => 'Left',
@@ -61,50 +63,110 @@ class YouPHPFlix2 extends PluginAbstract
         $obj->pageDotsAlign = $o;
         self::addDataObjectHelper('pageDotsAlign', 'Page dots alignment', 'Where the page indicators are shown below each carousel. In right-to-left languages, left and right are swapped.');
         $obj->Suggested = true;
+        self::addDataObjectHelper('Suggested', 'Suggested row', 'Show a row with the videos marked as suggested.');
         $obj->SuggestedCustomTitle = 'Suggested';
+        self::addDataObjectHelper('SuggestedCustomTitle', 'Suggested row title', 'Title shown above the suggested row. It is translated when the text exists in the language files.');
         $obj->SuggestedAutoPlay = true;
+        self::addDataObjectHelper('SuggestedAutoPlay', 'Slide the suggested row automatically', 'The suggested row moves to the next page every 10 seconds.');
         $obj->PlayList = true;
+        self::addDataObjectHelper('PlayList', 'Series and playlists rows', 'Show one row for each series/program (needs the PlayLists plugin).');
         $obj->PlayListAutoPlay = true;
+        self::addDataObjectHelper('PlayListAutoPlay', 'Slide the playlist rows automatically', 'The series, Watch Later and Favorites rows move to the next page every 10 seconds.');
         $obj->Favorites = true;
+        self::addDataObjectHelper('Favorites', 'Favorites row', 'Show the logged-in user\'s Favorites playlist, when it has videos (needs the PlayLists plugin).');
         $obj->WatchLater = true;
+        self::addDataObjectHelper('WatchLater', 'Watch Later row', 'Show the logged-in user\'s Watch Later playlist, when it has videos (needs the PlayLists plugin).');
         $obj->Channels = true;
+        self::addDataObjectHelper('Channels', 'Channel rows', 'Show rows with the videos of the most viewed channels.');
         $obj->ChannelsAutoPlay = true;
+        self::addDataObjectHelper('ChannelsAutoPlay', 'Slide the channel rows automatically', 'The channel rows move to the next page every 10 seconds.');
         $obj->Trending = true;
+        self::addDataObjectHelper('Trending', 'Trending row', 'Show a row with the trending videos.');
         $obj->TrendingCustomTitle = 'Trending';
+        self::addDataObjectHelper('TrendingCustomTitle', 'Trending row title', 'Title shown above the trending row.');
         $obj->TrendingAutoPlay = true;
+        self::addDataObjectHelper('TrendingAutoPlay', 'Slide the trending row automatically', 'The trending row moves to the next page every 10 seconds.');
         $obj->DateAdded = true;
+        self::addDataObjectHelper('DateAdded', 'Newest videos row', 'Show a row with the most recently added videos.');
         $obj->DateAddedCustomTitle = 'Date added (newest)';
+        self::addDataObjectHelper('DateAddedCustomTitle', 'Newest videos row title', 'Title shown above the newest videos row.');
         $obj->DateAddedAutoPlay = true;
+        self::addDataObjectHelper('DateAddedAutoPlay', 'Slide the newest videos row automatically', 'The newest videos row moves to the next page every 10 seconds.');
         $obj->MostPopular = true;
+        self::addDataObjectHelper('MostPopular', 'Most popular row', 'Show a row with the most liked videos.');
         $obj->MostPopularCustomTitle = "Most popular";
+        self::addDataObjectHelper('MostPopularCustomTitle', 'Most popular row title', 'Title shown above the most popular row.');
         $obj->MostPopularAutoPlay = true;
+        self::addDataObjectHelper('MostPopularAutoPlay', 'Slide the most popular row automatically', 'The most popular row moves to the next page every 10 seconds.');
         $obj->MostWatched = true;
+        self::addDataObjectHelper('MostWatched', 'Most watched row', 'Show a row with the videos with the most views.');
         $obj->MostWatchedCustomTitle = 'Most watched';
+        self::addDataObjectHelper('MostWatchedCustomTitle', 'Most watched row title', 'Title shown above the most watched row.');
         $obj->MostWatchedAutoPlay = true;
+        self::addDataObjectHelper('MostWatchedAutoPlay', 'Slide the most watched row automatically', 'The most watched row moves to the next page every 10 seconds.');
         $obj->SortByName = false;
+        self::addDataObjectHelper('SortByName', 'Alphabetical row', 'Show a row with the videos sorted by title.');
         $obj->SortByNameCustomTitle = 'Alphabetical';
+        self::addDataObjectHelper('SortByNameCustomTitle', 'Alphabetical row title', 'Title shown above the alphabetical row.');
         $obj->SortByNameAutoPlay = true;
+        self::addDataObjectHelper('SortByNameAutoPlay', 'Slide the alphabetical row automatically', 'The alphabetical row moves to the next page every 10 seconds.');
         $obj->Categories = true;
+        self::addDataObjectHelper('Categories', 'Category rows', 'Show one row for each category, below the other rows.');
         $obj->CategoriesShowOnlySuggested = false;
+        self::addDataObjectHelper('CategoriesShowOnlySuggested', 'Only suggested categories', 'Show rows only for the categories marked as suggested.');
         $obj->CategoriesAutoPlay = true;
+        self::addDataObjectHelper('CategoriesAutoPlay', 'Slide the category rows automatically', 'The category rows move to the next page every 10 seconds.');
         $obj->maxVideos = 20;
+        self::addDataObjectHelper('maxVideos', 'Videos per row', 'Maximum number of videos loaded in each row.');
         $obj->BigVideo = true;
+        self::addDataObjectHelper('BigVideo', 'Featured video at the top', 'Show a large featured video (banner) at the top of the first page.');
         $obj->RemoveBigVideoDescription = false;
+        self::addDataObjectHelper('RemoveBigVideoDescription', 'Hide the featured video description', 'Show only the title and buttons over the featured video.');
         $obj->BigVideoPlayIcon = true;
+        self::addDataObjectHelper('BigVideoPlayIcon', 'Play icon on the featured video', 'Show a play icon over the featured video image.');
         $obj->BigVideoMarginBottom = "-350px";
+        self::addDataObjectHelper('BigVideoMarginBottom', 'Featured video bottom margin', 'Not used anymore.');
         $obj->backgroundRGB = "20,20,20";
+        self::addDataObjectHelper('backgroundRGB', 'Background color (RGB)', 'Not used anymore: the colors come from the site theme.');
         $obj->landscapePosters = true;
+        self::addDataObjectHelper('landscapePosters', 'Landscape posters', 'Use horizontal images in the rows. When off, the portrait poster of each video is used when it has one.');
         $obj->playVideoOnFullscreen = true;
+        self::addDataObjectHelper('playVideoOnFullscreen', 'Open videos in the player-only page', 'Clicking a video opens its embed page (only the player, full window) instead of the normal video page.');
         $obj->playVideoOnFullscreenOnIframe = true;
+        self::addDataObjectHelper('playVideoOnFullscreenOnIframe', 'Play videos over the first page', 'Clicking a video plays it in a full-window layer on top of the first page. When on, it takes the place of the option above.');
         $obj->youtubeModeOnFullscreen = false;
+        self::addDataObjectHelper('youtubeModeOnFullscreen', 'Full-screen video page layout', 'On devices that allow full screen, the video page uses a full-screen layout with a close button.');
         $obj->paidOnlyLabelOverPoster = false;
+        self::addDataObjectHelper('paidOnlyLabelOverPoster', 'Paid-only label over the poster', 'Show the paid-only label on top of the image instead of below it (needs "paidOnlyShowLabels" in CustomizeAdvanced).');
         $obj->titleLabel = true;
+        self::addDataObjectHelper('titleLabel', 'Video title on posters', 'Show the video title with each poster in the rows.');
         $obj->titleLabelOverPoster = false;
+        self::addDataObjectHelper('titleLabelOverPoster', 'Title over the poster', 'Show the title on top of the image instead of below it.');
         $obj->titleLabelCSS = "";
+        self::addDataObjectHelper('titleLabelCSS', 'Title CSS', 'CSS declarations added to the poster titles, for example: font-size: 14px; color: #fff;');
         $obj->hidePlayButtonIfCannotWatch = false;
+        self::addDataObjectHelper('hidePlayButtonIfCannotWatch', 'Hide the play button when the video cannot be watched', 'Visitors who cannot watch a video (for example, paid or restricted content) do not see its play button.');
         $obj->doNotShowSeriesInfoOnMainPage = false;
+        self::addDataObjectHelper('doNotShowSeriesInfoOnMainPage', 'Hide series details', 'Do not show the series title and details when a series is opened in a row.');
         $obj->useGalleryModeOnCategory = true;
+        self::addDataObjectHelper('useGalleryModeOnCategory', 'Gallery layout on category pages', 'Category pages use the Gallery layout (grid) instead of rows.');
         return $obj;
+    }
+
+    public static function getDataObjectAdvanced()
+    {
+        return array(
+            'titleLabelCSS',
+            'youtubeModeOnFullscreen',
+        );
+    }
+
+    public static function getDataObjectDeprecated()
+    {
+        return array(
+            'BigVideoMarginBottom',
+            'backgroundRGB',
+        );
     }
 
     /**

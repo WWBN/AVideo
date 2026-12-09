@@ -41,31 +41,153 @@ function getAdminPageWarningHTML($filename)
 function createTable($pluginName, $filter = [])
 {
     $plugin = AVideoPlugin::getObjectData($pluginName);
-    $form = is_object($plugin) ? jsonToFormElements($plugin, $filter) : [];
+    list($helper, $info) = getAdminPluginFieldTexts($pluginName);
+    $form = is_object($plugin) ? jsonToFormElements($plugin, $filter, $helper, $info) : [];
+    // Advanced/experimental/deprecated settings go below a "More options" button, unless the page picked
+    // the settings to show ($filter).
+    $moreRows = [];
+    if (empty($filter)) {
+        foreach (array_keys($form) as $key) {
+            if (!empty(getAdminPluginFieldCategories($key, $info))) {
+                $moreRows[$key] = $form[$key];
+                unset($form[$key]);
+            }
+        }
+    }
     $disabledRows = [];
     if (isAdvancedConfigurationsDisabled()) {
         // Not editable on this site (see getDangerousPluginSettings()); listed without an input.
         foreach (getDangerousConfigKeys($pluginName) as $key) {
-            if (isset($form[$key])) {
-                unset($form[$key]);
-                $disabledRows[] = "<tr><td>" . htmlspecialchars($key, ENT_QUOTES, 'UTF-8') . "</td><td><small class='text-muted'>" . __('Disabled on this site') . "</small></td></tr>";
+            if (isset($form[$key]) || isset($moreRows[$key])) {
+                unset($form[$key], $moreRows[$key]);
+                $disabledRows[] = "<tr class='admin-setting'><td class='admin-setting-info'><span class='admin-setting-name'>" . htmlspecialchars(getAdminPluginFieldLabel($key), ENT_QUOTES, 'UTF-8') . "</span> <code class='admin-setting-key'>" . htmlspecialchars($key, ENT_QUOTES, 'UTF-8') . "</code></td><td class='admin-setting-control'><small class='text-muted'>" . __('Disabled on this site') . "</small></td></tr>";
             }
         }
     }
-    echo '<form class="adminOptionsForm">';
+    // admin-settings-has-more: the advanced/experimental/deprecated rows are hidden until "More options" (CSS).
+    echo '<form class="adminOptionsForm' . (empty($moreRows) ? '' : ' admin-settings-has-more') . '">';
     echo '<input type="hidden" value="' . htmlspecialchars($pluginName, ENT_QUOTES, 'UTF-8') . '" name="pluginName"/>';
-    echo '<input type="hidden" value="' . htmlspecialchars(implode('|', array_keys($form)), ENT_QUOTES, 'UTF-8') . '" name="pluginsList"/>';
+    echo '<input type="hidden" value="' . htmlspecialchars(implode('|', array_merge(array_keys($form), array_keys($moreRows))), ENT_QUOTES, 'UTF-8') . '" name="pluginsList"/>';
     echo AVideoPlugin::getDependencyWarningHTML($pluginName);
     echo '<table class="table table-hover admin-settings-table">';
     if (!AVideoPlugin::exists($pluginName)) {
         echo "<tr><td colspan='2'> " . sprintf(__('The %s plugin is not installed. Install it to use this feature.'), htmlspecialchars($pluginName, ENT_QUOTES, 'UTF-8')) . " </td></tr>";
     } else {
-        echo implode('', $form) . implode('', $disabledRows);
-        if (!empty($form)) {
-            echo "<tr><td colspan='2'><button type='submit' class='btn btn-primary'><i class='fa fa-save'></i> " . __('Save') . "</button></td></tr>";
+        echo implode('', $form);
+        if (!empty($moreRows)) {
+            // The hidden rows stay in the form, so saving keeps sending their current values.
+            echo "<tr class='admin-settings-more-toggle'><td colspan='2'><button type='button' class='btn btn-default btn-sm admin-settings-more-btn' aria-expanded='false'>"
+                . "<i class='fas fa-sliders-h' aria-hidden='true'></i> " . __('More options') . " <span class='badge'>" . count($moreRows) . "</span></button></td></tr>";
+            echo implode('', $moreRows);
+        }
+        echo implode('', $disabledRows);
+        if (!empty($form) || !empty($moreRows)) {
+            echo "<tr class='admin-settings-save'><td colspan='2'><button type='submit' class='btn btn-primary'><i class='fa fa-save'></i> " . __('Save') . "</button></td></tr>";
         }
     }
     echo '</table><div class="admin-save-status" role="status" aria-live="polite"></div></form>';
+}
+
+/**
+ * The names/descriptions (getDataObjectHelper()) and the advanced/experimental/deprecated flags
+ * (getDataObjectInfo()) of a plugin's settings. getDataObjectInfo() runs getEmptyDataObject(), which is where
+ * plugins register their helper texts, so it is read first.
+ */
+function getAdminPluginFieldTexts($pluginName)
+{
+    $p = AVideoPlugin::loadPlugin($pluginName);
+    if (!is_object($p)) {
+        return [[], []];
+    }
+    $info = $p->getDataObjectInfo();
+    $helper = $p->getDataObjectHelper();
+    return [is_array($helper) ? $helper : [], is_array($info) ? $info : []];
+}
+
+// 'advanced', 'experimental' and/or 'deprecated', from getDataObjectInfo().
+function getAdminPluginFieldCategories($key, $info)
+{
+    $categories = [];
+    if (empty($info[$key]) || !is_array($info[$key])) {
+        return $categories;
+    }
+    foreach (['advanced', 'experimental', 'deprecated'] as $category) {
+        if (!empty($info[$key]['is_' . $category])) {
+            $categories[] = $category;
+        }
+    }
+    return $categories;
+}
+
+/**
+ * A readable label for a setting the plugin did not name in getDataObjectHelper():
+ * "hidePrivateVideos" -> "Hide private videos", "backgroundRGB" -> "Background RGB".
+ * Same rules as pluginParamHumanizeKey() in view/js/form2JSON.js (the Plugins page).
+ */
+function getAdminPluginFieldLabel($key)
+{
+    $acronyms = ['api', 'cdn', 'css', 'dvr', 'ftp', 'hls', 'html', 'http', 'https', 'id', 'ip', 'js', 'json', 'ppv', 'rgb', 'rtmp', 'seo', 'smtp', 'sql', 'ssl', 'svg', 'tv', 'ui', 'uri', 'url', 'vast', 'vod', 'vr', 'xml'];
+    $key = (string) $key;
+    // In a key written all in capitals (API_KEY) the capitals say nothing about acronyms.
+    $allCapitals = !preg_match('/[a-z]/', $key);
+    $text = preg_replace('/([a-z0-9])([A-Z])/', '$1 $2', $key);
+    $text = preg_replace('/([A-Z]+)([A-Z][a-z])/', '$1 $2', $text);
+    $text = preg_replace('/([a-zA-Z])([0-9])/', '$1 $2', $text);
+    $text = preg_replace('/[_\-.]+/', ' ', $text);
+    $words = preg_split('/\s+/', trim($text), -1, PREG_SPLIT_NO_EMPTY);
+    if (empty($words)) {
+        return $key;
+    }
+    foreach ($words as $index => $word) {
+        $lower = strtolower($word);
+        if (in_array($lower, $acronyms, true)) {
+            $words[$index] = strtoupper($lower);
+        } elseif (!$allCapitals && strlen($word) > 1 && $word === strtoupper($word) && preg_match('/[A-Z]/', $word)) {
+            $words[$index] = $word;
+        } else {
+            $words[$index] = $lower;
+        }
+    }
+    $words[0] = ucfirst($words[0]);
+    return implode(' ', $words);
+}
+
+/**
+ * Name, key, badges and description of one setting, for jsonToFormElements(). Helper names and descriptions
+ * are written by the plugin (getDataObjectHelper()) and may contain markup, as on the Plugins page; a page's
+ * $filter text replaces the description.
+ */
+function getAdminPluginFieldInfoHTML($key, $inputId, $helper = [], $info = [], $filterText = '')
+{
+    $keyHTML = htmlspecialchars($key, ENT_QUOTES, 'UTF-8');
+    $hasName = !empty($helper[$key]['name']) && is_string($helper[$key]['name']);
+    $name = $hasName ? $helper[$key]['name'] : htmlspecialchars(getAdminPluginFieldLabel($key), ENT_QUOTES, 'UTF-8');
+    $html = "<label for='{$inputId}' class='admin-setting-name'>{$name}</label>";
+    if (html_entity_decode(strip_tags($name), ENT_QUOTES, 'UTF-8') !== $key) {
+        $html .= " <code class='admin-setting-key'>{$keyHTML}</code>";
+    }
+    $badges = [
+        'advanced' => ['label-info', 'fas fa-sliders-h', 'Advanced'],
+        'experimental' => ['label-warning', 'fas fa-flask', 'Experimental'],
+        'deprecated' => ['label-danger', 'fas fa-ban', 'Deprecated'],
+    ];
+    foreach (getAdminPluginFieldCategories($key, $info) as $category) {
+        list($class, $icon, $text) = $badges[$category];
+        $html .= " <span class='label {$class}'><i class='{$icon}' aria-hidden='true'></i> " . __($text) . "</span>";
+    }
+    $description = '';
+    if (!empty($filterText)) {
+        $description = $filterText;
+    } elseif (!empty($helper[$key]['description']) && is_string($helper[$key]['description'])) {
+        $description = $helper[$key]['description'];
+    }
+    if ($description !== '' && strip_tags($description) !== strip_tags($name)) {
+        if (filter_var($description, FILTER_VALIDATE_URL) && preg_match('#^https?://#i', $description)) {
+            $description = "<a href='" . htmlspecialchars($description, ENT_QUOTES, 'UTF-8') . "' target='_blank' rel='noopener noreferrer'><i class='fas fa-question-circle' aria-hidden='true'></i> " . __('Help') . "</a>";
+        }
+        $html .= "<small class=\"form-text text-muted\">{$description}</small>";
+    }
+    return $html;
 }
 
 if (!class_exists('AdminPluginSettingsValidationException')) {
@@ -200,9 +322,13 @@ function applyAdminPluginValues($plugin, array $values, array $fields, $pluginNa
     return $result;
 }
 
-function jsonToFormElements($json, $filter = [])
+/**
+ * One table row per editable setting of $json (a plugin data object), keyed by setting. $filter limits the
+ * rows to its keys and gives each its description; $helper (getDataObjectHelper()) and $info
+ * (getDataObjectInfo()) give the setting names, descriptions and advanced/experimental/deprecated badges.
+ */
+function jsonToFormElements($json, $filter = [], $helper = [], $info = [])
 {
-    //var_dump($json, $filter);exit;
     $elements = [];
     foreach ($json as $keyJson => $valueJson) {
         if (!empty($filter) && empty($filter[$keyJson])) {
@@ -210,10 +336,10 @@ function jsonToFormElements($json, $filter = [])
         }
         $inputId = 'admin-setting-' . uniqid();
         $fieldName = htmlspecialchars($keyJson, ENT_QUOTES, 'UTF-8');
-        $label = "<label for='{$inputId}'>{$fieldName}</label>";
-        $help = '';
-        if (!empty($filter[$keyJson])) {
-            $help = "<small class=\"form-text text-muted\">{$filter[$keyJson]}</small>";
+        $label = getAdminPluginFieldInfoHTML($keyJson, $inputId, $helper, $info, empty($filter[$keyJson]) ? '' : $filter[$keyJson]);
+        $rowClass = 'admin-setting';
+        foreach (getAdminPluginFieldCategories($keyJson, $info) as $category) {
+            $rowClass .= " admin-setting-{$category}";
         }
         $input = '';
         if (is_object($valueJson)) {
@@ -239,18 +365,16 @@ function jsonToFormElements($json, $filter = [])
                 $input = "<input class='form-control jsonElement' id='{$inputId}' name='{$fieldName}' "
                 . "pluginType='object' type='" . htmlspecialchars($valueJson->type, ENT_QUOTES, 'UTF-8') . "' value='" . htmlspecialchars((string)$valueJson->value, ENT_QUOTES, 'UTF-8') . "'/>";
             }
-            $elements[$keyJson] = "<tr><td>{$label} </td><td>{$input}{$help}</td></tr>";
+            $elements[$keyJson] = "<tr class='{$rowClass}'><td class='admin-setting-info'>{$label}</td><td class='admin-setting-control'>{$input}</td></tr>";
         } elseif (is_bool($valueJson)) {
-            //var_dump($keyJson, $valueJson, '---<br>');
-
             $input = '<div class="material-switch">
                                 <input data-toggle="toggle" type="checkbox" id="' . $inputId . '" name="' . $fieldName . '" value="1" ' . ($valueJson ? "checked" : "") . ' >
                                 <label for="' . $inputId . '" class="label-primary"></label>
                             </div>';
-            $elements[$keyJson] = "<tr><td>{$input}</td><td>{$label}<br>{$help}</td></tr>";
+            $elements[$keyJson] = "<tr class='{$rowClass} admin-setting-boolean'><td class='admin-setting-info'>{$label}</td><td class='admin-setting-control'>{$input}</td></tr>";
         } elseif (is_scalar($valueJson) || $valueJson === null) {
             $input = "<input class='form-control jsonElement' id='{$inputId}' name='{$fieldName}' type='text' value='" . htmlspecialchars((string)$valueJson, ENT_QUOTES, 'UTF-8') . "'/>";
-            $elements[$keyJson] = "<tr><td>{$label} </td><td>{$input}{$help}</td></tr>";
+            $elements[$keyJson] = "<tr class='{$rowClass}'><td class='admin-setting-info'>{$label}</td><td class='admin-setting-control'>{$input}</td></tr>";
         }
     }
     return $elements;

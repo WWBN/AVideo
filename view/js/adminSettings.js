@@ -88,6 +88,14 @@
             });
         });
 
+        // createTable() puts advanced/experimental/deprecated settings behind this button; they stay in the form.
+        $(document).on('click.avideoAdmin', '.admin-settings-more-btn', function () {
+            var form = $(this).closest('.adminOptionsForm');
+            var show = !form.hasClass('admin-settings-show-more');
+            form.toggleClass('admin-settings-show-more', show);
+            $(this).attr('aria-expanded', show ? 'true' : 'false').toggleClass('active', show);
+        });
+
         // Bootstrap 3 handles Enter on anchors; add Space for button-like toggles.
         $(document).on('keydown.avideoAdmin', '.admin-menu-toggle', function (event) {
             if (event.key === ' ') {

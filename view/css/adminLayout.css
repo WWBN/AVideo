@@ -170,8 +170,118 @@
 
 .admin-settings-table .form-text {
     display: block;
-    margin-top: 6px;
+    margin-top: 4px;
     line-height: 1.5;
+}
+
+/* One setting (createTable()): name, key, badges and description on the left; the control on the right. */
+.admin-settings-table .admin-setting-info {
+    width: 55%;
+}
+
+.admin-settings-table .admin-setting-name {
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.admin-settings-table .admin-setting-key {
+    padding: 1px 5px;
+    font-size: 75%;
+    color: inherit;
+    background-color: color-mix(in srgb, currentColor 10%, transparent);
+    opacity: .75;
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+
+.admin-settings-table .admin-setting .label {
+    font-weight: normal;
+}
+
+/* Column widths are shared by every row of the table, so the switch cell must not shrink the column of the inputs. */
+.admin-settings-table .admin-setting-control {
+    width: 45%;
+}
+
+.admin-settings-table .admin-setting-boolean .admin-setting-control {
+    padding-right: 16px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* The track (label::before) has no "left": with an inherited right alignment it would be drawn away from the knob. */
+.admin-settings-table .admin-setting-boolean .material-switch {
+    display: inline-block;
+    width: 40px;
+    text-align: left;
+}
+
+/* Advanced/experimental/deprecated settings: hidden until "More options" is pressed (they are still saved). */
+.adminOptionsForm.admin-settings-has-more .admin-settings-table > tbody > tr.admin-setting-advanced,
+.adminOptionsForm.admin-settings-has-more .admin-settings-table > tbody > tr.admin-setting-experimental,
+.adminOptionsForm.admin-settings-has-more .admin-settings-table > tbody > tr.admin-setting-deprecated {
+    display: none;
+}
+
+.adminOptionsForm.admin-settings-has-more.admin-settings-show-more .admin-settings-table > tbody > tr.admin-setting-advanced,
+.adminOptionsForm.admin-settings-has-more.admin-settings-show-more .admin-settings-table > tbody > tr.admin-setting-experimental,
+.adminOptionsForm.admin-settings-has-more.admin-settings-show-more .admin-settings-table > tbody > tr.admin-setting-deprecated {
+    display: table-row;
+}
+
+.admin-settings-table .admin-settings-more-toggle > td {
+    text-align: center;
+}
+
+.admin-settings-table .admin-settings-more-btn.active {
+    box-shadow: inset 0 3px 5px rgba(0, 0, 0, .2);
+}
+
+/* Phones: one setting per block (a block cell inside a table row would keep the width of its column). */
+@media (max-width: 767px) {
+    .admin-settings-table,
+    .admin-settings-table > tbody {
+        display: block;
+        width: 100%;
+    }
+
+    .admin-settings-table > tbody > tr,
+    .adminOptionsForm.admin-settings-has-more.admin-settings-show-more .admin-settings-table > tbody > tr.admin-setting-advanced,
+    .adminOptionsForm.admin-settings-has-more.admin-settings-show-more .admin-settings-table > tbody > tr.admin-setting-experimental,
+    .adminOptionsForm.admin-settings-has-more.admin-settings-show-more .admin-settings-table > tbody > tr.admin-setting-deprecated {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: stretch;
+    }
+
+    .admin-settings-table > tbody > tr > td {
+        display: block;
+        flex: 1 1 100%;
+        width: auto;
+        min-width: 0;
+    }
+
+    .admin-settings-table .admin-setting-boolean > .admin-setting-info {
+        flex: 1 1 0;
+    }
+
+    .admin-settings-table .admin-setting-boolean > .admin-setting-control {
+        flex: 0 0 auto;
+        width: auto;
+        display: flex;
+        align-items: center;
+    }
+
+    .admin-settings-table .admin-setting:not(.admin-setting-boolean) > .admin-setting-info {
+        padding-bottom: 4px;
+    }
+
+    .admin-settings-table .admin-setting:not(.admin-setting-boolean) > .admin-setting-control {
+        padding-top: 4px;
+        border-top: 0;
+    }
 }
 
 .admin-save-status {

@@ -20,14 +20,14 @@ class PlayerSkins extends PluginAbstract
     public function getDescription()
     {
         global $global;
-        $desc = "Customize your playes Skin<br>The Skis options are: ";
+        $desc = "Customize your player skin<br>The skin options are: ";
         $dir = $global['systemRootPath'] . 'plugin/PlayerSkins/skins/';
         $names = array();
         foreach (glob($dir . '*.css') as $file) {
             $path_parts = pathinfo($file);
             $names[] = $path_parts['filename'];
         }
-        $desc .= $desc . "<code>" . implode("</code> or <code>", $names) . "</code>";
+        $desc .= "<code>" . implode("</code> or <code>", $names) . "</code>";
 
         //$dir = $global['systemRootPath'] . 'plugin/PlayerSkins/epg.php';
         //$desc .= "<br>crontab for auto generate cache for EPG links <code>0 * * * * php {$dir}</code>";

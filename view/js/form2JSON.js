@@ -3,7 +3,9 @@
  *
  * jsonToForm(json, helper, info) renders a plugin data object (PluginAbstract::getDataObject()), using the
  * names/descriptions of getDataObjectHelper() and the advanced/experimental/deprecated flags of
- * getDataObjectInfo(). formToJson() returns that same object with the edited values: it starts from a copy of
+ * getDataObjectInfo(); a setting without a helper name gets a label made from its key (pluginParamHumanizeKey()).
+ * The optional about.description (the plugin's getDescription()) is shown above the settings.
+ * formToJson() returns that same object with the edited values: it starts from a copy of
  * the object, so values the form cannot edit (arrays, objects without type/value) are kept unchanged and the
  * original value types are preserved. avideoPluginHTML_* text blocks are display-only and are left out, as
  * before, so the plugin's current text is always used. Styles: view/css/pluginParametersForm.css.
@@ -18,6 +20,7 @@ var pluginParametersForm = {
     saved: {},
     helper: {},
     info: {},
+    about: {},
     fields: Object.create(null),
     order: [],
     baseline: '',
@@ -76,6 +79,42 @@ function pluginParamKind(key, value) {
         }
     }
     return 'readonly';
+}
+
+// Words kept in capitals when a key is turned into a label.
+var PLUGIN_PARAM_ACRONYMS = ['api', 'cdn', 'css', 'dvr', 'ftp', 'hls', 'html', 'http', 'https', 'id', 'ip', 'js', 'json', 'ppv', 'rgb', 'rtmp', 'seo', 'smtp', 'sql', 'ssl', 'svg', 'tv', 'ui', 'uri', 'url', 'vast', 'vod', 'vr', 'xml'];
+
+// A readable label for settings without a name in getDataObjectHelper(): "hidePrivateVideos" -> "Hide private videos",
+// "backgroundRGB" -> "Background RGB", "show_in_menu" -> "Show in menu". The key itself is still shown next to it.
+function pluginParamHumanizeKey(key) {
+    // In a key written all in capitals (API_KEY) the capitals say nothing about acronyms.
+    var allCapitals = !/[a-z]/.test(String(key));
+    var words = String(key)
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+        .replace(/([a-zA-Z])([0-9])/g, '$1 $2')
+        .replace(/[_\-.]+/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(function (word) {
+            return word !== '';
+        })
+        .map(function (word) {
+            var lower = word.toLowerCase();
+            if (PLUGIN_PARAM_ACRONYMS.indexOf(lower) !== -1) {
+                return lower.toUpperCase();
+            }
+            // Other all-capitals words (brand or unknown acronyms) stay as written.
+            if (!allCapitals && word.length > 1 && word === word.toUpperCase() && /[A-Z]/.test(word)) {
+                return word;
+            }
+            return lower;
+        });
+    if (!words.length) {
+        return String(key);
+    }
+    words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1);
+    return words.join(' ');
 }
 
 function pluginParamValueToString(value) {
@@ -218,7 +257,8 @@ function pluginParamBuildControl(field, inputId) {
 function pluginParamBuildRow(field) {
     var inputId = 'pluginParam' + (++pluginParametersForm.idCounter);
     var helper = pluginParamHas(pluginParametersForm.helper, field.key) && pluginParamIsPlainObject(pluginParametersForm.helper[field.key]) ? pluginParametersForm.helper[field.key] : null;
-    var name = helper && helper.name ? String(helper.name) : field.key;
+    var hasName = !!(helper && helper.name);
+    var name = hasName ? String(helper.name) : pluginParamHumanizeKey(field.key);
     var description = helper && helper.description ? String(helper.description) : '';
     var $row = $('<div/>', { 'class': 'plugin-param plugin-param-' + field.kind }).attr('data-key', field.key);
     field.categories.forEach(function (category) {
@@ -233,46 +273,56 @@ function pluginParamBuildRow(field) {
         return $row;
     }
 
-    var $label = $('<label/>', { 'class': 'plugin-param-label' }).html(name);
+    // A name from getDataObjectHelper() may contain markup; a label made from the key is plain text.
+    var $label = $('<label/>', { 'class': 'plugin-param-label' });
+    if (hasName) {
+        $label.html(name);
+    } else {
+        $label.text(name);
+    }
     if (field.kind !== 'readonly') {
         $label.attr('for', inputId);
     }
     var $headText = $('<div/>', { 'class': 'plugin-param-head-text' }).append($label);
-    if (helper && helper.name && name !== field.key) {
-        $headText.append($('<code/>', { 'class': 'plugin-param-key' }).text(field.key));
+    if ($('<div/>').html(name).text() !== field.key) {
+        $headText.append($('<code/>', { 'class': 'plugin-param-key', title: pluginParamText('settingKey', 'Setting name in the Code tab') }).text(field.key));
     }
     field.categories.forEach(function (category) {
         $headText.append(pluginParamCategoryBadge(category));
     });
     $headText.append($('<span/>', { 'class': 'label label-primary plugin-param-changed-badge' }).text(pluginParamText('changed', 'Changed')));
 
-    var $head = $('<div/>', { 'class': 'plugin-param-head' });
+    var $info = $('<div/>', { 'class': 'plugin-param-info' }).append($headText);
+    var $controlBox = $('<div/>', { 'class': 'plugin-param-control' });
     var $help = pluginParamHelpElement(description, name);
     var $control = pluginParamBuildControl(field, inputId);
     field.$input = $control;
 
     if (field.kind === 'boolean') {
-        var $switch = $('<div/>', { 'class': 'material-switch' })
-            .append($control)
-            .append($('<label/>', { 'for': inputId, 'class': 'label-success' }));
-        $head.append($switch).append($headText);
-        $row.append($head).append($help);
+        $controlBox.append(
+            $('<div/>', { 'class': 'material-switch' })
+                .append($control)
+                .append($('<label/>', { 'for': inputId, 'class': 'label-success' }))
+        );
+    } else if (field.kind === 'readonly') {
+        $controlBox.append($('<pre/>').text(JSON.stringify(field.original, null, 2)));
+        $help.append($('<div/>', { 'class': 'text-muted' }).text(pluginParamText('codeOnly', 'This value can only be edited in the Code tab.')));
+    } else if (field.kind === 'input' && $control.attr('type') === 'password') {
+        var $reveal = $('<button/>', { type: 'button', 'class': 'btn btn-default plugin-param-reveal', title: pluginParamText('showPassword', 'Show password'), 'aria-label': pluginParamText('showPassword', 'Show password') })
+            .append($('<i/>', { 'class': 'fas fa-eye', 'aria-hidden': 'true' }));
+        $controlBox.append($('<div/>', { 'class': 'input-group' }).append($control).append($('<span/>', { 'class': 'input-group-btn' }).append($reveal)));
     } else {
-        $head.append($headText);
-        $row.append($head);
-        if (field.kind === 'readonly') {
-            $row.append($('<pre/>').text(JSON.stringify(field.original, null, 2)));
-            $help.append($('<div/>', { 'class': 'text-muted' }).text(pluginParamText('codeOnly', 'This value can only be edited in the Code tab.')));
-        } else if (field.kind === 'input' && $control.attr('type') === 'password') {
-            var $reveal = $('<button/>', { type: 'button', 'class': 'btn btn-default plugin-param-reveal', title: pluginParamText('showPassword', 'Show password'), 'aria-label': pluginParamText('showPassword', 'Show password') })
-                .append($('<i/>', { 'class': 'fas fa-eye', 'aria-hidden': 'true' }));
-            $row.append($('<div/>', { 'class': 'input-group' }).append($control).append($('<span/>', { 'class': 'input-group-btn' }).append($reveal)));
-        } else {
-            $row.append($control);
-        }
-        $row.append($('<div/>', { 'class': 'help-block plugin-param-error hidden' }));
-        $row.append($help);
+        $controlBox.append($control);
     }
+    if (field.kind !== 'boolean' && field.kind !== 'readonly') {
+        $controlBox.append($('<div/>', { 'class': 'help-block plugin-param-error hidden' }));
+    }
+    // Multi-line values and code-only values use the whole width, below the name.
+    if (field.kind === 'readonly' || $control && $control.is('textarea')) {
+        $row.addClass('plugin-param-wide');
+    }
+    $info.append($help);
+    $row.append($info).append($controlBox);
 
     field.$row = $row;
     field.search = (field.key + ' ' + $('<div/>').html(name).text() + ' ' + $('<div/>').html(description).text()).toLowerCase();
@@ -485,6 +535,17 @@ function pluginParametersFormRender(json, keepSaved) {
     $container.empty();
     pluginParamSyncThemeColors($container);
 
+    // The plugin's own description (getDescription(), HTML written by the plugin, as in the plugin list), which
+    // usually links to its help page.
+    var about = pluginParamIsPlainObject(state.about) ? pluginParamValueToString(state.about.description).trim() : '';
+    if (about !== '') {
+        $container.append(
+            $('<div/>', { 'class': 'plugin-params-intro plugin-params-about' })
+                .append($('<i/>', { 'class': 'fas fa-info-circle plugin-params-about-icon', 'aria-hidden': 'true' }))
+                .append($('<div/>', { 'class': 'plugin-params-about-text' }).html(about))
+        );
+    }
+
     var intro = pluginParamHas(state.helper, 'avideoPluginDescription') ? state.helper.avideoPluginDescription : null;
     if (pluginParamIsPlainObject(intro)) {
         $container.append(
@@ -579,9 +640,11 @@ function pluginParametersFormFirstInvalid() {
     return null;
 }
 
-function jsonToForm(json, helper, info) {
+// about (optional): {description} of the plugin, shown above its settings.
+function jsonToForm(json, helper, info, about) {
     pluginParametersForm.helper = pluginParamIsPlainObject(helper) ? helper : {};
     pluginParametersForm.info = pluginParamIsPlainObject(info) ? info : {};
+    pluginParametersForm.about = pluginParamIsPlainObject(about) ? about : {};
     pluginParametersFormRender(json, false);
 }
 

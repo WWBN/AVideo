@@ -7,6 +7,7 @@
     --plugin-param-deprecated-color: #d9534f;
     --plugin-param-changed-color: #337ab7;
     --plugin-param-separator-color: rgba(128, 128, 128, 0.25);
+    --plugin-param-hover-color: rgba(128, 128, 128, 0.06);
 }
 
 /* A modal whose header, toolbar and footer stay on screen while only the body scrolls. */
@@ -87,12 +88,47 @@
     margin-left: auto;
 }
 
-/* One setting */
+/* One setting: name, key, badges and description on the left; the control on the right (below it on small
+   screens, and for multi-line values). */
 .plugin-param {
     position: relative;
-    padding: 10px 10px 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 24px;
+    padding: 12px 12px 12px 14px;
     border-bottom: 1px solid var(--plugin-param-separator-color);
     border-left: 4px solid transparent;
+    transition: background-color 0.2s ease-in-out;
+}
+
+.plugin-param:hover {
+    background-color: var(--plugin-param-hover-color);
+}
+
+.plugin-param-info {
+    flex: 1 1 280px;
+    min-width: 0;
+}
+
+.plugin-param-control {
+    flex: 0 1 45%;
+    min-width: 220px;
+}
+
+.plugin-param-wide .plugin-param-control,
+.plugin-param-wide .plugin-param-info {
+    flex-basis: 100%;
+}
+
+/* Boolean settings: the switch stays at the right of the name, also on small screens */
+.plugin-param-boolean .plugin-param-info {
+    flex-basis: 0;
+}
+
+.plugin-param-boolean .plugin-param-control {
+    flex: 0 0 auto;
+    min-width: 0;
 }
 
 .plugin-param:last-child {
@@ -116,14 +152,6 @@
     opacity: 0.75;
 }
 
-.plugin-param-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 6px;
-}
-
 .plugin-param-head-text {
     display: flex;
     flex-wrap: wrap;
@@ -139,15 +167,24 @@
     cursor: pointer;
 }
 
+/* The key as written in the Code tab: quiet, so the readable name stands out */
 .plugin-param-key {
-    font-size: 85%;
-    opacity: 0.7;
+    padding: 1px 5px;
+    font-size: 75%;
+    color: inherit;
+    background-color: var(--plugin-param-separator-color);
+    opacity: 0.75;
     word-break: break-all;
 }
 
 .plugin-param-help {
-    margin: 6px 0 0;
+    margin: 4px 0 0;
+    font-size: 90%;
     word-break: break-word;
+}
+
+.plugin-param-control .help-block {
+    margin-bottom: 0;
 }
 
 .plugin-param-help:empty {
@@ -166,17 +203,13 @@
     display: inline-block;
 }
 
-/* Boolean settings: the switch sits before the label, on the same line */
-.plugin-param-boolean .plugin-param-head {
-    flex-wrap: nowrap;
-    align-items: flex-start;
-    margin-bottom: 0;
-}
-
+/* The switch label is 0px tall and draws the track/knob around its top edge; this padding puts that edge on the
+   middle of the first line of the setting name. */
 .plugin-param-boolean .material-switch {
-    flex: 0 0 auto;
     width: 48px;
-    padding-top: 9px;
+    height: 22px;
+    padding: 10px 0 0 4px;
+    line-height: 0;
 }
 
 /* Keep the native checkbox in the Tab order; sr-only hides it without display:none. */
@@ -187,14 +220,6 @@
 .plugin-param-boolean .material-switch > input[type="checkbox"]:focus + label::before {
     outline: 2px solid currentColor;
     outline-offset: 3px;
-}
-
-.plugin-param-boolean .plugin-param-head-text {
-    flex: 1 1 auto;
-}
-
-.plugin-param-boolean .plugin-param-help {
-    margin-left: 54px;
 }
 
 .plugin-param textarea.form-control {
@@ -213,6 +238,35 @@
 
 .plugin-params-intro {
     margin-bottom: 10px;
+}
+
+/* The plugin's own description (with its help links), above the settings */
+.plugin-params-about {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--plugin-param-separator-color);
+    border-radius: 4px;
+}
+
+.plugin-params-about-icon {
+    margin-top: 3px;
+    opacity: 0.6;
+}
+
+.plugin-params-about-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    word-break: break-word;
+}
+
+.plugin-params-meta {
+    margin-top: 6px;
+}
+
+.plugin-params-meta .label {
+    font-weight: normal;
 }
 
 .plugin-params-empty {
@@ -234,6 +288,11 @@
 }
 
 @media (max-width: 767px) {
+    .plugin-param:not(.plugin-param-boolean) .plugin-param-control {
+        flex-basis: 100%;
+        min-width: 0;
+    }
+
     .plugin-params-count {
         margin-left: 0;
         width: 100%;

@@ -115,6 +115,7 @@ usort($pluginTagsList, function ($a, $b) {
                                                 <i class="fas fa-plug"></i> <span id="pluginsFormModalName"><?php echo __("Plugin Form"); ?></span>
                                                 <small><?php echo __("Parameters"); ?></small>
                                             </h4>
+                                            <div class="plugin-params-meta" id="pluginsFormModalMeta"></div>
                                         </div>
                                         <div class="modal-toolbar">
                                             <div id="pluginParamsVisualTools">
@@ -285,6 +286,28 @@ usort($pluginTagsList, function ($a, $b) {
         return String(text).replace(/%s/g, function() {
             return pluginEscapeHTML(values[i++]);
         });
+    }
+
+    // Status, version and Free/Premium of a plugin, under the title of its parameters modal.
+    function pluginParamsModalMeta(row) {
+        var html = row.enabled ?
+            '<span class="label label-success"><i class="fas fa-toggle-on" aria-hidden="true"></i> ' + pluginEscapeHTML(pluginManagerText.on) + '</span>' :
+            '<span class="label label-default"><i class="fas fa-toggle-off" aria-hidden="true"></i> ' + pluginEscapeHTML(pluginManagerText.off) + '</span>';
+        if (row.isCorePlugin) {
+            html += ' <span class="label label-success"><i class="fas fa-check" aria-hidden="true"></i> ' + pluginEscapeHTML(pluginManagerText.free) + '</span>';
+        } else if (typeof row.isCorePlugin !== 'undefined') {
+            html += ' <span class="label label-warning"><i class="fas fa-crown" aria-hidden="true"></i> ' + pluginEscapeHTML(pluginManagerText.premium) + '</span>';
+        }
+        if (row.isDeprecated) {
+            html += ' <span class="label label-danger"><i class="fas fa-times-circle" aria-hidden="true"></i> ' + pluginEscapeHTML(pluginManagerText.deprecated) + '</span>';
+        }
+        if (row.pluginversion) {
+            html += ' <small class="text-muted" title="' + pluginEscapeHTML(pluginManagerText.version) + '">v' + pluginEscapeHTML(row.pluginversion) + '</small>';
+        }
+        if (row.dir && row.dir !== row.name) {
+            html += ' <small class="text-muted">plugin/' + pluginEscapeHTML(row.dir) + '</small>';
+        }
+        return html;
     }
 
     // [bootstrap class, label, icon HTML, key] of every PluginTags entry of the row.
@@ -555,6 +578,7 @@ usort($pluginTagsList, function ($a, $b) {
         'currentValue' => __('current value', true),
         'codeOnly' => __('This value can only be edited in the Code tab.', true),
         'showPassword' => __('Show password', true),
+        'settingKey' => __('Setting name in the Code tab', true),
         'mustBeNumber' => __('Please enter a number.', true),
         'invalidJSON' => __('The Code tab does not contain valid JSON.', true),
         'saved' => __('Saved', true),
@@ -1034,9 +1058,10 @@ usort($pluginTagsList, function ($a, $b) {
             var row = grid.DataTable().row($(this).closest('tr')).data();
             $('#inputPluginId').val(row.id);
             $('#pluginsFormModalName').text(row.name);
+            $('#pluginsFormModalMeta').html(pluginParamsModalMeta(row));
             $('#pluginParamsSearch').val('');
             // jsonToForm() also fills the Code tab (#inputData), so going back to the Visual tab applies nothing.
-            jsonToForm(row.data_object, row.data_object_helper, row.data_object_info);
+            jsonToForm(row.data_object, row.data_object_helper, row.data_object_info, {description: row.description});
             $('#pluginParamsVisualTab').tab('show');
             $('#pluginsFormModal').modal('show');
             $('#pluginsFormModal .modal-body').scrollTop(0);

@@ -55,6 +55,35 @@ test('each value shape gets the right control', () => {
     assert.equal(ctx.pluginParamKind('avideoPluginHTML_1', '<h2>Tag</h2>'), 'html');
 });
 
+test('settings without a helper name get a readable label made from the key', () => {
+    const ctx = load();
+    const cases = {
+        hidePrivateVideos: 'Hide private videos',
+        SuggestedCustomTitle: 'Suggested custom title',
+        backgroundRGB: 'Background RGB',
+        titleLabelCSS: 'Title label CSS',
+        show_in_menu: 'Show in menu',
+        RTMPServer: 'RTMP server',
+        hlsURL: 'HLS URL',
+        API_KEY: 'API key',
+        Tag1: 'Tag 1',
+        a: 'A',
+    };
+    Object.keys(cases).forEach((key) => assert.equal(ctx.pluginParamHumanizeKey(key), cases[key], key));
+    assert.equal(ctx.pluginParamHumanizeKey('___'), '___', 'a key with no words is shown as it is');
+});
+
+test('jsonToForm keeps the plugin description it is given and tolerates its absence', () => {
+    const ctx = load();
+    const renders = [];
+    ctx.pluginParametersFormRender = (json, keepSaved) => renders.push(keepSaved);
+    ctx.jsonToForm({ a: 1 }, {}, {}, { description: 'About <b>it</b>' });
+    assert.equal(ctx.pluginParametersForm.about.description, 'About <b>it</b>');
+    ctx.jsonToForm({ a: 1 }, {}, {});
+    assert.equal(JSON.stringify(ctx.pluginParametersForm.about), '{}');
+    assert.deepEqual(renders, [false, false]);
+});
+
 test('an untouched form gives back the same object, without the display-only HTML blocks', () => {
     const ctx = load();
     const source = {
