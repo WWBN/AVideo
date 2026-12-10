@@ -270,6 +270,10 @@ class Users_affiliations extends ObjectYPT {
     }
 
     static function isUserAffiliateOrCompanyToEachOther($users_id1, $users_id2) {
+        // getAll() skips the filter for an empty id, which would match any affiliation of the other user.
+        if (empty(intval($users_id1)) || empty(intval($users_id2))) {
+            return false;
+        }
         $row = self::getAll($users_id1, $users_id2, true);
         if (!empty($row)) {
             foreach ($row as $value) {

@@ -275,7 +275,9 @@ if (!empty($_REQUEST['users_id_company'])) {
     }
 }
 
-if ($advancedCustomUser->userCanChangeVideoOwner || Permissions::canAdminVideos() || Users_affiliations::isUserAffiliateOrCompanyToEachOther($obj->getUsers_id(), $_POST['users_id'])) {
+// A new video has no stored owner yet, so the affiliation is checked against the caller (GHSA-q89m-9j2r-pq2g).
+$currentOwnerUsersId = empty($_POST['id']) ? User::getId() : $obj->getUsers_id();
+if (isset($_POST['users_id']) && ($advancedCustomUser->userCanChangeVideoOwner || Permissions::canAdminVideos() || Users_affiliations::isUserAffiliateOrCompanyToEachOther($currentOwnerUsersId, $_POST['users_id']))) {
     $rowsPath[] = array('line' => __LINE__, 'ElapsedTime' => getElapsedTime());
     $obj->setUsers_id($_POST['users_id']);
 }
