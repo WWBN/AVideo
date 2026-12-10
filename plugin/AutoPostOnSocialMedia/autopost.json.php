@@ -12,7 +12,8 @@ if(empty($objAutoPostOnSocialMedia)){
     die(json_encode($obj));
 }
 
-if(!isCommandLineInterface() && !User::isAdmin() && !isTokenValid($_REQUEST['token'])){
+// only the token Scheduler::run() adds to the callback URL (saveSchedule.json.php), never the page globalToken
+if(!isCommandLineInterface() && !User::isAdmin() && !isTokenValid($_REQUEST['token'], 'SchedulerCallback')){
     $obj->msg = 'Forbbiden';
     die(json_encode($obj));
 }
