@@ -43,6 +43,10 @@ if (isset($_FILES['upl']) && $_FILES['upl']['error'] == 0) {
         $video = new Video($title, $filename, 0);
     } else {
         $video = new Video("", "", $videos_id);
+        // setStatus() writes to the database immediately, so refuse before any setter (same rule as Video::save()).
+        if (!empty($video->getId()) && !$video->userCanManageVideo() && !Permissions::canModerateVideos()) {
+            forbiddenPage('Permission denied');
+        }
         $filename = $video->getFilename();
         if ($video->getTitle() === "Video automatically booked") {
             $video->setTitle($title);
