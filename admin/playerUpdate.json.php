@@ -15,6 +15,14 @@ if (!isGlobalTokenValid()) {
 
 $pluginName = 'PlayerSkins';
 
+require_once dirname(__DIR__) . '/objects/dangerousConfigurations.php';
+if (isAdvancedConfigurationsDisabled()) {
+    $pluginDB = Plugin::getPluginByName($pluginName);
+    if (!empty($pluginDB) && !isPluginRowForCode($pluginName, $pluginDB)) {
+        forbiddenPage('The plugin row does not belong to PlayerSkins', true);
+    }
+}
+
 $pluginDO = AVideoPlugin::getObjectData($pluginName);
 $pluginDB = Plugin::getOrCreatePluginByName($pluginName, 'active');
 

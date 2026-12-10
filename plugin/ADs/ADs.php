@@ -1035,6 +1035,15 @@ class ADs extends PluginAbstract
     public static function saveAdsHTML($type)
     {
         $p = new ADs();
+        require_once dirname(__DIR__, 2) . '/objects/dangerousConfigurations.php';
+        if (isAdvancedConfigurationsDisabled()) {
+            // updateParameter() selects by mutable name; setDataObject() selects this plugin's UUID.
+            $object = $p->getDataObject();
+            if (property_exists($object, $type)) {
+                $object->$type = '';
+            }
+            return $p->setDataObject($object);
+        }
         return $p->updateParameter($type, '');
         $o = new stdClass();
         $o->type = "textarea";

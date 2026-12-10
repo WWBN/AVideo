@@ -120,6 +120,39 @@ class DisableAdvancedConfigurationsTest extends TestCase
         $this->assertStringContainsString("require_once dirname(__DIR__) . '/objects/dangerousConfigurations.php';", $functions);
     }
 
+    // GHSA-9r87-63qx-hmv2: objects/pluginSwitch.json.php lets an admin rename a plugin row, while the
+    // plugin still reads its settings from that row by UUID.
+    public function testRenamedPluginRowIsStillLockedByItsUuid(): void
+    {
+        $this->setFlag(1);
+        $uuidOf = function ($name) {
+            return ['Live' => 'live-uuid', 'Gallery' => 'gallery-uuid'][$name] ?? '';
+        };
+        $stored = (object) ['server' => 'rtmp://stored/live', 'controlURL' => 'http://stored/control', 'other' => 'a'];
+        $submitted = (object) ['server' => 'rtmp://changed/live', 'controlURL' => 'http://changed/control', 'other' => 'b'];
+
+        $result = keepStoredDangerousPluginSettings('LiveX', $submitted, $stored, $changed, 'live-uuid', $uuidOf);
+
+        $this->assertSame('rtmp://stored/live', $result->server);
+        $this->assertSame('http://stored/control', $result->controlURL);
+        $this->assertSame('b', $result->other);
+        $this->assertSame(['server', 'controlURL'], $changed);
+
+        $this->assertSame(getDangerousConfigKeys('Live'), getDangerousConfigKeysForPlugin('LiveX', 'live-uuid', $uuidOf));
+        $this->assertSame(getDangerousConfigKeys('Live'), getDangerousConfigKeysForPlugin('Live', '', $uuidOf));
+        $this->assertSame([], getDangerousConfigKeysForPlugin('Gallery', 'gallery-uuid', $uuidOf));
+        $this->assertSame([], getDangerousConfigKeysForPlugin('LiveX', 'unknown-uuid', $uuidOf));
+    }
+
+    public function testSaveEndpointsUseThePluginRowUuid(): void
+    {
+        $add = file_get_contents(\APP_ROOT . '/objects/pluginAddDataObject.json.php');
+        $this->assertStringContainsString('keepStoredDangerousPluginSettings($obj->getName(), $objectData, $storedData, $lockedKeys, $obj->getUuid())', $add);
+
+        $save = file_get_contents(\APP_ROOT . '/admin/save.json.php');
+        $this->assertMatchesRegularExpression('/isAdvancedConfigurationsDisabled\(\).*isPluginRowForCode.*throw new RuntimeException.*AVideoPlugin::getObjectData.*getDangerousConfigKeysForPlugin\([^;]*\$pluginDB\[\'uuid\'\] \?\? \'\'\)\).*applyAdminPluginValues/s', $save);
+    }
+
     public function testLiveServersCannotBeChangedWhenTheFlagIsOn(): void
     {
         foreach (['add.json.php' => 'new Live_servers', 'delete.json.php' => 'new Live_servers'] as $file => $sideEffect) {

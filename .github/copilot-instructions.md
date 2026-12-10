@@ -197,7 +197,9 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   paths and URLs). Saves keep the stored value (`admin/save.json.php`,
   `objects/pluginAddDataObject.json.php`, before the validators run); the stored value is still used
   at runtime, except the FFmpeg-option settings (CustomizeAdvanced/Rebroadcaster `ffmpegParameters`),
-  which fall back to their default. Live `live_servers` add/delete are refused. Add a new setting
+  which fall back to their default. Live `live_servers` add/delete are refused. An admin can rename a
+  plugin row (`objects/pluginSwitch.json.php`) but the plugin reads its settings by UUID, so the lock
+  also uses the row UUID (`getDangerousConfigKeysForPlugin()`, GHSA-9r87-63qx-hmv2). Add a new setting
   that reaches a shell/path/server-side fetch to that list. Covered by
   `tests/Security/DisableAdvancedConfigurationsTest.php`.
 - **Encoder admin is not the Streamer admin**: `Login::isAdmin()` on the Encoder reads the Encoder's own

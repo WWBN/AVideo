@@ -20,6 +20,14 @@ $obj->msg = __('An error occurred');
 $obj->save = false;
 try {
     $pluginName = $_POST['pluginName'] ?? '';
+    // getObjectData() may install a default plugin and delete an existing row by name.
+    // Verify the row before that read, as well as before saving (GHSA-9r87-63qx-hmv2).
+    if (isAdvancedConfigurationsDisabled()) {
+        $pluginDB = Plugin::getPluginByName($pluginName);
+        if (!isPluginRowForCode($pluginName, $pluginDB)) {
+            throw new RuntimeException('The plugin row found by name is not the row of plugin ' . $pluginName);
+        }
+    }
     $pluginDO = AVideoPlugin::getObjectData($pluginName);
     $pluginDB = Plugin::getPluginByName($pluginName);
     if (!is_object($pluginDO) || empty($pluginDB['id'])) {
@@ -34,7 +42,7 @@ try {
     }
     if (isAdvancedConfigurationsDisabled()) {
         // disableAdvancedConfigurations: these settings keep their stored value.
-        $locked = array_values(array_intersect($fields, getDangerousConfigKeys($pluginDB['name'] ?? $pluginName)));
+        $locked = array_values(array_intersect($fields, getDangerousConfigKeysForPlugin($pluginDB['name'] ?? $pluginName, $pluginDB['uuid'] ?? '')));
         if (!empty($locked)) {
             $fields = array_values(array_diff($fields, $locked));
             _error_log('admin/save.json.php: disableAdvancedConfigurations kept the stored value of ' . $pluginName . ': ' . json_encode($locked), AVideoLog::$SECURITY);

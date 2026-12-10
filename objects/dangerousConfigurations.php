@@ -60,19 +60,74 @@ function isDangerousConfigKey($pluginName, $key)
 }
 
 /**
+ * UUID of the plugin whose code is plugin/<name>/<name>.php, or '' when it is not there. The plugin
+ * reads its settings from the database row with this UUID (AVideoPlugin::getObjectData()), whatever
+ * that row's name column says.
+ */
+function getPluginUUIDFromCode($pluginName)
+{
+    static $uuids = [];
+    $pluginName = (string) $pluginName;
+    if (!array_key_exists($pluginName, $uuids)) {
+        $uuids[$pluginName] = '';
+        if (class_exists('AVideoPlugin') && method_exists('AVideoPlugin', 'loadPlugin')) {
+            $p = AVideoPlugin::loadPlugin($pluginName);
+            if (is_object($p) && method_exists($p, 'getUUID')) {
+                $uuids[$pluginName] = (string) $p->getUUID();
+            }
+        }
+    }
+    return $uuids[$pluginName];
+}
+
+function isPluginRowForCode($pluginName, $row)
+{
+    $uuid = getPluginUUIDFromCode($pluginName);
+    if ($uuid === '' || empty($row['id'])) {
+        return false;
+    }
+    // Honor the installed UUID collation, including case and padding. Do not use
+    // getPluginByUUID(): its auto-install path can delete the name-selected row.
+    $res = sqlDAL::readSql('SELECT id FROM ' . Plugin::getTableName() . ' WHERE uuid = ? LIMIT 1', 's', [$uuid]);
+    $runtimeRow = sqlDAL::fetchAssoc($res);
+    sqlDAL::close($res);
+    return !empty($runtimeRow['id']) && (int) $runtimeRow['id'] === (int) $row['id'];
+}
+
+/**
+ * Dangerous settings of a plugin database row. The row name can be changed by an admin
+ * (objects/pluginSwitch.json.php), so the row UUID also selects the list (GHSA-9r87-63qx-hmv2).
+ * $uuidOf (name => UUID) defaults to getPluginUUIDFromCode().
+ */
+function getDangerousConfigKeysForPlugin($pluginName, $uuid = '', $uuidOf = null)
+{
+    $keys = getDangerousConfigKeys($pluginName);
+    $uuid = rtrim((string) $uuid, ' ');
+    if ($uuid !== '') {
+        $uuidOf = is_callable($uuidOf) ? $uuidOf : 'getPluginUUIDFromCode';
+        foreach (getDangerousPluginSettings() as $name => $list) {
+            if (strcasecmp(rtrim((string) call_user_func($uuidOf, $name), ' '), $uuid) === 0) {
+                $keys = array_merge($keys, $list);
+            }
+        }
+    }
+    return array_values(array_unique($keys));
+}
+
+/**
  * Returns $submitted with every dangerous setting of $pluginName put back to its value in $stored
  * (or removed, when $stored does not have it, so the plugin default applies). Does nothing unless
  * disableAdvancedConfigurations is on. $changedKeys receives the settings whose submitted value
- * was dropped.
+ * was dropped. $uuid is the plugin row's UUID (see getDangerousConfigKeysForPlugin()).
  */
-function keepStoredDangerousPluginSettings($pluginName, $submitted, $stored, &$changedKeys = [])
+function keepStoredDangerousPluginSettings($pluginName, $submitted, $stored, &$changedKeys = [], $uuid = '', $uuidOf = null)
 {
     $changedKeys = [];
     if (!isAdvancedConfigurationsDisabled() || !is_object($submitted)) {
         return $submitted;
     }
     $result = clone $submitted;
-    foreach (getDangerousConfigKeys($pluginName) as $key) {
+    foreach (getDangerousConfigKeysForPlugin($pluginName, $uuid, $uuidOf) as $key) {
         $hasStored = is_object($stored) && property_exists($stored, $key);
         if (!property_exists($result, $key) && !$hasStored) {
             continue;

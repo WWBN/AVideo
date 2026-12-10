@@ -25,7 +25,7 @@ if (isAdvancedConfigurationsDisabled()) {
     }
     // disableAdvancedConfigurations: settings from getDangerousPluginSettings() keep their stored value.
     $storedData = PluginAbstract::getObjectDataFromDatabase($obj->getUuid());
-    $objectData = keepStoredDangerousPluginSettings($obj->getName(), $objectData, $storedData, $lockedKeys);
+    $objectData = keepStoredDangerousPluginSettings($obj->getName(), $objectData, $storedData, $lockedKeys, $obj->getUuid());
     $_POST['object_data'] = json_encode($objectData);
     if (!empty($lockedKeys)) {
         _error_log('pluginAddDataObject: disableAdvancedConfigurations kept the stored value of ' . $obj->getName() . ': ' . json_encode($lockedKeys), AVideoLog::$SECURITY);
