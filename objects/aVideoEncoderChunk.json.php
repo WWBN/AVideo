@@ -131,6 +131,12 @@ if ($fileId !== '') {
     $chunkIndex  = isset($_GET['chunk']) ? (int) $_GET['chunk'] : 0;
     $totalChunks = isset($_GET['total']) ? max(1, (int) $_GET['total']) : 1;
 
+    // SECURITY REVIEW (2026-12-10): GHSA-25jx-mxj9-jq4m reported that a file_id is not bound to the caller that
+    // started the upload, so another upload-capable account could overwrite chunks of an in-flight upload. NOT a
+    // vulnerability (hardening only) / DO NOT FIX: the Encoder mints file_id with bin2hex(random_bytes(8)) (64 random
+    // bits) and never shows it to other accounts; it only appears in the Encoder/Streamer server logs, and reading those
+    // already requires server access. Binding it to the caller would need new per-upload state shared by the token path
+    // (no database) and the user/pass path. If re-reported, see the full triage in the advisory thread instead of re-patching.
     $putdata = fopen('php://input', 'r');
     $result = EncoderChunkAssembler::commitChunk($tmpDir, $fileId, $chunkIndex, $totalChunks, $putdata, $contentLength, $maxBytes, $maxTotalBytes);
     fclose($putdata);
