@@ -457,11 +457,13 @@ $videoDetails['menus'] = _ob_get_clean();
                 <div class="col-xs-4 col-sm-2 col-lg-2 text-right"><strong><?php echo __("Description"); ?>:</strong></div>
                 <div class="col-xs-8 col-sm-10 col-lg-10 descriptionArea" itemprop="description">
                     <?php
+                    // Timestamps (MM:SS / H:MM:SS) seek the player, as in comments
+                    $descriptionHTML = linkifyTimestamps(Video::htmlDescription($video['description']));
                     if (empty($advancedCustom->disableShowMOreLessDescription)) {
                     ?>
                         <div class="descriptionAreaPreContent">
                             <div class="descriptionAreaContent">
-                                <?php echo Video::htmlDescription($video['description']); ?>
+                                <?php echo $descriptionHTML; ?>
                             </div>
                         </div>
                         <button onclick="$(this).closest('.descriptionArea').toggleClass('expanded');" class="btn btn-xs btn-default descriptionAreaShowMoreBtn" style="display: none; ">
@@ -470,7 +472,7 @@ $videoDetails['menus'] = _ob_get_clean();
                         </button>
                     <?php
                     } else {
-                        echo Video::htmlDescription($video['description']);
+                        echo $descriptionHTML;
                     }
                     ?>
                 </div>
