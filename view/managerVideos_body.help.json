@@ -1,5 +1,35 @@
 [
     {
+        "element": "#managerSearchSlot",
+        "intro": "Find a video by title, description or ID. Search Fields controls which fields are searched.",
+        "position": "bottom"
+    },
+    {
+        "element": "#managerClearFilters",
+        "intro": "Clear the search and all filters, enable all search fields and return to the first page.",
+        "position": "bottom"
+    },
+    {
+        "element": "#grid .content-title-link",
+        "intro": "Read the colored status badge beside each thumbnail: its icon and text identify the video's status. Hover over it for an explanation. Duration appears in the thumbnail's lower corner when available. These badges are informational; use More Options or Bulk actions to change status.",
+        "position": "bottom"
+    },
+    {
+        "element": "#grid .content-details",
+        "intro": "Open Details beside the video's status to expand its owner, category, access groups, formats and storage information below the title. On narrow phones, Details appears as an information icon.",
+        "position": "bottom"
+    },
+    {
+        "element": "#grid .content-actions",
+        "intro": "Edit opens the full video editor. The icons that follow are playback, copying the embed link/code, status, featured placement, likes/dislikes and deletion when available; hover over an icon for its action. More Options (...) is always last: Title and Description is a quick editor for just those fields, plus thumbnails, downloads and enabled plugin tools.",
+        "position": "left"
+    },
+    {
+        "element": "#managerToolsToggle",
+        "intro": "Open the page's More Options for statistics, sorting and administrative tools available to your account.",
+        "position": "bottom"
+    },
+    {
         "element": "#userGroupsButton",
         "intro": "This button allows you to manage User Groups in your platform.",
         "position": "bottom"
@@ -46,7 +76,7 @@
     },
     {
         "element": "#checkBtn",
-        "intro": "This button allows you to select or deselect all videos in the grid manager.",
+        "intro": "Select or deselect all videos on the current page. Individual checkboxes select one video. Selection reveals bulk tools and a count. Changing pages, searching or refreshing clears the selection.",
         "position": "bottom"
     },
     {
@@ -106,7 +136,7 @@
     },
     {
         "element": "#compactMode",
-        "intro": "Enable or disable compact mode to adjust the display of the video list.",
+        "intro": "Compact Mode makes thumbnails and text smaller. Details, PlayLists and More Options remain available.",
         "position": "bottom"
     }
 ]

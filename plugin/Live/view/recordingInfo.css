@@ -1,0 +1,76 @@
+.recording-info-page {
+    padding-top: 0;
+}
+
+.recording-info {
+    padding: 20px;
+    overflow-wrap: anywhere;
+}
+
+.recording-info-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.recording-info-heading > .fas {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 14px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    font-size: 20px;
+}
+
+.recording-info h1 {
+    margin: 0 0 4px;
+    font-size: 22px;
+}
+
+.recording-info-heading p {
+    margin: 0;
+}
+
+.recording-info-close {
+    margin-left: auto;
+    align-self: flex-start;
+    flex-shrink: 0;
+}
+
+.recording-info h2 {
+    font-size: 18px;
+    line-height: 1.4;
+}
+
+.recording-info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 20px 0;
+}
+
+.recording-info-grid > div {
+    padding: 12px;
+    border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+.recording-info-grid dt {
+    font-size: 12px;
+    font-weight: 400;
+    margin-bottom: 8px;
+}
+
+.recording-info-grid dd {
+    font-weight: 600;
+}
+
+@media (max-width: 480px) {
+    .recording-info-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

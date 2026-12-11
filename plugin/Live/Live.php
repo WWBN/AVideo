@@ -1956,8 +1956,9 @@ Click <a href=\"{link}\">here</a> to join our live.";
         if (!User::isAdmin()) {
             return "";
         }
-        $btn = '<div class="clearfix"></div><button type="button" class="btn btn-default btn-light btn-sm btn-xs" onclick="document.location = \\\'' . $global['webSiteRootURL'] . 'plugin/Live/?users_id=\' + row.users_id + \'\\\';" data-row-id="right" ><i class="fa fa-circle"></i> ' . __("Live Info") . '</button>';
-        return $btn;
+        $btn = '<button type="button" class="content-chip content-recording-chip" onclick="avideoModalIframeSmall(\\\'' . $global['webSiteRootURL'] . 'plugin/Live/view/recordingInfo.php?videos_id=\' + Number(row.id) + \'\\\');" title="' . __('View original broadcast information') . '"><i class="fas fa-broadcast-tower text-primary" aria-hidden="true"></i><span>' . __('Live recording') . '</span></button>';
+        // The manager hook is inserted into a JavaScript string with access to its video row.
+        return "' + (Number.isInteger(Number(row.live_transmitions_history_id)) && Number(row.live_transmitions_history_id) > 0 ? '" . $btn . "' : '') + '";
     }
 
     public function getPluginMenu()

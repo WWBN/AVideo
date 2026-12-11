@@ -73,28 +73,6 @@ if (empty($advancedCustom)) {
         margin: 5px 0;
     }
 
-    #grid .tagsInfo span.label:not(.tagTitle) {
-        display: inline-block;
-        width: 70%;
-        text-align: left;
-        border-top-left-radius: 0;
-        border-bottom-left-radius: 0;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-    }
-
-    #grid .tagsInfo span.label.tagTitle {
-        display: inline-block;
-        width: 30%;
-        overflow: hidden;
-        text-align: right;
-        border-top-right-radius: 0;
-        border-bottom-right-radius: 0;
-        border-top-left-radius: 0.25em;
-        border-bottom-left-radius: 0.25em;
-    }
-
     .titleBtn {
         white-space: break-spaces;
         display: flex;
@@ -161,10 +139,6 @@ if (empty($advancedCustom)) {
         font-size: 12px !important;
     }
 
-    body.compact #grid .titleBtn {
-        font-size: 0.8em !important;
-    }
-
     .kv-file-rotate {
         display: none !important;
     }
@@ -186,14 +160,20 @@ if (empty($advancedCustom)) {
     }
     ?>
 </script>
-<div class="container-fluid">
+<div class="container-fluid content-manager">
     <?php
     if (empty($_GET['iframe'])) {
     ?>
         <div class="panel panel-default ">
-            <div class="panel-body">
-
-                <div class="btn-group btn-block">
+            <div class="panel-body content-page-header">
+                <div>
+                <h1 class="content-heading"><?php echo __('My videos'); ?></h1>
+                <p class="text-muted"><?php echo __('Search'); ?>, <?php echo __('Edit'); ?>, <?php echo __('Upload'); ?></p>
+                </div>
+                <div class="content-toolbar content-create-toolbar">
+                    <details class="content-disclosure content-tools">
+                        <summary class="content-chip content-chip-lg" id="managerToolsToggle"><i class="fas fa-sliders-h text-primary" aria-hidden="true"></i><span><?php echo __('More Options'); ?></span></summary>
+                        <div class="content-toolbar content-disclosure-panel">
                     <?php if (Permissions::canAdminVideos()) { ?>
                         <a href="<?php echo $global['webSiteRootURL']; ?>usersGroups" class="btn  btn-sm btn-xs btn-warning" id="userGroupsButton">
                             <span class="fa fa-users"></span> <span class="hidden-md hidden-sm hidden-xs"><?php echo __("User Groups"); ?></span>
@@ -212,12 +192,23 @@ if (empty($advancedCustom)) {
                         </a>
                     <?php } ?>
 
+                    <button class="btn btn-sm btn-default" id="sortVideosButton" onclick="avideoModalIframeFullScreen(webSiteRootURL+'view/managerVideosOrganize.php');">
+                        <i class="fas fa-sort-amount-up-alt"></i> <?php echo __('Sort Videos'); ?>
+                    </button>
+                    <?php if (Permissions::canAdminVideos() && $advancedCustom->videosManegerBulkActionButtons) { ?>
+                        <button class="btn btn-default" id="updateAllUsage">
+                            <i class="fas fa-chart-line"></i> <?php echo __('Update all videos disk usage'); ?>
+                        </button>
+                    <?php } ?>
+                        </div>
+                    </details>
+
                     <form id="formEncoderVideosM" method="post" action="<?php echo $config->getEncoderURL(); ?>" target="encoder">
                         <input type="hidden" name="webSiteRootURL" value="<?php echo $global['webSiteRootURL']; ?>" />
                         <input type="hidden" name="user" value="<?php echo User::getUserName(); ?>" />
                         <input type="hidden" name="pass" value="<?php echo User::getUserPass(); ?>" />
                     </form>
-                    <a href="#" onclick="$('#formEncoderVideosM').submit(); return false;" class="btn btn-sm btn-xs btn-default" id="encodeVideoButton">
+                    <a href="#" onclick="$('#formEncoderVideosM').submit(); return false;" class="btn btn-sm btn-primary" id="encodeVideoButton">
                         <span class="fa fa-cog"></span> <span class="hidden-md hidden-sm hidden-xs"><?php echo empty($advancedCustom->encoderButtonLabel) ? __("Encode video and audio") : __($advancedCustom->encoderButtonLabel); ?></span>
                     </a>
 
@@ -252,17 +243,20 @@ if (empty($advancedCustom)) {
                     }
                     ?>
 
-                    <button class="btn btn-sm btn-xs btn-default" id="sortVideosButton" onclick="avideoModalIframeFullScreen(webSiteRootURL+'view/managerVideosOrganize.php');">
-                        <i class="fas fa-sort-amount-up-alt"></i>
-                        <span class="hidden-md hidden-sm hidden-xs"><?php echo __("Sort Videos"); ?></span>
-                    </button>
                 </div>
 
             </div>
         </div>
-        <div class="panel panel-default">
-            <div class="panel-body"><?php echo AVideoPlugin::getVideoManagerButton(); ?></div>
-        </div>
+        <?php
+        // Plugins echo their buttons (the dispatcher returns nothing): capture them to skip an empty panel.
+        ob_start();
+        AVideoPlugin::getVideoManagerButton();
+        $videoManagerPluginButtons = ob_get_clean();
+        if (trim($videoManagerPluginButtons) !== '') { ?>
+            <div class="panel panel-default content-plugin-panel">
+                <div class="panel-body content-toolbar"><?php echo $videoManagerPluginButtons; ?></div>
+            </div>
+        <?php } ?>
         <small class="text-muted clearfix <?php echo getCSSAnimationClassAndStyle('animate__flipInX'); ?>">
             <?php
             $secondsTotal = getSecondsTotalVideosLength();
@@ -295,118 +289,13 @@ if (empty($advancedCustom)) {
     }
     ?>
     <div class="panel panel-default">
-        <div class="panel-heading">
+        <div class="panel-heading content-filters">
 
-            <div class="btn-group" id="actionButtonsVideoManager">
-                <button class="btn btn-default" id="checkBtn">
-                    <i class="far fa-square" aria-hidden="true" id="chk"></i>
-                </button>
-                <?php if ($advancedCustom->videosManegerBulkActionButtons) {
-                    $categories = Category::getAllCategories(true);
-                    if (!empty($categories)) {
-                        if (empty($advancedCustomUser->userCanNotChangeCategory) || Permissions::canAdminVideos()) { ?>
-                            <div class="btn-group" id="categoriesBtnGroup">
-                                <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" id="categoriesBtn">
-                                    <i class="far fa-object-group"></i>
-                                    <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Categories'); ?></span>
-                                    <span class="caret"></span>
-                                </button>
-                                <ul class="dropdown-menu" role="menu">
-                                    <?php foreach ($categories as $value) {
-                                        echo "<li><a href=\"#\"  onclick=\"changeCategory({$value['id']});return false;\"><i class=\"{$value['iconClass']}\"></i> {$value['hierarchyAndName']}</a></li>";
-                                    } ?>
-                                </ul>
-                            </div>
-                    <?php }
-                    } ?>
+            <div id="managerSearchSlot" class="content-search"></div>
+            <div class="content-toolbar content-filter-toolbar">
 
-                    <div class="btn-group" id="statusBtnGroup">
-                        <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" id="statusBtn">
-                            <i class="far fa-eye"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Status'); ?></span>
-                            <span class="caret"></span>
-                        </button>
-                        <ul class="dropdown-menu" role="menu">
-                            <?php foreach ($statusThatTheUserCanUpdate as $value) {
-                                $statusIndex = $value[0];
-                                $statusColor = $value[1];
-                                echo "<li><a href=\"#\" onclick=\"changeStatus('" . $statusIndex . "'); return false;\" style=\"color: {$statusColor}\">"
-                                    . Video::$statusIcons[$statusIndex] . ' ' . __(Video::$statusDesc[$statusIndex]) . " <span class=\"hidden-xs\">" . __(Video::$statusDescriptions[$statusIndex]) . "</span></a></li>";
-                            } ?>
-                        </ul>
-                    </div>
-
-                    <?php if (empty($advancedCustomUser->userCanNotChangeUserGroup) || Permissions::canAdminVideos()) {
-                        $userGroups = UserGroups::getAllUsersGroups(); ?>
-
-                        <div class="btn-group" id="addUserGroupBtnGroup">
-                            <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" id="addUserGroupBtn">
-                                <i class="fas fa-users"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Add User Group'); ?></span>
-                                <span class="caret"></span>
-                            </button>
-                            <ul class="dropdown-menu" role="menu">
-                                <?php foreach ($userGroups as $value) { ?>
-                                    <li>
-                                        <a href="#" onclick="userGroupSave(<?php echo $value['id']; ?>, 1); return false;">
-                                            <span class="fa fa-lock"></span>
-                                            <span class="label label-info"><?php echo $value['total_users'] . " "; ?><?php echo __("Users linked"); ?></span>
-                                            <?php echo htmlspecialchars($value['group_name'], ENT_QUOTES, 'UTF-8'); ?>
-                                        </a>
-                                    </li>
-                                <?php } ?>
-                            </ul>
-                        </div>
-
-                        <div class="btn-group" id="removeUserGroupBtnGroup">
-                            <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" id="removeUserGroupBtn">
-                                <i class="fas fa-user-slash"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Remove User Group'); ?></span>
-                                <span class="caret"></span>
-                            </button>
-                            <ul class="dropdown-menu" role="menu">
-                                <?php foreach ($userGroups as $value) { ?>
-                                    <li>
-                                        <a href="#" onclick="userGroupSave(<?php echo $value['id']; ?>, 0); return false;">
-                                            <span class="fa fa-lock"></span>
-                                            <span class="label label-info"><?php echo $value['total_users'] . " " . __("Users linked"); ?></span>
-                                            <?php echo htmlspecialchars($value['group_name'], ENT_QUOTES, 'UTF-8'); ?>
-                                        </a>
-                                    </li>
-                                <?php } ?>
-                            </ul>
-                        </div>
-                    <?php } ?>
-
-                    <?php if (empty($advancedCustom->disableVideoSwap) && (empty($advancedCustom->makeSwapVideosOnlyForAdmin) || Permissions::canAdminVideos())) { ?>
-                        <button class="btn btn-primary" id="swapBtn">
-                            <i class="fas fa-random"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Swap Video File'); ?></span>
-                        </button>
-                    <?php } ?>
-
-                    <?php if (Permissions::canAdminVideos()) { ?>
-                        <button class="btn btn-primary" id="updateAllUsage">
-                            <i class="fas fa-chart-line"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Update all videos disk usage'); ?></span>
-                        </button>
-                    <?php } ?>
-
-                    <?php if (AVideoPlugin::isEnabledByName('CDN') && CDN::userCanMoveVideoStorage()) {
-                        include $global['systemRootPath'] . 'plugin/CDN/Storage/getVideoManagerButton.php';
-                    } ?>
-
-                    <button class="btn btn-danger" id="deleteBtn">
-                        <i class="fa fa-trash" aria-hidden="true"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Delete'); ?></span>
-                    </button>
-                <?php } ?>
-            </div>
-
-            <div class="pull-right">
-                <?php
-                echo getTourHelpButton('view/managerVideos_body.help.json', 'btn btn-default', false);
-                ?>
-            </div>
-        </div>
-        <div class="panel-heading clearfix">
-
-            <div class="btn-group pull-right" id="filterDateButtonsVideoManager" style="margin-left: 10px;">
-                <input type="text" id="dateRangeFilter" class="form-control" placeholder="<?php echo __('Filter by Date Range'); ?>" style="width: 200px;">
+            <div class="btn-group pull-right" id="filterDateButtonsVideoManager">
+                <input type="text" id="dateRangeFilter" class="form-control" aria-label="<?php echo __('Filter by Date Range'); ?>" placeholder="<?php echo __('Filter by Date Range'); ?>">
             </div>
 
             <div class="btn-group pull-right" id="filterButtonsVideoManagerCategory">
@@ -572,7 +461,7 @@ if (empty($advancedCustom)) {
                     $gridToggleableColumns['isChannelSuggested'] = __('Pin On Channel');
                     $gridToggleableColumns['filesize'] = __('Size');
                     $gridToggleableColumns['created'] = __('Created');
-                    $gridColumnsRevealedByDefault = ['duration', 'views_count', 'total_seconds_watching', 'isSuggested', 'isChannelSuggested', 'filesize', 'created'];
+                    $gridColumnsRevealedByDefault = ['views_count', 'filesize', 'created'];
                     foreach ($gridToggleableColumns as $colName => $label) {
                         $checked = in_array($colName, $gridColumnsRevealedByDefault) ? 'checked' : '';
                     ?>
@@ -589,13 +478,21 @@ if (empty($advancedCustom)) {
                     ?>
                 </ul>
             </div>
-            <button type="button" class="btn btn-default pull-right" id="gridRefreshButton" title="<?php echo __('Refresh'); ?>">
+
+            <button type="button" class="btn btn-default hidden" id="managerClearFilters">
+                <i class="fas fa-times" aria-hidden="true"></i> <?php echo __('Clear filters'); ?>
+            </button>
+            </div>
+            <div class="content-view-controls">
+            <button type="button" class="btn btn-default" id="gridRefreshButton" title="<?php echo __('Refresh'); ?>">
                 <i class="fas fa-sync"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Refresh'); ?></span>
             </button>
-            <div class="material-switch pull-right" style="margin-right: 20px; margin-top: 10px;">
+            <div class="material-switch content-compact-toggle">
                 <?php echo __('Compact Mode'); ?>
                 <input class="" data-toggle="toggle" type="checkbox" id="compactMode">
-                <label for="compactMode" class="label-success" style="margin-left: 10px;"></label>
+                <label for="compactMode" class="label-success"></label>
+            </div>
+            <?php echo getTourHelpButton('view/managerVideos_body.help.json', 'btn btn-default', false); ?>
             </div>
 
             <script>
@@ -619,7 +516,123 @@ if (empty($advancedCustom)) {
                 });
             </script>
         </div>
-        <div class="panel-body">
+        <div class="panel-heading content-toolbar content-bulk-toolbar">
+
+            <div class="content-toolbar" id="actionButtonsVideoManager">
+                <button type="button" class="btn btn-default" id="checkBtn" aria-pressed="false">
+                    <i class="far fa-square" aria-hidden="true" id="chk"></i>
+                </button>
+                <span class="content-selection" id="managerSelectionCount" role="status" aria-live="polite"></span>
+                <span class="text-muted content-selection-hint"><?php echo __('Bulk actions'); ?></span>
+                <?php if ($advancedCustom->videosManegerBulkActionButtons) {
+                    $categories = Category::getAllCategories(true);
+                    if (!empty($categories)) {
+                        if (empty($advancedCustomUser->userCanNotChangeCategory) || Permissions::canAdminVideos()) { ?>
+                            <div class="btn-group" id="categoriesBtnGroup">
+                                <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" id="categoriesBtn">
+                                    <i class="far fa-object-group"></i>
+                                    <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Categories'); ?></span>
+                                    <span class="caret"></span>
+                                </button>
+                                <ul class="dropdown-menu" role="menu">
+                                    <?php foreach ($categories as $value) {
+                                        echo "<li><a href=\"#\"  onclick=\"changeCategory({$value['id']});return false;\"><i class=\"{$value['iconClass']}\"></i> {$value['hierarchyAndName']}</a></li>";
+                                    } ?>
+                                </ul>
+                            </div>
+                    <?php }
+                    } ?>
+
+                    <div class="btn-group" id="statusBtnGroup">
+                        <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" id="statusBtn">
+                            <i class="far fa-eye"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Status'); ?></span>
+                            <span class="caret"></span>
+                        </button>
+                        <ul class="dropdown-menu" role="menu">
+                            <?php foreach ($statusThatTheUserCanUpdate as $value) {
+                                $statusIndex = $value[0];
+                                $statusColor = $value[1];
+                                echo "<li><a href=\"#\" onclick=\"changeStatus('" . $statusIndex . "'); return false;\" style=\"color: {$statusColor}\">"
+                                    . Video::$statusIcons[$statusIndex] . ' ' . __(Video::$statusDesc[$statusIndex]) . " <span class=\"hidden-xs\">" . __(Video::$statusDescriptions[$statusIndex]) . "</span></a></li>";
+                            } ?>
+                        </ul>
+                    </div>
+
+                    <?php if (empty($advancedCustomUser->userCanNotChangeUserGroup) || Permissions::canAdminVideos()) {
+                        $userGroups = UserGroups::getAllUsersGroups(); ?>
+
+                        <div class="btn-group" id="addUserGroupBtnGroup">
+                            <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" id="addUserGroupBtn">
+                                <i class="fas fa-users"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Add User Group'); ?></span>
+                                <span class="caret"></span>
+                            </button>
+                            <ul class="dropdown-menu" role="menu">
+                                <?php foreach ($userGroups as $value) { ?>
+                                    <li>
+                                        <a href="#" onclick="userGroupSave(<?php echo $value['id']; ?>, 1); return false;">
+                                            <span class="fa fa-lock"></span>
+                                            <span class="label label-info"><?php echo $value['total_users'] . " "; ?><?php echo __("Users linked"); ?></span>
+                                            <?php echo htmlspecialchars($value['group_name'], ENT_QUOTES, 'UTF-8'); ?>
+                                        </a>
+                                    </li>
+                                <?php } ?>
+                            </ul>
+                        </div>
+
+                        <div class="btn-group" id="removeUserGroupBtnGroup">
+                            <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" id="removeUserGroupBtn">
+                                <i class="fas fa-user-slash"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Remove User Group'); ?></span>
+                                <span class="caret"></span>
+                            </button>
+                            <ul class="dropdown-menu" role="menu">
+                                <?php foreach ($userGroups as $value) { ?>
+                                    <li>
+                                        <a href="#" onclick="userGroupSave(<?php echo $value['id']; ?>, 0); return false;">
+                                            <span class="fa fa-lock"></span>
+                                            <span class="label label-info"><?php echo $value['total_users'] . " " . __("Users linked"); ?></span>
+                                            <?php echo htmlspecialchars($value['group_name'], ENT_QUOTES, 'UTF-8'); ?>
+                                        </a>
+                                    </li>
+                                <?php } ?>
+                            </ul>
+                        </div>
+                    <?php } ?>
+
+                    <?php if (empty($advancedCustom->disableVideoSwap) && (empty($advancedCustom->makeSwapVideosOnlyForAdmin) || Permissions::canAdminVideos())) { ?>
+                        <button class="btn btn-primary" id="swapBtn">
+                            <i class="fas fa-random"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Swap Video File'); ?></span>
+                        </button>
+                    <?php } ?>
+
+                    <?php if (!empty($_GET['iframe']) && Permissions::canAdminVideos()) { ?>
+                        <button class="btn btn-default" id="updateAllUsage">
+                            <i class="fas fa-chart-line"></i> <?php echo __('Update all videos disk usage'); ?>
+                        </button>
+                    <?php } ?>
+
+                    <?php if (AVideoPlugin::isEnabledByName('CDN') && CDN::userCanMoveVideoStorage()) {
+                        include $global['systemRootPath'] . 'plugin/CDN/Storage/getVideoManagerButton.php';
+                    } ?>
+
+                    <button class="btn btn-danger" id="deleteBtn">
+                        <i class="fa fa-trash" aria-hidden="true"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Delete'); ?></span>
+                    </button>
+                <?php } ?>
+            </div>
+
+            <div id="managerPageSizeSlot" class="content-page-size"></div>
+        </div>
+        <div class="panel-body content-list">
+            <div class="form-group visible-xs-block">
+                <label for="managerSortOrder"><?php echo __('Sort by'); ?></label>
+                <select id="managerSortOrder" class="form-control">
+                    <option value="" disabled><?php echo __('Sort by'); ?></option>
+                    <option value="created:desc" selected><?php echo __('Created'); ?> ↓</option>
+                    <option value="created:asc"><?php echo __('Created'); ?> ↑</option>
+                    <option value="title:asc"><?php echo __('Title'); ?> A–Z</option>
+                    <option value="title:desc"><?php echo __('Title'); ?> Z–A</option>
+                </select>
+            </div>
             <div id="managerLoadError" class="alert alert-warning hidden" role="alert">
                 <?php echo __('An error occurred'); ?>
                 <button type="button" class="btn btn-default btn-sm" onclick="$('#grid').bootgrid('reload');"><?php echo __('Try again'); ?></button>
@@ -631,7 +644,6 @@ if (empty($advancedCustom)) {
                     <tr>
                         <th class="" data-width="25px"></th>
                         <th data-column-id="title" class="" data-width="200px"><?php echo __("Title"); ?></th>
-                        <th data-column-id="tags" class="hidden-md hidden-sm hidden-xs" data-sortable="false" data-width="300px"><?php echo __("Tags"); ?></th>
                         <th data-column-id="sites_id" class="hidden-xs" data-width="50px">
                             <?php echo '<i class="fas fa-hdd" aria-hidden="true" data-placement="top" data-toggle="tooltip" title="' . __("Storage") . '"></i>'; ?>
                         </th>
@@ -645,7 +657,7 @@ if (empty($advancedCustom)) {
                             <?php echo '<i class="fas fa-stopwatch" aria-hidden="true" data-placement="top" data-toggle="tooltip" title="' . __("Duration") . '"></i>'; ?>
                         </th>
                         <th data-column-id="views_count" class="hidden-md hidden-sm hidden-xs" data-width="50px">
-                            <?php echo '<i class="fas fa-eye" aria-hidden="true" data-placement="top" data-toggle="tooltip" title="' . __("Views") . '"></i>'; ?>
+                            <?php echo __('Views'); ?>
                         </th>
                         <th data-column-id="total_seconds_watching" class="hidden-sm hidden-xs" data-width="100px">
                             <?php echo '<i class="fas fa-stopwatch" aria-hidden="true" data-placement="top" data-toggle="tooltip" title="' . __("Time Watching") . '"></i>'; ?>
@@ -664,7 +676,7 @@ if (empty($advancedCustom)) {
                         </th>
                         <th data-column-id="filesize" class="hidden-md hidden-sm hidden-xs" data-width="100px"><?php echo __("Size"); ?></th>
                         <th data-column-id="created" class="hidden-sm hidden-xs" data-width="150px"><?php echo __("Created"); ?></th>
-                        <th data-column-id="commands" class="controls" data-sortable="false" data-width="200px"></th>
+                        <th data-column-id="commands" class="controls" data-sortable="false" data-width="200px"><?php echo __('Actions'); ?></th>
                     </tr>
                 </thead>
             </table>
@@ -1686,6 +1698,12 @@ if (empty($advancedCustom->disableHTMLDescription)) {
             var all = boxes.length > 0 && checked === boxes.length;
             $('#chk').toggleClass('fa-check-square', all).toggleClass('fa-square', !all);
             $('#checkBtn').attr('aria-pressed', all ? 'true' : 'false');
+            $('#managerSelectionCount').text(checked + ' ' + __('Selected'));
+            $('#actionButtonsVideoManager').toggleClass('has-selection', checked > 0);
+            $('#grid .checkboxVideo').each(function() {
+                $(this).closest('tr').toggleClass('info', this.checked);
+            });
+            $('#categoriesBtn, #statusBtn, #addUserGroupBtn, #removeUserGroupBtn, #swapBtn, #deleteBtn').prop('disabled', checked === 0);
         }
         $('#checkBtn').attr('title', __('Select All')).on('click', function() {
             var boxes = $('#grid .checkboxVideo');
@@ -1694,6 +1712,35 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         });
         $('#grid').on('change', '.checkboxVideo', updateManagerSelection);
         $('.searchFieldsNames').on('change', function() {
+            reloadGridAfterFilterChange();
+        });
+        var managerFilterDefaults = {};
+        $('.activeFilterCategory, .activeFilter, .activeTypeFilter, .activeOwnerFilter').each(function() {
+            managerFilterDefaults[this.className] = this.innerHTML;
+        });
+        function updateManagerFilters() {
+            var tableSearch = $.fn.DataTable.isDataTable('#grid') ? $('#grid').DataTable().search() : '';
+            var changedFields = $('.searchFieldsNames').toArray().some(function(input) {
+                return !input.checked;
+            });
+            $('#managerClearFilters').toggleClass('hidden', !(filterStatus || filterType || filterCategory || filterOnlyMyVideos || filterDateRange || tableSearch || changedFields));
+            $('#filterButtonsVideoManagerCategory > button').toggleClass('btn-info', !!filterCategory);
+            $('#filterButtonsVideoManager button').toggleClass('btn-info', !!filterStatus);
+            $('#filterTypeButtonsVideoManager button').toggleClass('btn-info', !!filterType);
+            $('#filterOwnerButtonsVideoManager button').toggleClass('btn-info', !!filterOnlyMyVideos);
+        }
+        $('#managerClearFilters').on('click', function() {
+            filterStatus = filterType = filterCategory = filterDateRange = '';
+            filterOnlyMyVideos = 0;
+            $('.activeFilterCategory, .activeFilter, .activeTypeFilter, .activeOwnerFilter').each(function() {
+                this.innerHTML = managerFilterDefaults[this.className];
+            });
+            $('.searchFieldsNames').each(function() { this.checked = true; });
+            var dateInput = document.getElementById('dateRangeFilter');
+            if (dateInput._flatpickr) { dateInput._flatpickr.clear(false); }
+            $('#searchCategory').val('').trigger('input');
+            $('#grid').DataTable().search('');
+            $('#managerSearchSlot input').val('');
             reloadGridAfterFilterChange();
         });
         $("#deleteBtn").click(function() {
@@ -1833,6 +1880,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         // Assigned on window because the category/status/type filter dropdowns call this from a plain
         // HTML onclick="" attribute, which runs in global scope, not inside this $(document).ready closure.
         window.reloadGridAfterFilterChange = function() {
+            updateManagerFilters();
             if ($.fn.DataTable.isDataTable('#grid')) {
                 $('#grid').DataTable().page(0).ajax.reload(null, false);
             } else {
@@ -1862,7 +1910,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                     }
                     ?>
 
-                    var editBtn = '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.id + '" data-toggle="tooltip" title="<?php echo str_replace("'", "\\'", __("Edit")); ?>"><i class="fa-solid fa-pen-to-square"></i></button>'
+                    var editBtn = '<button type="button" class="btn btn-xs btn-primary command-edit content-action-primary" data-row-id="' + row.id + '" data-toggle="tooltip" title="<?php echo str_replace("'", "\\'", __("Edit")); ?>"><i class="fa-solid fa-pen-to-square"></i> <?php echo str_replace("'", "\\'", __("Edit")); ?></button>'
                     var deleteBtn = '<button type="button" class="btn btn-default btn-xs command-delete"  data-row-id="' + row.id + '"  data-toggle="tooltip" title="<?php echo str_replace("'", "\\'", __("Delete")); ?>"><i class="fa fa-trash"></i></button>';
 
                     <?php
@@ -1956,7 +2004,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                     if (<?php echo $ifCondition; ?>) {
                         eval('if(typeof statusBtn_' + row.status + ' !== "undefined"){status = statusBtn_' + row.status + ';}else if("h"=="' + row.status + '"){status = \'<button type="button" class="btn btn-danger btn-xs command-releaseNow" data-row-id="' + row.id + '" data-toggle="tooltip" title="Release now"><i class="fas fa-check"></i></button>\';}else{status = ""}');
                     } else {
-                        return editBtn + deleteBtn + '<!-- Complete menu hidden: video status "' + row.status + '" is not in statusThatShowTheCompleteMenu (<?php echo implode(",", $statusThatShowTheCompleteMenu); ?>) -->';
+                        return '<div class="content-actions">' + editBtn + deleteBtn + '</div><!-- Complete menu hidden: video status "' + row.status + '" is not in statusThatShowTheCompleteMenu (<?php echo implode(",", $statusThatShowTheCompleteMenu); ?>) -->';
                     }
 
                     var nextIsSet = '';
@@ -1999,17 +2047,27 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                     ?>
                     var playBtn = '<button type="button" class="btn btn-default btn-xs"  onclick="avideoModalIframe(\'' + row.embedlink + '\')"  data-toggle="tooltip" title="<?php echo __('Play'); ?>"><span class="fas fa-play" aria-hidden="true"></span></button>';
 
-                    var _edit = '<button type="button" class="btn btn-default btn-block btn-sm btn-xs edit-simple" onclick="avideoModalIframe(webSiteRootURL +\'view/managerVideosLight.php?videos_id=' + row.id + '\')"   data-toggle="tooltip" title="<?php echo __('Title and Description'); ?>"><i class="fas fa-edit"></i> <?php echo __('Title and Description'); ?></button>';
+                    // One primary Edit (the full editor, like YouTube Studio's Details); the quick title/description
+                    // editor lives in the "More Options" menu. When hideEditAdvancedFromVideosManager hides the full
+                    // editor from this user, the quick editor becomes the primary Edit instead.
+                    var quickEditURL = webSiteRootURL + 'view/managerVideosLight.php?videos_id=' + row.id;
+                    var primaryEditBtn = editBtn;
+                    var _edit = '<button type="button" class="btn btn-default btn-sm btn-xs btn-block edit-simple" onclick="avideoModalIframe(\'' + quickEditURL + '\')"><i class="fas fa-heading"></i> <?php echo __('Title and Description'); ?></button>';
+                    <?php if (!empty($advancedCustom->hideEditAdvancedFromVideosManager) && !User::isAdmin()) { ?>
+                        primaryEditBtn = '<button type="button" class="btn btn-primary btn-xs edit-simple content-action-primary" onclick="avideoModalIframe(\'' + quickEditURL + '\')" data-toggle="tooltip" title="<?php echo __('Title and Description'); ?>"><i class="fa-solid fa-pen-to-square"></i> <?php echo __('Edit'); ?></button>';
+                        _edit = '';
+                    <?php } ?>
                     var _thumbnail = '<button type="button" class="btn btn-default btn-block btn-sm btn-xs edit-thumbs" onclick="avideoModalIframe(webSiteRootURL +\'view/managerVideosLight.php?image=1&videos_id=' + row.id + '\')"   data-toggle="tooltip" title="<?php echo __('Custom Thumbnail'); ?>"><i class="far fa-image"></i> <?php echo __('Custom Thumbnail'); ?></button>';
                     var _download = '';
                     if (downloadhighest) {
                         _download = '<a href=' + downloadhighest + ' class="btn btn-default btn-sm btn-xs  btn-block downloadhigest" data-toggle="tooltip" title="<?php echo __('Download'); ?>"><i class="fas fa-download"></i> <?php echo __('Download'); ?></a>';
                     }
 
-                    var bigButtons = _edit + _thumbnail + _download;
-
                     var menuDebugComment = menuDebug.length ? ('<!-- ' + menuDebug.join(' | ') + ' -->') : '';
-                    return '<div class="scrollIfCompact"><div class="text-nowrap">' + playBtn + embedBtn + editBtn + deleteBtn + status + suggestBtn + editLikes + '</div>' + bigButtons + pluginsButtons + download + nextIsSet + menuDebugComment + '</div>';
+                    return '<div class="content-actions">' + primaryEditBtn + playBtn + embedBtn + status + suggestBtn + editLikes + deleteBtn +
+                        '<details class="content-disclosure"><summary class="content-chip content-action-menu" aria-label="' + __('More Options') + '" title="' + __('More Options') + '"><i class="fas fa-ellipsis-h text-primary" aria-hidden="true"></i></summary>' +
+                        '<div class="content-disclosure-panel">' +
+                        _edit + _thumbnail + _download + pluginsButtons + download + nextIsSet + menuDebugComment + '</div></details></div>';
                 },
                 "tags": function(column, row) {
                     var tags = '';
@@ -2020,7 +2078,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                     ?>
                         var channelURL = webSiteRootURL + "view/channel.php?";
                         channelURL = addQueryStringParameter(channelURL, 'channel_users_id', row.users_id);
-                        tags += "<div class=\"clearfix\"></div><span class='label label-primary  tagTitle'><?php echo __("Owner") . ":"; ?> </span><span class=\"label label-default \"><a href=\"" + channelURL + "\" target=\"_blank\" style=\"color: #FFF;\">" + row.user + "</a></span>";
+                        tags += "<div class=\"clearfix\"></div><span class='label label-primary  tagTitle'><?php echo __("Owner") . ":"; ?> </span><span class=\"label label-default \"><a href=\"" + channelURL + "\" target=\"_blank\" class=\"content-detail-link\">" + row.user + "</a></span>";
                     <?php
                     }
                     ?>
@@ -2063,7 +2121,10 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                         }, 1000);
                     }
 
-                    return '<div class="tagsContainer scrollIfCompact">' + tags + '</div>';
+                    var summary = $('<summary>').addClass('content-chip').attr('title', __('Details'))
+                        .append('<i class="fas fa-info text-primary" aria-hidden="true"></i>', $('<span>').text(__('Details')))[0].outerHTML;
+                    return '<details class="content-disclosure content-details tagsInfo">' + summary +
+                        '<span class="content-chip-badge">#' + parseInt(row.id, 10) + '</span></summary><div class="content-disclosure-panel tagsContainer">' + tags + '</div></details>';
                 },
                 "filesize": function(column, row) {
                     return formatFileSize(row.filesize);
@@ -2102,8 +2163,8 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                     return suggestBtn;
                 },
                 "checkbox": function(column, row) {
-                    var tags = "<input type='checkbox' name='checkboxVideo' class='checkboxVideo' value='" + row.id + "'>";
-                    return tags;
+                    return $('<input>').attr({type: 'checkbox', name: 'checkboxVideo', 'class': 'checkboxVideo',
+                        'aria-label': __('Select') + ' #' + row.id, value: row.id})[0].outerHTML;
                 },
                 "total_seconds_watching": function(column, row) {
                     return '<small style="white-space: normal;">' +
@@ -2146,7 +2207,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                     <?php
                     if (AVideoPlugin::isEnabledByName('PlayLists')) {
                     ?>
-                        var playList = "<hr class='hideIfCompact'><div class='videoPlaylist hideIfCompact' videos_id='" + row.id + "' id='videoPlaylist" + row.id + "' style='height:200px; overflow-y: scroll; padding:10px 5px;'></div>";
+                        var playList = "<details class='content-disclosure'><summary class='content-chip'><i class='fas fa-list-ul text-primary' aria-hidden='true'></i><span>" + __('PlayLists') + "</span></summary><div class='content-disclosure-panel videoPlaylist' videos_id='" + row.id + "' id='videoPlaylist" + row.id + "'></div></details>";
                     <?php
                     } else {
                     ?>
@@ -2156,8 +2217,53 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                     ?>
                     //img = img + '<div class="hidden-md hidden-lg"><i class="fas fa-stopwatch"></i> ' + row.duration + '</div>';
                     var pluginsButtons = '<?php echo AVideoPlugin::getVideosManagerListButtonTitle(); ?>';
-                    var buttonTitleLink = '<a href="' + row.link + '" class="btn btn-default btn-block titleBtn" style="overflow: hidden;" target="_top">' + img + '<br>' + type + row.title + '</a>';
-                    return '<div>' + buttonTitleLink + tags + "<div class='clearfix hideIfCompact'></div><div class='gridYTPluginButtons hideIfCompact'>" + yt + pluginsButtons + "</div>" + playList + '</div>';
+                    // Raw translations: .text() escapes them, while __() without allowHTML would show "&apos;" literally.
+                    var statusLabels = <?php echo json_encode(array_map(function ($statusText) {
+                        return __($statusText, true);
+                    }, Video::$statusDesc), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+                    var statusIcons = <?php echo json_encode(Video::$statusIcons, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+                    var statusDescriptions = <?php echo json_encode(array_map(function ($statusText) {
+                        return __($statusText, true);
+                    }, Video::$statusDescriptions), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+                    var statusTones = <?php echo json_encode([
+                        Video::STATUS_ACTIVE => 'success',
+                        Video::STATUS_ACTIVE_AND_ENCODING => 'processing',
+                        Video::STATUS_ENCODING => 'processing',
+                        Video::STATUS_DOWNLOADING => 'processing',
+                        Video::STATUS_TRANFERING => 'processing',
+                        Video::STATUS_SCHEDULED_RELEASE_DATE => 'scheduled',
+                        Video::STATUS_UNLISTED => 'restricted',
+                        Video::STATUS_UNLISTED_BUT_SEARCHABLE => 'restricted',
+                        Video::STATUS_FANS_ONLY => 'restricted',
+                        Video::STATUS_UNPUBLISHED => 'pending',
+                        Video::STATUS_RECORDING => 'danger',
+                        Video::STATUS_ENCODING_ERROR => 'danger',
+                        Video::STATUS_BROKEN_MISSING_FILES => 'danger',
+                    ]); ?>;
+                    var statusLabel = statusLabels[row.status] || row.status || '';
+                    var statusIcon = $(statusIcons[row.status] || '<i class="fas fa-question-circle"></i>')
+                        .removeAttr('style').attr('aria-hidden', 'true');
+                    // Distinguish direct-link access from public visibility at a glance.
+                    if (row.status === <?php echo json_encode(Video::STATUS_UNLISTED); ?>) {
+                        statusIcon.attr('class', 'fas fa-link');
+                    }
+                    var metadata = $('<span>').addClass('video-status-badge video-status-' + (statusTones[row.status] || 'neutral'))
+                        .attr('title', statusDescriptions[row.status] || statusLabel)
+                        .append(statusIcon, $('<span>').text(statusLabel))[0].outerHTML;
+                    var duration = '';
+                    if (row.duration && /[1-9]/.test(row.duration)) {
+                        var durationText = String(row.duration).replace(/^00:/, '').replace(/^0(?=\d:)/, '');
+                        duration = $('<span>').addClass('video-duration-badge')
+                            .attr('aria-label', __('Duration') + ': ' + row.duration)
+                            .attr('title', __('Duration') + ': ' + row.duration)
+                            .append('<i class="far fa-clock" aria-hidden="true"></i>', $('<span>').text(durationText))[0].outerHTML;
+                    }
+                    img = $(img).removeAttr('style').removeClass('img-thumbnail pull-left').attr('alt', '')[0].outerHTML;
+                    var preview = $('<a>').addClass('video-preview').attr({href: row.link, target: '_top',
+                        'aria-label': $('<span>').html(row.title).text()}).append(img + duration)[0].outerHTML;
+                    var buttonTitleLink = '<a href="' + row.link + '" class="titleBtn content-title-link" target="_top">' + type + row.title + '</a>';
+                    return '<div class="content-item">' + preview + '<div class="video-summary">' + buttonTitleLink +
+                        '<div class="content-item-tools">' + metadata + "<div class='gridYTPluginButtons'>" + yt + pluginsButtons + '</div>' + videoManagerFormatters.tags(null, row) + playList + '</div>' + tags + '</div></div>';
                 }
         };
 
@@ -2166,7 +2272,6 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         // own visible:false instead - a <th>-only inline style leaves the matching <td> visible in every row,
         // which is what was throwing the header/data columns out of alignment.
         var gridColumns = [];
-        var gridColumnsRevealAfterLoad = []; // indexes shown 1s after load, replacing the old $('.showOnGridDone').fadeIn()
         var gridColumnIndexByName = {}; // used by the "Columns" show/hide dropdown
         function pushGridColumn(name, def) {
             gridColumns.push(def);
@@ -2175,26 +2280,20 @@ if (empty($advancedCustom->disableHTMLDescription)) {
             }
         }
         pushGridColumn(null, { data: null, orderable: false, className: '', width: '25px', render: function(data, type, row) { return videoManagerFormatters.checkbox(null, row); } });
-        pushGridColumn('title', { data: 'title', className: '', width: '200px', render: function(data, type, row) { return videoManagerFormatters.titleTag(null, row); } });
-        pushGridColumn(null, { data: null, orderable: false, className: 'hidden-md hidden-sm hidden-xs tagsInfo', width: '300px', render: function(data, type, row) { return videoManagerFormatters.tags(null, row); } });
+        pushGridColumn('title', { data: 'title', className: '', width: '40%', render: function(data, type, row) { return videoManagerFormatters.titleTag(null, row); } });
         pushGridColumn('sites_id', { data: 'sites_id', visible: false, className: 'hidden-xs', width: '50px', render: function(data, type, row) { return videoManagerFormatters.sites_id(null, row); } });
         pushGridColumn('likes', { data: 'likes', visible: false, className: 'hidden-md hidden-sm hidden-xs', width: '50px' });
         pushGridColumn('dislikes', { data: 'dislikes', visible: false, className: 'hidden-md hidden-sm hidden-xs', width: '50px' });
         pushGridColumn('duration', { data: 'duration', visible: false, className: 'hidden-md hidden-sm hidden-xs', width: '80px' });
-        gridColumnsRevealAfterLoad.push(gridColumns.length - 1);
         pushGridColumn('views_count', { data: 'views_count', visible: false, className: 'hidden-md hidden-sm hidden-xs', width: '50px', render: function(data, type, row) { return videoManagerFormatters.views_count(null, row); } });
-        gridColumnsRevealAfterLoad.push(gridColumns.length - 1);
         pushGridColumn('total_seconds_watching', { data: 'total_seconds_watching', visible: false, className: 'hidden-sm hidden-xs', width: '100px', render: function(data, type, row) { return videoManagerFormatters.total_seconds_watching(null, row); } });
-        gridColumnsRevealAfterLoad.push(gridColumns.length - 1);
         <?php if (Permissions::canAdminVideos()) { ?>
         pushGridColumn('isSuggested', { data: 'isSuggested', visible: false, className: 'hidden-xs', width: '42px', render: function(data, type, row) { return videoManagerFormatters.isSuggested(null, row); } });
-        gridColumnsRevealAfterLoad.push(gridColumns.length - 1);
         <?php } ?>
         pushGridColumn('isChannelSuggested', { data: 'isChannelSuggested', visible: false, className: 'hidden-xs', width: '42px', render: function(data, type, row) { return videoManagerFormatters.isChannelSuggested(null, row); } });
-        gridColumnsRevealAfterLoad.push(gridColumns.length - 1);
         pushGridColumn('filesize', { data: 'filesize', className: 'hidden-md hidden-sm hidden-xs', width: '100px', render: function(data, type, row) { return videoManagerFormatters.filesize(null, row); } });
         pushGridColumn('created', { data: 'created', className: 'hidden-sm hidden-xs', width: '150px' });
-        pushGridColumn(null, { data: null, orderable: false, className: 'controls', width: '200px', render: function(data, type, row) { return videoManagerFormatters.commands(null, row); } });
+        pushGridColumn(null, { data: null, orderable: false, className: 'controls', width: '220px', render: function(data, type, row) { return videoManagerFormatters.commands(null, row); } });
         var createdColumnIndex = gridColumns.length - 2; // "created" is always the column right before "commands"
 
         // $('#grid').bootgrid('reload'|'getCurrentRows'|'getCurrentPage'|'search', ...) calls (this page,
@@ -2230,6 +2329,14 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                 zeroRecords: __("No results found!"),
                 loadingRecords: __("Loading..."),
                 search: __("Search"),
+                searchPlaceholder: __("Title") + ', ' + __("Description") + ', ID',
+            },
+            initComplete: function() {
+                var gridControlsRow = $('#grid_wrapper .dataTables_filter').closest('.row');
+                $('#grid_wrapper .dataTables_filter').appendTo('#managerSearchSlot');
+                $('#grid_wrapper .dataTables_length').appendTo('#managerPageSizeSlot');
+                gridControlsRow.addClass('hidden');
+                updateManagerFilters();
             },
             // bridges the existing bootgrid-shaped JSON from objects/videos.json.php (current/rowCount/total/rows)
             // into what DataTables expects, so the endpoint (also used by the Encoder and video autocompletes) stays untouched
@@ -2265,6 +2372,16 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         $('#gridRefreshButton').on('click', function() {
             $('#grid').bootgrid('reload');
         });
+        $('#managerSortOrder').on('change', function() {
+            var sort = this.value.split(':');
+            var index = gridColumnIndexByName[sort[0]];
+            if (typeof index !== 'undefined') {
+                $('#grid').DataTable().order([[index, sort[1]]]).draw();
+            }
+        });
+        // DataTables itself syncs the relocated search field on search.dt (skipping it while focused, so typing
+        // is never overwritten); this only refreshes the Clear filters button.
+        $('#grid').on('search.dt', updateManagerFilters);
 
         // Delegated (bound once): the Suggested/Pin On Channel columns start hidden and are revealed after the
         // first draw, and DataTables keeps hidden-column cells out of the DOM, so grid.find() inside draw.dt
@@ -2300,6 +2417,13 @@ if (empty($advancedCustom->disableHTMLDescription)) {
 
         var grid = $("#grid").on("draw.dt", function() {
             updateManagerSelection();
+            updateManagerFilters();
+            var order = $('#grid').DataTable().order()[0] || [];
+            $('#managerSortOrder').val(order[0] === createdColumnIndex ? 'created:' + order[1] :
+                (order[0] === gridColumnIndexByName.title ? 'title:' + order[1] : ''));
+            $('#grid button[title]').each(function() {
+                $(this).attr('aria-label', this.title);
+            });
             $(".tooltip").tooltip("hide");
             if ($('.videoPlaylist').length > 50) {
                 console.log("You are listing too many videos we will not process the playlist");
@@ -2313,7 +2437,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
             }
             if (!empty(_editVideo) && !managerInitialSearchDone) {
                 managerInitialSearchDone = true;
-                $("#grid_wrapper .dataTables_filter input").val(_editVideo.id);
+                $("#managerSearchSlot input").val(_editVideo.id);
                 // Opcional: Execute uma busca automaticamente com o valor padrão
                 grid.bootgrid("search", _editVideo.id);
             }
@@ -2495,7 +2619,9 @@ if (empty($advancedCustom->disableHTMLDescription)) {
             }
             ?>
             if ($.fn.DataTable.isDataTable('#grid')) {
-                $('#grid').DataTable().columns(gridColumnsRevealAfterLoad).visible(true);
+                $('.gridColumnToggle:checked').each(function() {
+                    $('#grid').DataTable().column(gridColumnIndexByName[$(this).data('col-name')]).visible(true);
+                });
             }
 
         }, 1000);

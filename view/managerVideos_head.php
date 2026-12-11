@@ -14,6 +14,7 @@ include $global['systemRootPath'] . 'view/bootstrap/fileinput.php';
 ?>
 <link href="<?php echo getURL('view/js/bootstrap-datetimepicker/css/bootstrap-datetimepicker.min.css'); ?>" rel="stylesheet" type="text/css" />
 <link href="<?php echo getURL('view/mini-upload-form/assets/css/style.css'); ?>" rel="stylesheet" />
+<link href="<?php echo getURL('view/css/content-manager.css'); ?>" rel="stylesheet" />
 <?php
 if (AVideoPlugin::isEnabledByName("VideoTags")) {
 ?>
