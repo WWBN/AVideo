@@ -36,8 +36,6 @@ if (isset($_POST['description'])) {
     $video->setDescription($_POST['description']);
 }
 if (isset($_POST['image'])) {
-    $images = Video::getImageFromID($obj->videos_id);
-    $video = new Video('', '', $obj->videos_id);
     $filename = $video->getFilename();
     // Get path directly for internal server-side use
     if (!empty($_POST['portrait'])) {
@@ -48,19 +46,15 @@ if (isset($_POST['image'])) {
         $path = $pathSource['path'];
     }
     if(ImagesPlaceHolders::isDefaultImage($path)){
-        if (empty($_POST['portrait'])) {
-            $pathSource = Video::getSourceFile($filename, '_portrait.jpg', false, true);
-            $path = $pathSource['path'];
-        } else {
-            $pathSource = Video::getSourceFile($filename, '.jpg', false, true);
-            $path = $pathSource['path'];
-        }
-    }
-    if(ImagesPlaceHolders::isDefaultImage($path)){
-        $path = "{$global['systemRootPath']}videos/{$$filename}/{$$filename}.jpg";
+        $paths = Video::getPaths($filename, true);
+        $path = $paths['path'] . $filename . (!empty($_POST['portrait']) ? '_portrait.jpg' : '.jpg');
     }
     $obj->path = $path;
     $obj->image = saveCroppieImage($path, "image");
+    if (empty($obj->image)) {
+        $obj->msg = __('The thumbnail could not be saved. Please choose a valid image and try again.');
+        die(json_encode($obj));
+    }
     $obj->deleteThumbs = Video::deleteThumbs($filename, true, false, true);
 }
 if(!empty($_POST['users_id'])){

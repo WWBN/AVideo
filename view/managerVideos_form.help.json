@@ -1,0 +1,27 @@
+[
+    {
+        "element": "#videoEditorTitle",
+        "intro": "Edit the selected video here. Save changes applies the main form; Cancel closes the editor without saving those changes.",
+        "position": "bottom"
+    },
+    {
+        "element": "#videoEditorPreview",
+        "intro": "A live preview: the title updates as you type, and the badges show the video status and who can watch it. Copy or open the video link here.",
+        "position": "right"
+    },
+    {
+        "element": "#videoFormModal .video-editor-tabs",
+        "intro": "Start with Details for title, category and description. Thumbnails controls posters. Privacy contains visibility, passwords, user groups and the administrator's Playback access rules. SEO and Advanced contain additional settings; enabled plugins can add tabs.",
+        "position": "right"
+    },
+    {
+        "element": "#videoEditorUnsaved",
+        "intro": "This appears when you change something. If you try to close the editor, you are asked before your changes are discarded.",
+        "position": "bottom"
+    },
+    {
+        "element": "#videoFormModal .saveVideoBtn",
+        "intro": "Save changes applies the main video form. Poster uploads and Playback access rules have their own save controls. Save the video first, then reopen Privacy to configure its mandatory playback rule.",
+        "position": "top"
+    }
+]

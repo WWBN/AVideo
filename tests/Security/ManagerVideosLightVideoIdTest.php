@@ -43,10 +43,13 @@ class Video
     {
         return State::$userId === 1 || (State::$userId === self::OWNER_ID && intval($videos_id) === self::OWNED_VIDEO);
     }
-    public function __construct($title = '', $filename = '', $id = 0) { State::$constructed[] = $id; }
+    private $id;
+    public function __construct($title = '', $filename = '', $id = 0) { $this->id = $id; State::$constructed[] = $id; }
     public function getTitle() { return 'title'; }
     public function getDescription() { return 'description'; }
     public function getCategories_id() { return 1; }
+    public function getFilename() { return 'file_' . $this->id; }
+    public static function getPoster($id) { return 'poster_' . $id . '.jpg'; }
     public static function getVideoLight($id) { return ['filename' => 'file_' . $id]; }
     public static function getVideoFromCleanTitle($name) { return false; }
     public static function getIdFromVideoVar($video) { return 0; }

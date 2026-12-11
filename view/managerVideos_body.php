@@ -684,7 +684,7 @@ if (empty($advancedCustom)) {
         </div>
     </div>
 
-    <div id="videoFormModal" class="modal fade" tabindex="-1" role="dialog">
+    <div id="videoFormModal" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="videoEditorTitle">
         <?php
         include $global['systemRootPath'] . 'view/managerVideos_form.php';
         ?>
@@ -981,6 +981,9 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                 } else {
                     avideoToastSuccess(response.msg);
                     $("#grid").bootgrid("reload");
+                    if (typeof videoEditorAfterDelete === 'function') {
+                        videoEditorAfterDelete(videos_id);
+                    }
                 }
             },
         });
@@ -1137,6 +1140,9 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         $('#input-jpg, #input-gif,#input-pjpg, #input-pgif, #input-webp').on('fileuploaded', function(event, data, previewId, index) {
             $("#grid").bootgrid("reload");
         })
+        if (typeof videoEditorSetVideo === 'function') {
+            videoEditorSetVideo(row);
+        }
         $('#videoFormModal').modal();
         videoUploaded = true;
     }
@@ -1237,6 +1243,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
     }
 
     var modalSaveVideo;
+    var videoReservationRequest;
 
     function saveVideo(closeModal) {
         if (waitToSubmit) {
@@ -1266,7 +1273,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         });
         var externalOptions = JSON.stringify(externalOptionsObject);
         console.trace();
-        $.ajax({
+        var videoSaveRequest = $.ajax({
             url: webSiteRootURL + 'objects/videoAddNew.json.php',
             data: {
                 "externalOptions": externalOptions,
@@ -1320,6 +1327,9 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                     $('#fileUploadVideos_id').val(response.videos_id);
                     $('#inputVideoId').val(response.videos_id);
                     videos_id = response.videos_id;
+                    if (typeof videoEditorAfterSave === 'function') {
+                        videoEditorAfterSave(response);
+                    }
                 } else {
                     if (response.error) {
                         avideoAlertError(response.error);
@@ -1340,7 +1350,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                 waitToSubmit = false;
             }
         });
-        return false;
+        return closeModal === false ? videoSaveRequest : false;
     }
 
     function resetVideoEditClasses() {
@@ -1415,6 +1425,9 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         <?php
         echo AVideoPlugin::getManagerVideosReset();
         ?>
+        if (typeof videoEditorSetVideo === 'function') {
+            videoEditorSetVideo(null);
+        }
         setTimeout(function() {
             waitToSubmit = false;
         }, 2000);
@@ -1436,10 +1449,11 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         resetVideoForm();
         isArticle = 0;
         videos_id = 0;
-        saveVideo(false);
+        $('#inputTitle').val("Video automatically booked");
+        waitToSubmit = false;
+        videoReservationRequest = saveVideo(false);
         reloadFileInput({});
         $('body').addClass('edit_video');
-        $('#inputTitle').val("Video automatically booked");
         $('#videoFormModal').modal();
     }
 
@@ -1623,7 +1637,13 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                     videos_id: videos_id
                 };
                 // Automatically upload the file once it is added to the queue
-                var jqXHR = data.submit();
+                var jqXHR = videoEditorQueueUpload(data, videoReservationRequest, function() {
+                    return $('#inputVideoId').val();
+                }, function() {
+                    data.context.removeClass('working').addClass('error');
+                    data.context.find('p.action').text(__('Error'));
+                    avideoAlertError(<?php echo json_encode(__('The video could not be prepared. Reopen Direct upload and try again.')); ?>);
+                });
                 videoUploaded = true;
             },
             progress: function(e, data) {
@@ -1989,7 +2009,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                     }
                     if (Permissions::canAdminVideos()) {
                     ?>
-                        download += '<button type="button" class="btn btn-default btn-xs btn-block" onclick="whyICannotDownload(' + row.id + ');"  data-toggle="tooltip" title="<?php echo str_replace("'", "\\'", __("Download disabled")); ?>"><span class="fa-stack" style="font-size: 0.8em;"><i class="fa fa-download fa-stack-1x"></i><i class="fas fa-ban fa-stack-2x" style="color:Tomato"></i></span></button>';
+                        download += '<button type="button" class="btn btn-default btn-xs btn-block" onclick="whyICannotDownload(' + row.id + ');" data-toggle="tooltip" title="<?php echo str_replace("'", "\\'", __("Check downloads")); ?>"><i class="fas fa-clipboard-check" aria-hidden="true"></i> <?php echo str_replace("'", "\\'", __("Check downloads")); ?></button>';
                     <?php
                     }
 

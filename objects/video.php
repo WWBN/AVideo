@@ -2396,7 +2396,7 @@ if (!class_exists('Video')) {
             //$cache = ObjectYPT::getCacheGlobal($name, $OneHour);
             $obj = array();
             if (!empty($cache)) {
-                $externalOptions = $cache->externalOptions;
+                $externalOptions = array_key_exists('externalOptions', $row) ? $row['externalOptions'] : $cache->externalOptions;
                 $obj = object_to_array($cache);
             }
             if (!empty($obj) && is_array($obj)) {
@@ -2404,6 +2404,10 @@ if (!class_exists('Video')) {
                 unset($obj['next_id'], $obj['next_title'], $obj['next_clean_title'], $obj['next_filename']);
                 foreach ($row as $key => $value) {
                     $obj[$key] = $value;
+                }
+                // The query has the latest text even when cache invalidation is rate-limited.
+                if (array_key_exists('description', $row)) {
+                    $obj['descriptionHTML'] = self::htmlDescription($row['description']);
                 }
                 if (!empty($externalOptions)) {
                     if (is_object($externalOptions)) {

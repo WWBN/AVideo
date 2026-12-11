@@ -9,10 +9,10 @@
         <textarea id="inputMetaDescription" class="form-control" placeholder="<?php echo __("Meta Description"); ?>"></textarea>
     </div>
     <div class="clearfix"></div>
-    <hr>
     <div class="col-xs-12">
-        <div class="alert alert-info">
-            <strong><?php echo __('SEO Tips'); ?> </strong><br>
+        <details class="video-editor-tips">
+            <summary><i class="far fa-lightbulb" aria-hidden="true"></i> <?php echo __('SEO Tips'); ?></summary>
+            <div class="video-editor-tips-body">
             <p>
                 <strong><?php echo __('Clean Title'); ?> </strong><br>
                 SEO best practices use hyphens between words because this tells the search engines and users where the breaks between words are and they are so much easier to read than one all the words smashed together.<br>
@@ -28,9 +28,8 @@
                 The meta description is a snippet of up to about 155 characters – a tag in HTML – which summarizes a page’s content. <br>
                 Search engines show it in search results mostly when the searched-for phrase is within the description. So optimizing it is crucial for on-page SEO.
             </p>
-
-        </div>
-
+            </div>
+        </details>
     </div>
 </div>
 <script>

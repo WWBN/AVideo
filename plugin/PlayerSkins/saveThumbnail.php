@@ -60,8 +60,13 @@ $videos_id = getVideos_id();
                 },
                 type: 'post',
                 success: function(response) {
-                    modal.hidePleaseWait();
                     avideoResponse(response);
+                },
+                error: function() {
+                    avideoAlertError(<?php echo json_encode(__('The thumbnail could not be saved. Please try again.')); ?>);
+                },
+                complete: function() {
+                    modal.hidePleaseWait();
                 }
             });
         });

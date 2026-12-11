@@ -78,7 +78,13 @@ function saveCroppieImageElement($destination, $postIndex = "imgBase64")
     if (empty($destination) || empty($_POST[$postIndex])) {
         return false;
     }
-    $fileData = base64DataToImage($_POST[$postIndex]);
+    if (!is_string($_POST[$postIndex])) {
+        return false;
+    }
+    $fileData = getValidatedImageBinaryFromBase64($_POST[$postIndex], 20 * 1024 * 1024);
+    if ($fileData === false) {
+        return false;
+    }
 
     $path_parts = pathinfo($destination);
     $tmpDestination = $destination;
@@ -91,7 +97,7 @@ function saveCroppieImageElement($destination, $postIndex = "imgBase64")
 
     if ($saved) {
         if ($extension !== 'png') {
-            convertImage($tmpDestination, $destination, 100);
+            $saved = convertImage($tmpDestination, $destination, 100);
             unlink($tmpDestination);
         }
     }

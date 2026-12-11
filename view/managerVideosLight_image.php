@@ -12,14 +12,14 @@ if (defaultIsPortrait()) {
     $width = 540;
     $height = 800;
     // Get path directly for internal server-side use
-    $pathSource = Video::getSourceFile($video['filename'], '_portrait.jpg', false, true);
-    $path = $pathSource['path'];
+    $pathSource = Video::getSourceFile($videoFilename, '_portrait.jpg', false, true);
+    $path = !empty($pathSource['path']) ? $pathSource['path'] : ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHolders::$RETURN_PATH);
     $portrait = 1;
 } else {
     $width = 1280;
     $height = 720;
     // Get path directly for internal server-side use
-    $pathSource = Video::getSourceFile($video['filename'], '.jpg', false, true);
+    $pathSource = Video::getSourceFile($videoFilename, '.jpg', false, true);
     $path = !empty($pathSource['path']) ? $pathSource['path'] : ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHolders::$RETURN_PATH);
     $portrait = 0;
 }
@@ -31,8 +31,9 @@ $image = addQueryStringParameter($image, 'cache', filectime($path));
 $croppie1 = getCroppie(__("Upload Poster"), "saveVideo", $width, $height, $viewportWidth);
 echo $croppie1['html'];
 ?>
-<hr>
-<button class="btn btn-success btn-lg btn-block" onclick="closeWindowAfterImageSave=true;<?php echo $croppie1['getCroppieFunction']; ?>"><i class="fas fa-save"></i> <?php echo __('Save'); ?></button>
+<div class="video-editor-actions">
+    <button type="button" class="btn btn-primary" onclick="closeWindowAfterImageSave=true;<?php echo $croppie1['getCroppieFunction']; ?>"><i class="fas fa-save" aria-hidden="true"></i> <?php echo __('Save thumbnail'); ?></button>
+</div>
 
 <script>
     var closeWindowAfterImageSave = false;

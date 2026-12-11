@@ -1,0 +1,1232 @@
+/*
+ * Video editor: full editor modal (managerVideos_form.php), quick editor (managerVideosLight.php)
+ * and playback-rule settings (playbackAccess.php).
+ * Colors come from the active theme: text uses currentColor, and --ve-accent is copied from the
+ * page's .btn-primary by view/js/video-editor.js (fallback: currentColor).
+ */
+
+/* Accent for icons and text, blended with the text color so it stays readable on dark themes. */
+.video-editor,
+.video-editor-page {
+    --ve-accent-text: color-mix(in srgb, var(--ve-accent, currentColor) 65%, currentColor);
+}
+
+/* ---------- Dialog shell ---------- */
+.video-editor.modal-dialog {
+    width: min(1180px, calc(100% - 32px));
+}
+
+.modal.fade .video-editor.modal-dialog {
+    transform: translateY(28px) scale(0.97);
+    opacity: 0;
+    transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.15), opacity 0.25s ease;
+}
+
+.modal.in .video-editor.modal-dialog {
+    transform: none;
+    opacity: 1;
+}
+
+.video-editor .modal-content,
+.video-editor-card {
+    border-radius: 16px;
+    overflow-wrap: anywhere;
+}
+
+.video-editor .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 60px);
+    overflow: hidden;
+    box-shadow: 0 24px 60px -20px rgb(0 0 0 / 45%);
+}
+
+.video-editor .modal-body {
+    overflow-y: auto;
+    min-height: 0;
+    padding: 20px;
+    scroll-behavior: smooth;
+}
+
+/* ---------- Heading ---------- */
+.video-editor-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px;
+    flex-shrink: 0;
+}
+
+.video-editor-heading::before,
+.video-editor-heading::after {
+    content: none;
+}
+
+.video-editor-heading-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.video-editor-heading h1,
+.video-editor-heading h2 {
+    margin: 0 0 2px;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.video-editor-heading p {
+    margin: 0;
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.video-editor-heading-icon {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    color: var(--ve-accent-text, currentColor);
+    background: color-mix(in srgb, var(--ve-accent, currentColor) 14%, transparent);
+    font-size: 18px;
+    animation: ve-pop 0.5s cubic-bezier(0.3, 1.5, 0.6, 1) 0.1s backwards;
+}
+
+.video-editor-heading-thumb {
+    width: 96px;
+    aspect-ratio: 16 / 9;
+    flex-shrink: 0;
+    object-fit: cover;
+    border-radius: 10px;
+    box-shadow: 0 6px 16px -8px rgb(0 0 0 / 50%);
+    animation: ve-pop 0.5s cubic-bezier(0.3, 1.5, 0.6, 1) 0.1s backwards;
+}
+
+.video-editor-heading-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 6px;
+}
+
+/* "Unsaved changes" / "Saved" chip */
+.video-editor-unsaved {
+    display: none;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: color-mix(in srgb, var(--ve-accent, currentColor) 14%, transparent);
+}
+
+.video-editor-is-dirty .video-editor-unsaved,
+.video-editor-unsaved.is-saved {
+    display: inline-flex;
+    animation: ve-pop 0.35s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+
+.video-editor-unsaved-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ve-accent, currentColor);
+    animation: ve-pulse 1.6s ease-out infinite;
+}
+
+.video-editor-unsaved .video-editor-saved-text,
+.video-editor-unsaved.is-saved .video-editor-unsaved-text,
+.video-editor-unsaved.is-saved .video-editor-unsaved-dot {
+    display: none;
+}
+
+.video-editor-unsaved.is-saved .video-editor-saved-text {
+    display: inline;
+}
+
+.video-editor-unsaved.is-saved .fa-check {
+    animation: ve-pop 0.4s cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+
+/* ---------- Workspace: preview + tabs rail, content ---------- */
+.video-editor .video-editor-workspace {
+    margin-bottom: 0;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+}
+
+.video-editor .video-editor-workspace > .panel-heading {
+    padding: 0 0 16px;
+    border: 0;
+    color: inherit;
+    background: transparent;
+}
+
+.video-editor .video-editor-workspace > .panel-body {
+    padding: 0;
+}
+
+@media (min-width: 992px) {
+    .video-editor .video-editor-workspace {
+        display: grid;
+        grid-template-columns: 248px minmax(0, 1fr);
+        align-items: start;
+        gap: 28px;
+    }
+
+    .video-editor .video-editor-workspace::before,
+    .video-editor .video-editor-workspace::after {
+        content: none;
+    }
+
+    .video-editor .video-editor-rail {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        padding: 0;
+    }
+}
+
+/* Live preview card */
+.video-editor-preview {
+    margin-bottom: 14px;
+    padding: 10px;
+    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    border-radius: 14px;
+    background: color-mix(in srgb, currentColor 3%, transparent);
+    animation: ve-rise 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+.video-editor-preview-media {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    border-radius: 10px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.video-editor-preview-media > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.3, 1), opacity 0.3s ease;
+}
+
+.video-editor-preview-media:hover > img,
+.video-editor-preview-media:focus-visible > img {
+    transform: scale(1.06);
+}
+
+/* Skeleton shimmer while the thumbnail loads */
+.video-editor-preview-media.is-loading > img {
+    opacity: 0;
+}
+
+.video-editor-preview-media.is-loading::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, currentColor 14%, transparent) 50%, transparent 80%);
+    background-size: 200% 100%;
+    animation: ve-shimmer 1.2s linear infinite;
+}
+
+.video-editor-preview-play {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: #fff;
+    background: rgb(0 0 0 / 55%);
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+    transition: opacity 0.25s ease, transform 0.35s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+
+.video-editor-preview-media:hover .video-editor-preview-play,
+.video-editor-preview-media:focus-visible .video-editor-preview-play {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+}
+
+.video-editor-preview-media .video-editor-type {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    margin: 0;
+}
+
+.video-editor-preview-media .video-editor-type .label {
+    box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+}
+
+.video-editor-preview-body {
+    padding: 10px 2px 2px;
+    min-width: 0;
+}
+
+.video-editor-preview-title {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.35;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.video-editor-preview-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+}
+
+.video-editor-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: color-mix(in srgb, currentColor 9%, transparent);
+    transition: background 0.3s ease;
+}
+
+.video-editor-chip > .fas,
+.video-editor-chip > .far {
+    font-size: 9px;
+}
+
+.video-editor-chip.is-changed {
+    animation: ve-pop 0.35s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+
+.video-editor-preview-link {
+    margin-top: 10px;
+    font-size: 12px;
+}
+
+.video-editor-preview-link > div {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.video-editor-preview-link a {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow-wrap: normal;
+}
+
+/* ---------- Main tabs (vertical rail on desktop, scrolling pills on small screens) ---------- */
+.video-editor .nav-tabs.video-editor-tabs {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.video-editor .nav-tabs.video-editor-tabs::before,
+.video-editor .nav-tabs.video-editor-tabs::after {
+    content: none;
+}
+
+.video-editor .nav-tabs.video-editor-tabs > li {
+    float: none;
+    margin: 0;
+}
+
+.video-editor .nav-tabs.video-editor-tabs > li > a {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 10px;
+    color: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    background: transparent;
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.video-editor .nav-tabs > li > a:focus:not(:focus-visible),
+.video-editor-segmented > .btn:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.video-editor .nav-tabs > li > a:focus-visible,
+.video-editor-segmented > .btn:focus-visible {
+    outline: 2px solid var(--ve-accent, currentColor);
+    outline-offset: 2px;
+}
+
+.video-editor .nav-tabs.video-editor-tabs > li > a > i:first-child {
+    width: 18px;
+    text-align: center;
+    opacity: 0.75;
+    transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.6, 1), opacity 0.2s ease;
+}
+
+.video-editor .nav-tabs.video-editor-tabs > li > a:hover,
+.video-editor .nav-tabs.video-editor-tabs > li > a:focus {
+    background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.video-editor .nav-tabs.video-editor-tabs > li > a:hover > i:first-child {
+    transform: scale(1.18);
+    opacity: 1;
+}
+
+.video-editor .nav-tabs.video-editor-tabs > li.active > a,
+.video-editor .nav-tabs.video-editor-tabs > li.active > a:hover,
+.video-editor .nav-tabs.video-editor-tabs > li.active > a:focus {
+    border: 0;
+    color: inherit;
+    font-weight: 700;
+    background: color-mix(in srgb, var(--ve-accent, currentColor) 14%, transparent);
+}
+
+.video-editor .nav-tabs.video-editor-tabs > li.active > a > i:first-child {
+    color: var(--ve-accent-text, currentColor);
+    opacity: 1;
+}
+
+/* The glider (added by JS) slides behind the active tab. */
+.video-editor .nav-tabs.video-editor-tabs.has-glider > li.active > a {
+    background: transparent;
+}
+
+.video-editor .nav-tabs.video-editor-tabs > .video-editor-tab-glider {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    display: block;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--ve-accent, currentColor) 14%, transparent);
+    pointer-events: none;
+    transition: transform 0.42s cubic-bezier(0.3, 1.25, 0.5, 1), width 0.42s cubic-bezier(0.3, 1.25, 0.5, 1), height 0.42s cubic-bezier(0.3, 1.25, 0.5, 1), opacity 0.2s ease;
+}
+
+.video-editor .nav-tabs.video-editor-tabs > .video-editor-tab-glider::before {
+    content: '';
+    position: absolute;
+    top: 22%;
+    bottom: 22%;
+    left: 0;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--ve-accent, currentColor);
+}
+
+.video-editor .nav-tabs.video-editor-tabs > .video-editor-tab-glider.no-transition {
+    transition: none;
+}
+
+/* ---------- Sub-tabs and quick-editor navigation: segmented control ---------- */
+.video-editor .nav-tabs.video-editor-subtabs,
+.video-editor-segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: 100%;
+    margin: 0;
+    padding: 4px;
+    border: 0;
+    border-radius: 12px;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.video-editor .nav-tabs.video-editor-subtabs::before,
+.video-editor .nav-tabs.video-editor-subtabs::after {
+    content: none;
+}
+
+.video-editor .nav-tabs.video-editor-subtabs > li {
+    float: none;
+    margin: 0;
+}
+
+.video-editor .nav-tabs.video-editor-subtabs > li > a,
+.video-editor-segmented > .btn.btn-default {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    padding: 7px 12px;
+    border: 0;
+    border-radius: 9px;
+    color: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    background: transparent;
+    box-shadow: none;
+    transition: background 0.25s ease, box-shadow 0.25s ease, transform 0.15s ease;
+}
+
+.video-editor .nav-tabs.video-editor-subtabs > li > a:hover,
+.video-editor-segmented > .btn.btn-default:hover,
+.video-editor-segmented > .btn.btn-default:focus {
+    color: inherit;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.video-editor .nav-tabs.video-editor-subtabs > li.active > a,
+.video-editor .nav-tabs.video-editor-subtabs > li.active > a:hover,
+.video-editor .nav-tabs.video-editor-subtabs > li.active > a:focus,
+.video-editor-segmented > .btn.btn-default.active,
+.video-editor-segmented > .btn.btn-default.active:hover,
+.video-editor-segmented > .btn.btn-default.active:focus {
+    border: 0;
+    color: inherit;
+    background: color-mix(in srgb, var(--ve-accent, currentColor) 18%, transparent);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+}
+
+.video-editor .nav-tabs.video-editor-subtabs > li.active > a > i,
+.video-editor-segmented > .btn.active > i {
+    color: var(--ve-accent-text, currentColor);
+    animation: ve-pop 0.35s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+
+.video-editor-subtabs-wrap {
+    margin-bottom: 16px;
+}
+
+/* ---------- Tab content ---------- */
+.video-editor .tab-content > .tab-pane.active {
+    animation: ve-pane-in 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+.video-editor .tab-content > .tab-pane.active > .video-editor-section,
+.video-editor .tab-content > .tab-pane.active > .video-editor-callout {
+    animation: ve-rise 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+.video-editor .tab-content > .tab-pane.active > :nth-child(3) { animation-delay: 0.05s; }
+.video-editor .tab-content > .tab-pane.active > :nth-child(4) { animation-delay: 0.1s; }
+.video-editor .tab-content > .tab-pane.active > :nth-child(5) { animation-delay: 0.15s; }
+.video-editor .tab-content > .tab-pane.active > :nth-child(n+6) { animation-delay: 0.2s; }
+
+.video-editor div.row > div {
+    padding-bottom: 15px;
+}
+
+.video-editor .krajee-default.file-preview-frame .kv-file-content {
+    width: 100%;
+}
+
+/* Tab title (h3 in the full editor, h2 in the quick editor) */
+.video-editor-section-heading {
+    margin-bottom: 18px;
+}
+
+.video-editor-section-heading h2,
+.video-editor-section-heading h3 {
+    margin: 0 0 4px;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.video-editor-section-heading p {
+    margin: 0;
+    font-size: 13px;
+}
+
+/* Grouping card inside a tab */
+.video-editor-section {
+    margin: 0 0 18px;
+    padding: 16px 18px;
+    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    border-radius: 14px;
+    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.video-editor-section:focus-within {
+    border-color: color-mix(in srgb, var(--ve-accent, currentColor) 45%, transparent);
+    box-shadow: 0 8px 24px -16px color-mix(in srgb, var(--ve-accent, currentColor) 70%, transparent);
+}
+
+/* Plugin fields (getManagerVideosEditField) often start and end with <br>: the card already spaces them. */
+.video-editor-section > br {
+    display: none;
+}
+
+.video-editor-section .list-group-item {
+    color: inherit;
+    border-color: color-mix(in srgb, currentColor 12%, transparent);
+    background: transparent;
+}
+
+.video-editor-section-title {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.video-editor-section-title h4 {
+    margin: 0 0 2px;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.video-editor-section-title p {
+    margin: 0;
+    font-size: 12.5px;
+}
+
+.video-editor-section-icon,
+.video-editor-setting-icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    color: var(--ve-accent-text, currentColor);
+    background: color-mix(in srgb, var(--ve-accent, currentColor) 13%, transparent);
+    transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+
+.video-editor-section:hover .video-editor-section-icon {
+    transform: rotate(-8deg) scale(1.08);
+}
+
+/* ---------- Fields ---------- */
+.video-editor label,
+.video-editor-page label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.video-editor-hint {
+    display: block;
+    margin: 4px 0 0;
+    font-size: 12px;
+    font-weight: normal;
+    opacity: 0.72;
+}
+
+.video-editor-hint.video-editor-hint-before {
+    margin: 0 0 6px;
+}
+
+.video-editor-field {
+    margin-bottom: 16px;
+}
+
+.video-editor .form-control,
+.video-editor-page .form-control {
+    border-radius: 8px;
+    transition: border-color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.video-editor .form-control:focus,
+.video-editor-page .form-control:focus {
+    border-color: color-mix(in srgb, var(--ve-accent, #66afe9) 70%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ve-accent, #66afe9) 25%, transparent);
+}
+
+.video-editor textarea.form-control {
+    min-height: 90px;
+    resize: vertical;
+}
+
+.video-editor .tox-tinymce {
+    border-radius: 10px;
+}
+
+.video-editor #inputNextVideoClean {
+    margin-top: 6px;
+}
+
+/* ---------- Switch rows ---------- */
+.video-editor-settings {
+    margin-bottom: 0;
+}
+
+.video-editor-settings > .list-group-item {
+    padding: 11px 14px;
+    color: inherit;
+    border-color: color-mix(in srgb, currentColor 12%, transparent);
+    background: transparent;
+    transition: background 0.2s ease;
+}
+
+.video-editor-settings > .list-group-item:hover {
+    background: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+.video-editor-setting {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 34px;
+}
+
+.video-editor-setting-text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.video-editor-setting-text > label {
+    margin: 0;
+    cursor: pointer;
+}
+
+.video-editor-setting-text .label {
+    margin-left: 4px;
+    font-size: 10px;
+    vertical-align: middle;
+}
+
+.video-editor-setting > .material-switch {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding-right: 6px;
+    float: none;
+}
+
+.video-editor-setting:hover .video-editor-setting-icon {
+    transform: scale(1.1);
+}
+
+.video-editor-settings > .list-group-item.video-editor-settings-heading {
+    font-weight: 700;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.video-editor-settings-heading .video-editor-setting > .btn {
+    margin-left: auto;
+}
+
+.video-editor .groupSwitch .video-editor-setting-icon {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+}
+
+/* ---------- Callouts, tips, search preview ---------- */
+.video-editor-callout {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 18px;
+    padding: 16px 18px;
+    border: 1px solid color-mix(in srgb, var(--ve-accent, currentColor) 30%, transparent);
+    border-radius: 14px;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--ve-accent, currentColor) 10%, transparent), transparent 70%);
+}
+
+.video-editor-callout > div {
+    min-width: 0;
+}
+
+.video-editor-callout h4 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.video-editor-callout p {
+    font-size: 13px;
+}
+
+.video-editor-callout .btn:hover > .fas {
+    animation: ve-pop 0.35s ease;
+}
+
+.video-editor-tips {
+    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    border-radius: 12px;
+}
+
+.video-editor-tips > summary {
+    padding: 10px 14px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style-position: inside;
+}
+
+.video-editor-tips > summary > .fa-lightbulb {
+    color: var(--ve-accent-text, currentColor);
+}
+
+.video-editor-tips[open] > summary > .fa-lightbulb {
+    animation: ve-pop 0.4s cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+
+.video-editor-tips-body {
+    padding: 0 14px 6px;
+    font-size: 13px;
+    animation: ve-rise 0.3s ease-out;
+}
+
+.video-editor-serp-card {
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: color-mix(in srgb, currentColor 4%, transparent);
+    font-family: arial, sans-serif;
+}
+
+.video-editor-serp-url {
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.75;
+}
+
+.video-editor-serp-title {
+    margin: 3px 0;
+    color: var(--ve-accent-text, currentColor);
+    font-size: 18px;
+    line-height: 1.3;
+}
+
+.video-editor-serp-description {
+    font-size: 13px;
+    line-height: 1.5;
+    opacity: 0.85;
+}
+
+/* ---------- Buttons ---------- */
+.video-editor .btn,
+.video-editor-page .btn {
+    border-radius: 8px;
+    font-weight: 600;
+    transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.video-editor .btn:active,
+.video-editor-page .btn:active {
+    transform: scale(0.97);
+}
+
+.video-editor .btn-xs,
+.video-editor-page .btn-xs {
+    border-radius: 6px;
+}
+
+.video-editor-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 20px;
+    border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    flex-shrink: 0;
+}
+
+.video-editor-actions::before,
+.video-editor-actions::after {
+    content: none;
+}
+
+.video-editor-actions > .btn + .btn {
+    margin-left: 0;
+}
+
+.video-editor-actions .video-editor-delete {
+    margin-right: auto;
+}
+
+.video-editor-delete:hover,
+.video-editor-delete:focus {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.video-editor-delete:hover > .fa-trash {
+    animation: ve-shake 0.4s ease;
+}
+
+.video-editor-actions .btn-primary {
+    min-width: 140px;
+    box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--ve-accent, currentColor) 80%, transparent);
+}
+
+.video-editor-actions .btn-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px -6px color-mix(in srgb, var(--ve-accent, currentColor) 90%, transparent);
+}
+
+.video-editor-actions .btn-primary:hover > .fa-save {
+    animation: ve-pop 0.35s ease;
+}
+
+/* Save calls for attention while there are unsaved changes. */
+.video-editor-is-dirty .saveVideoBtn {
+    position: relative;
+    overflow: hidden;
+    animation: ve-glow 2s ease-out infinite;
+}
+
+.video-editor-is-dirty .saveVideoBtn::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -60%;
+    width: 40%;
+    background: linear-gradient(100deg, transparent, rgb(255 255 255 / 35%), transparent);
+    transform: skewX(-20deg);
+    animation: ve-sweep 2.6s ease-in-out infinite;
+    pointer-events: none;
+}
+
+/* ---------- Standalone pages (quick editor, playback rules) ---------- */
+.video-editor-page {
+    max-width: 1120px;
+    margin: 16px auto;
+}
+
+.video-editor-card {
+    overflow: hidden;
+    animation: ve-rise 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+.video-editor-card > .panel-heading {
+    border-radius: 16px 16px 0 0;
+}
+
+.video-editor-card > .panel-body {
+    padding: 22px;
+}
+
+.video-editor-card > .panel-body > .video-editor-actions {
+    margin: 22px -22px -22px;
+}
+
+.video-editor-card .video-editor-section > .video-editor-actions {
+    margin: 16px -18px -16px;
+    border-radius: 0 0 14px 14px;
+}
+
+.video-editor-quick-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.video-editor-quick-nav > .command-edit {
+    margin-left: auto;
+}
+
+.video-editor-quick-nav > .command-edit:hover > .fas {
+    animation: ve-spin-in 0.5s ease;
+}
+
+.playback-access-editor fieldset {
+    margin: 18px 0 0;
+}
+
+.playback-access-editor legend {
+    margin-bottom: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    border: 0;
+}
+
+.video-editor-choice-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+}
+
+.video-editor-choice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+}
+
+.video-editor-choice:hover {
+    transform: translateY(-1px);
+    background: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+.video-editor-choice > input[type="checkbox"] {
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: var(--ve-accent, auto);
+}
+
+.video-editor-choice:has(input:checked) {
+    border-color: color-mix(in srgb, var(--ve-accent, currentColor) 60%, transparent);
+    background: color-mix(in srgb, var(--ve-accent, currentColor) 12%, transparent);
+}
+
+.video-editor-choice small {
+    opacity: 0.65;
+}
+
+/* ---------- Animations ---------- */
+@keyframes ve-pane-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes ve-rise {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes ve-pop {
+    0% { transform: scale(0.6); opacity: 0; }
+    60% { transform: scale(1.12); opacity: 1; }
+    100% { transform: none; opacity: 1; }
+}
+
+@keyframes ve-pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ve-accent, currentColor) 60%, transparent); }
+    100% { box-shadow: 0 0 0 8px transparent; }
+}
+
+@keyframes ve-glow {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ve-accent, currentColor) 55%, transparent); }
+    70%, 100% { box-shadow: 0 0 0 10px transparent; }
+}
+
+@keyframes ve-sweep {
+    0%, 55% { left: -60%; }
+    100% { left: 130%; }
+}
+
+@keyframes ve-shimmer {
+    from { background-position: 150% 0; }
+    to { background-position: -50% 0; }
+}
+
+@keyframes ve-shake {
+    0%, 100% { transform: none; }
+    25% { transform: rotate(-14deg); }
+    50% { transform: rotate(12deg); }
+    75% { transform: rotate(-6deg); }
+}
+
+@keyframes ve-spin-in {
+    from { transform: rotate(-90deg) scale(0.7); }
+    to { transform: none; }
+}
+
+/* ---------- Small screens ---------- */
+@media (max-width: 991px) {
+    .video-editor .video-editor-rail {
+        padding-bottom: 12px;
+    }
+
+    .video-editor-preview {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .video-editor-preview-media {
+        width: 132px;
+        flex-shrink: 0;
+    }
+
+    .video-editor-preview-body {
+        flex: 1 1 auto;
+        padding: 0;
+    }
+
+    .video-editor .nav-tabs.video-editor-tabs {
+        flex-direction: row;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+    }
+
+    .video-editor .nav-tabs.video-editor-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .video-editor .nav-tabs.video-editor-tabs > li > a {
+        gap: 7px;
+        padding: 9px 13px;
+        white-space: nowrap;
+        font-size: 13px;
+    }
+
+    .video-editor .nav-tabs.video-editor-tabs > .video-editor-tab-glider::before {
+        top: auto;
+        right: 25%;
+        bottom: 0;
+        left: 25%;
+        width: auto;
+        height: 3px;
+    }
+}
+
+@media (max-width: 600px) {
+    .video-editor.modal-dialog {
+        width: 100%;
+        margin: 0;
+    }
+
+    .video-editor .modal-content {
+        max-height: 100dvh;
+        border-radius: 0;
+    }
+
+    .video-editor-heading,
+    .video-editor-actions,
+    .video-editor-quick-nav {
+        padding: 12px;
+    }
+
+    .video-editor .modal-body {
+        padding: 12px;
+    }
+
+    .video-editor .video-editor-heading p,
+    .video-editor-unsaved-text {
+        display: none;
+    }
+
+    .video-editor .video-editor-heading h2 {
+        font-size: 17px;
+    }
+
+    .video-editor .video-editor-heading-icon {
+        width: 32px;
+        height: 32px;
+        font-size: 15px;
+    }
+
+    .video-editor-heading-thumb {
+        width: 72px;
+    }
+
+    .video-editor-heading-actions > .btn {
+        padding: 6px 9px;
+    }
+
+    .video-editor-preview-media {
+        width: 104px;
+    }
+
+    .video-editor-section,
+    .video-editor-callout {
+        padding: 12px;
+    }
+
+    .video-editor-actions .btn-primary {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    .video-editor-segmented,
+    .video-editor .nav-tabs.video-editor-subtabs {
+        display: flex;
+    }
+
+    .video-editor-segmented > .btn,
+    .video-editor .nav-tabs.video-editor-subtabs > li {
+        flex: 1 1 auto;
+    }
+
+    .video-editor-segmented > .btn,
+    .video-editor .nav-tabs.video-editor-subtabs > li > a {
+        justify-content: center;
+        width: 100%;
+    }
+
+    .video-editor-quick-nav > .command-edit {
+        margin-left: 0;
+        width: 100%;
+    }
+
+    .video-editor-page {
+        padding: 0 8px;
+        margin: 8px auto;
+    }
+
+    .video-editor-card > .panel-body {
+        padding: 16px;
+    }
+
+    .video-editor-card > .panel-body > .video-editor-actions {
+        margin: 16px -16px -16px;
+    }
+
+    .video-editor-card .croppieDiv .btn-group-justified {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .video-editor-card .croppieDiv .btn-group-justified > .btn {
+        display: block;
+        flex: 1 1 100%;
+        width: auto;
+        white-space: normal;
+        border-radius: 6px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .video-editor *,
+    .video-editor *::before,
+    .video-editor *::after,
+    .video-editor-page *,
+    .video-editor-page *::before,
+    .video-editor-page *::after,
+    .modal.fade .video-editor.modal-dialog {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto;
+    }
+}
