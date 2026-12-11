@@ -241,7 +241,7 @@ if (User::hasBlockedUser($video['users_id'])) {
 
     <link rel="image_src" href="<?php echo $img; ?>" />
 
-    <script src="<?php echo getURL('node_modules/jquery/dist/jquery.min.js'); ?>" type="text/javascript"></script>
+    <script class="doNotSepareteTag" src="<?php echo getURL('node_modules/jquery/dist/jquery.min.js'); ?>" type="text/javascript"></script>
     <script src="<?php echo getURL('view/js/script.js'); ?>" type="text/javascript"></script>
     <script src="<?php echo getURL('node_modules/js-cookie/dist/js.cookie.js'); ?>" type="text/javascript"></script>
     <style>

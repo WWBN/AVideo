@@ -42,11 +42,22 @@ if (!empty($_REQUEST['status'])) {
 }
 TimeLogEnd($timeLogName, __LINE__, $TimeLogLimit);
 //getAllVideos($status = Video::SORT_TYPE_VIEWABLE, $showOnlyLoggedUserVideos = false, $ignoreGroup = false, $videosArrayId = [], $getStatistcs = false, $showUnlisted = false, $activeUsersOnly = true, $suggestedOnly = false, $is_serie = null, $type = '', $max_duration_in_seconds = 0)
-$videos = Video::getAllVideos($status, $showOnlyLoggedUserVideos, true, [], false, $showUnlisted, $activeUsersOnly, false, null, @$_REQUEST['type']);
-resetCurrentPage();
-//var_dump($videos);exit;
-$total = Video::getTotalVideos($status, $showOnlyLoggedUserVideos, true, $showUnlisted, $activeUsersOnly, false, @$_REQUEST['type']);
-resetCurrentPage();
+// video manager filters (suggested, audience, paid...): validated in Video::setManagerListFilters()
+Video::setManagerListFilters(@$_REQUEST['managerFilter']);
+try {
+    // Match getAllVideos()' legacy string and DataTables search before counting.
+    if (!empty($_GET['search'])) {
+        $_POST['searchPhrase'] = is_array($_GET['search']) ? ($_GET['search']['value'] ?? '') : $_GET['search'];
+    }
+    // Row hydration can repair duration_in_seconds; count before that changes an Unknown match.
+    $total = Video::getTotalVideos($status, $showOnlyLoggedUserVideos, true, $showUnlisted, $activeUsersOnly, false, @$_REQUEST['type']);
+    resetCurrentPage();
+    $videos = Video::getAllVideos($status, $showOnlyLoggedUserVideos, true, [], false, $showUnlisted, $activeUsersOnly, false, null, @$_REQUEST['type']);
+    resetCurrentPage();
+} finally {
+    // Only for the two listings above, including when a caller catches a query exception.
+    Video::setManagerListFilters([]);
+}
 TimeLogEnd($timeLogName, __LINE__, $TimeLogLimit);
 
 $seriePlaylists = [];

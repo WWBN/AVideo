@@ -102,6 +102,7 @@ eval('namespace ' . __NAMESPACE__ . '; class Video {
     public static function getSearchSQLFromPost() { return ""; }
     public static function getBlockedUsersIdsArray() { return []; }
     public static function applyDateRangeFilter(&$sql) {}
+    public static function getManagerListFiltersSQL() { return ""; }
     public static function getSqlLimit() { return " LIMIT 20"; }
     public static function getUserGroupsCanSeeSQL($alias = "") { return ""; }
     ' . $channelSuggestedExtract('static function getSQLByStatus(') . '

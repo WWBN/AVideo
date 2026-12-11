@@ -5,6 +5,11 @@
         "position": "bottom"
     },
     {
+        "element": "#managerMoreFiltersToggle",
+        "intro": "More filters narrows the list by suggested, pinned, who can watch (public, user groups or one group), paid only, made for kids, downloads, sharing, series, views and duration. Each active filter appears as a chip; click a chip to remove it.",
+        "position": "bottom"
+    },
+    {
         "element": "#managerClearFilters",
         "intro": "Clear the search and all filters, enable all search fields and return to the first page.",
         "position": "bottom"
@@ -71,7 +76,7 @@
     },
     {
         "element": "#sortVideosButton",
-        "intro": "This button allows you to sort your videos for better organization.",
+        "intro": "Show first: choose which videos appear first, and in what order, in the video lists sorted by newest first.",
         "position": "bottom"
     },
     {

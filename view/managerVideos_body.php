@@ -173,7 +173,7 @@ if (empty($advancedCustom)) {
                 <div class="content-toolbar content-create-toolbar">
                     <details class="content-disclosure content-tools">
                         <summary class="content-chip content-chip-lg" id="managerToolsToggle"><i class="fas fa-sliders-h text-primary" aria-hidden="true"></i><span><?php echo __('More Options'); ?></span></summary>
-                        <div class="content-toolbar content-disclosure-panel">
+                        <div class="dropdown-menu dropdown-menu-right content-tools-menu">
                     <?php if (Permissions::canAdminVideos()) { ?>
                         <a href="<?php echo $global['webSiteRootURL']; ?>usersGroups" class="btn  btn-sm btn-xs btn-warning" id="userGroupsButton">
                             <span class="fa fa-users"></span> <span class="hidden-md hidden-sm hidden-xs"><?php echo __("User Groups"); ?></span>
@@ -192,11 +192,13 @@ if (empty($advancedCustom)) {
                         </a>
                     <?php } ?>
 
+                    <?php if (Permissions::canAdminVideos()) { ?>
                     <button class="btn btn-sm btn-default" id="sortVideosButton" onclick="avideoModalIframeFullScreen(webSiteRootURL+'view/managerVideosOrganize.php');">
-                        <i class="fas fa-sort-amount-up-alt"></i> <?php echo __('Sort Videos'); ?>
+                        <i class="fas fa-list-ol"></i> <?php echo __('Show first'); ?>
                     </button>
+                    <?php } ?>
                     <?php if (Permissions::canAdminVideos() && $advancedCustom->videosManegerBulkActionButtons) { ?>
-                        <button class="btn btn-default" id="updateAllUsage">
+                        <button type="button" class="btn btn-default updateAllUsageButton" id="updateAllUsage">
                             <i class="fas fa-chart-line"></i> <?php echo __('Update all videos disk usage'); ?>
                         </button>
                     <?php } ?>
@@ -264,7 +266,9 @@ if (empty($advancedCustom)) {
             $minutes = ($secondsTotal - $seconds) / 60;
             $totalVideos = Video::getTotalVideosFromUser(User::getId());
             $totalVideosSize = humanFileSize(Video::getTotalVideosSizeFromUser(User::getId()));
+            echo '<span id="managerDiskUsageSummary">';
             printf(__("You are hosting %d videos total, %d minutes and %d seconds and consuming %s of disk"), $totalVideos, $minutes, $seconds, $totalVideosSize);
+            echo '</span>';
             ?>
         </small>
         <?php
@@ -479,10 +483,74 @@ if (empty($advancedCustom)) {
                 </ul>
             </div>
 
+            <button type="button" class="btn btn-default" id="managerMoreFiltersToggle" aria-expanded="false" aria-controls="managerMoreFilters">
+                <i class="fas fa-filter" aria-hidden="true"></i> <?php echo __('More filters'); ?>
+                <span class="badge hidden" id="managerMoreFiltersCount">0</span>
+            </button>
+
             <button type="button" class="btn btn-default hidden" id="managerClearFilters">
                 <i class="fas fa-times" aria-hidden="true"></i> <?php echo __('Clear filters'); ?>
             </button>
             </div>
+            <?php
+            // Values are the constants accepted by Video::setManagerListFilters()
+            $managerYes = Video::MANAGER_FILTER_YES;
+            $managerNo = Video::MANAGER_FILTER_NO;
+            $managerFilterFields = [];
+            if (Permissions::canAdminVideos()) {
+                $managerFilterFields['suggested'] = ['icon' => 'fas fa-star', 'label' => __('Suggested'), 'options' => [$managerYes => __('Suggested'), $managerNo => __('Not suggested')]];
+            }
+            $managerFilterFields['pinned'] = ['icon' => 'fas fa-thumbtack', 'label' => __('Pin On Channel'), 'options' => [$managerYes => __('Pinned'), $managerNo => __('Not pinned')]];
+            $managerAudienceOptions = [
+                Video::MANAGER_FILTER_AUDIENCE_PUBLIC => __('Public (no user groups)'),
+                Video::MANAGER_FILTER_AUDIENCE_GROUPS => __('Only user groups'),
+            ];
+            $managerAudienceGroups = [];
+            if (Video::canFilterManagerListByUserGroup()) {
+                foreach (UserGroups::getAllUsersGroups() as $managerGroup) {
+                    $managerAudienceGroups[intval($managerGroup['id'])] = $managerGroup['group_name'];
+                }
+            }
+            $managerFilterFields['audience'] = ['icon' => 'fas fa-users', 'label' => __('Who can watch'), 'options' => $managerAudienceOptions, 'groups' => $managerAudienceGroups, 'hint' => __('Includes the user groups of the category.')];
+            $managerFilterFields['paid'] = ['icon' => 'fas fa-dollar-sign', 'label' => __('Only for paid users'), 'options' => [$managerYes => __('Yes'), $managerNo => __('No')]];
+            $managerFilterFields['kids'] = ['icon' => 'fas fa-child', 'label' => __('Made for kids'), 'options' => [$managerYes => __('Yes'), $managerNo => __('No')]];
+            $managerFilterFields['download'] = ['icon' => 'fas fa-download', 'label' => __('Downloads'), 'options' => [$managerYes => __('Allowed'), $managerNo => __('Not allowed')]];
+            $managerFilterFields['share'] = ['icon' => 'fas fa-share-alt', 'label' => __('Sharing'), 'options' => [$managerYes => __('Allowed'), $managerNo => __('Not allowed')]];
+            $managerFilterFields['serie'] = ['icon' => 'fas fa-layer-group', 'label' => __('Series'), 'options' => [$managerYes => __('Part of a series'), $managerNo => __('Not in a series')]];
+            $managerFilterFields['views'] = ['icon' => 'fas fa-eye', 'label' => __('Views'), 'options' => [Video::MANAGER_FILTER_VIEWS_NONE => __('Not watched yet'), Video::MANAGER_FILTER_VIEWS_SOME => __('Watched')]];
+            $managerFilterFields['duration'] = ['icon' => 'fas fa-clock', 'label' => __('Duration'), 'options' => [
+                Video::MANAGER_FILTER_DURATION_SHORT => __('Under 1 minute'),
+                Video::MANAGER_FILTER_DURATION_MEDIUM => __('1 to 20 minutes'),
+                Video::MANAGER_FILTER_DURATION_LONG => __('Over 20 minutes'),
+                Video::MANAGER_FILTER_DURATION_UNKNOWN => __('Unknown'),
+            ]];
+            ?>
+            <div class="content-more-filters" id="managerMoreFilters" hidden>
+                <?php foreach ($managerFilterFields as $managerFilterName => $managerFilterField) { ?>
+                    <div class="content-more-filter">
+                        <label for="managerFilter_<?php echo $managerFilterName; ?>">
+                            <i class="<?php echo $managerFilterField['icon']; ?>" aria-hidden="true"></i> <?php echo $managerFilterField['label']; ?>
+                        </label>
+                        <select class="form-control input-sm managerFilterField" id="managerFilter_<?php echo $managerFilterName; ?>" data-filter="<?php echo $managerFilterName; ?>" data-icon="<?php echo $managerFilterField['icon']; ?>">
+                            <option value=""><?php echo __('Any'); ?></option>
+                            <?php foreach ($managerFilterField['options'] as $managerOptionValue => $managerOptionLabel) { ?>
+                                <option value="<?php echo $managerOptionValue; ?>"><?php echo htmlspecialchars($managerOptionLabel, ENT_QUOTES, 'UTF-8'); ?></option>
+                            <?php } ?>
+                            <?php if (!empty($managerFilterField['groups'])) { ?>
+                                <optgroup label="<?php echo htmlspecialchars(__('User Groups'), ENT_QUOTES, 'UTF-8'); ?>">
+                                    <?php foreach ($managerFilterField['groups'] as $managerGroupId => $managerGroupName) { ?>
+                                        <option value="<?php echo $managerGroupId; ?>"><?php echo htmlspecialchars($managerGroupName, ENT_QUOTES, 'UTF-8'); ?></option>
+                                    <?php } ?>
+                                </optgroup>
+                            <?php } ?>
+                        </select>
+                        <?php if (!empty($managerFilterField['hint'])) { ?>
+                            <small class="text-muted"><?php echo $managerFilterField['hint']; ?></small>
+                        <?php } ?>
+                    </div>
+                <?php } ?>
+            </div>
+            <div class="content-active-filters" id="managerActiveFilters" aria-live="polite"></div>
             <div class="content-view-controls">
             <button type="button" class="btn btn-default" id="gridRefreshButton" title="<?php echo __('Refresh'); ?>">
                 <i class="fas fa-sync"></i> <span class="hidden-md hidden-sm hidden-xs"><?php echo __('Refresh'); ?></span>
@@ -605,7 +673,7 @@ if (empty($advancedCustom)) {
                     <?php } ?>
 
                     <?php if (!empty($_GET['iframe']) && Permissions::canAdminVideos()) { ?>
-                        <button class="btn btn-default" id="updateAllUsage">
+                        <button type="button" class="btn btn-default updateAllUsageButton" id="updateAllUsageBulk">
                             <i class="fas fa-chart-line"></i> <?php echo __('Update all videos disk usage'); ?>
                         </button>
                     <?php } ?>
@@ -1148,6 +1216,9 @@ if (empty($advancedCustom->disableHTMLDescription)) {
     }
 
     function createFileInput(selector, row, type) {
+        $(selector).triggerHandler('videoeditorthumbreset');
+        $(selector).off('.videoEditorThumb');
+        var uploadVideoId = videos_id;
         var filename = row.filename;
         var uploadUrl = webSiteRootURL + "objects/uploadPoster.php";
         var suffix = '.' + type;
@@ -1156,7 +1227,13 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         } else if (type === 'pgif') {
             suffix = '_portrait.gif';
         }
-        var initialPreview = "<img style='height:160px' src='" + webSiteRootURL + "videos/" + filename + "/" + filename + suffix + "'>";
+        var imageURL = webSiteRootURL + "videos/" + filename + "/" + filename + suffix;
+        var initialPreview = "<img style='height:160px' src='" + imageURL + "'>";
+        var friendlyPreview = typeof videoEditorThumbPreview === 'function';
+        if (friendlyPreview) {
+            /* Shows a drop area instead of a broken image when the file does not exist yet. */
+            initialPreview = videoEditorThumbPreview(type, filename && row.id ? imageURL : '');
+        }
         uploadUrl = addQueryStringParameter(uploadUrl, 'type', type);
 
         $(selector).fileinput({
@@ -1167,14 +1244,25 @@ if (empty($advancedCustom->disableHTMLDescription)) {
             initialPreviewShowDelete: false,
             showRemove: false,
             showClose: false,
+            showCaption: !friendlyPreview,
+            showUpload: !friendlyPreview,
+            browseOnZoneClick: friendlyPreview,
+            browseLabel: friendlyPreview ? <?php echo json_encode(__('Choose image')); ?> : undefined,
+            fileActionSettings: {
+                showDrag: false,
+                showRotate: false
+            },
             allowedFileExtensions: ["jpg", "jpeg", "png", "bmp", 'gif', "webp"],
             uploadExtraData: function() {
                 return {
-                    video_id: videos_id,
+                    video_id: friendlyPreview ? uploadVideoId : videos_id,
                     type: type
                 };
             }
-        }).on('fileuploaderror', function(event, data, msg) {
+        }).on('fileuploaderror.videoEditorThumb', function(event, data, msg) {
+            if (friendlyPreview && (!active || !selectedFile)) {
+                return;
+            }
             console.log('fileuploaderror', data, msg);
 
             var form = data.form,
@@ -1191,24 +1279,116 @@ if (empty($advancedCustom->disableHTMLDescription)) {
             console.log('FileReader:', reader);
             console.log('jqXHR:', jqXHR);
 
-            avideoAlertError(msg || 'An error occurred during file upload.');
-
-            if (response && response.error) {
-                avideoAlertError(response.msg);
+            avideoAlertError((response && response.msg) || msg || __('An error occurred during file upload.'));
+            if (data.context && typeof data.context.addClass === 'function') {
                 data.context.addClass('error');
-            } else {
-                console.log('Unexpected error occurred without response error');
-                avideoAlertError('An unexpected error occurred.');
             }
-        }).on('filebatchuploaderror', function(event, data, config, tags, extraData) {
+        }).on('filebatchuploaderror.videoEditorThumb', function(event, data, config, tags, extraData) {
+            if (friendlyPreview && (!active || !selectedFile)) {
+                return;
+            }
             console.log('filebatchuploaderror', data, config, tags, extraData);
-            avideoAlertError(data.response.msg);
-        }).on('fileerror', function(event, data, previewId, index, fileId) {
+            avideoAlertError((data && data.response && data.response.msg) || __('An error occurred during file upload.'));
+        }).on('fileerror.videoEditorThumb', function(event, data, msg) {
+            if (friendlyPreview && !active) {
+                return;
+            }
             console.log('fileerror', data);
-            avideoAlertError(data.response.msg);
+            avideoAlertError(msg || (data && data.response && data.response.msg) || __('An error occurred during file upload.'));
             modal.hidePleaseWait();
-        }).on('fileuploaded', function(event, data, previewId, index, fileId) {
+        }).on('fileuploaded.videoEditorThumb', function(event, data, previewId, index, fileId) {
             console.log('fileuploaded', data, previewId, index, fileId);
+        });
+
+        /* Namespaced and replaced on every call: fileinput('destroy') keeps handlers outside its own namespace. */
+        if (!friendlyPreview) {
+            return;
+        }
+        var selectedFile = null;
+        var selectedFileURL = '';
+        var previewTimer;
+        var pendingUpload;
+        var active = true;
+        $(selector).on('videoeditorthumbreset.videoEditorThumb', function() {
+            if (!active) {
+                return;
+            }
+            active = false;
+            if (pendingUpload) {
+                pendingUpload.abort();
+                pendingUpload = null;
+            }
+            clearTimeout(previewTimer);
+            if (selectedFileURL) {
+                URL.revokeObjectURL(selectedFileURL);
+                selectedFileURL = '';
+            }
+        }).on('fileuploaderror.videoEditorThumb filebatchuploaderror.videoEditorThumb fileerror.videoEditorThumb', function() {
+            var $input = $(this);
+            var failedPlugin = $input.data('fileinput');
+            pendingUpload = null;
+            selectedFile = null;
+            clearTimeout(previewTimer);
+            // Leave the readable error in place, but do not let the failed file occupy maxFileCount.
+            previewTimer = setTimeout(function() {
+                if (active && !selectedFile && failedPlugin === $input.data('fileinput')) {
+                    $input.fileinput('clearFileStack');
+                }
+            }, 0);
+        }).on('filebatchselected.videoEditorThumb', function() {
+            /* Upload as soon as the image is chosen; a new video may still be waiting for its draft. */
+            var $input = $(this);
+            clearTimeout(previewTimer);
+            if (pendingUpload) {
+                pendingUpload.abort();
+            }
+            var files = $input.fileinput('getFileList');
+            selectedFile = files && files.length ? files[0] : null;
+            if (!active || !selectedFile) {
+                return;
+            }
+            var upload = {
+                formData: {},
+                submit: function() {
+                    uploadVideoId = upload.formData.videos_id;
+                    $input.fileinput('upload');
+                    return {abort: function() { $input.fileinput('cancel'); }};
+                }
+            };
+            pendingUpload = videoEditorQueueUpload(upload, videos_id ? null : videoReservationRequest, function() {
+                return videos_id;
+            }, function() {
+                avideoToastError(__("Your video has NOT been saved!"));
+            });
+        }).on('fileuploaded.videoEditorThumb', function(event, data) {
+            if (!active || (data && data.response && data.response.error)) {
+                return;
+            }
+            pendingUpload = null;
+            /* Show the new image in the same card as before, without the upload details. */
+            var $input = $(this);
+            var file = selectedFile;
+            selectedFile = null;
+            avideoToastSuccess(<?php echo json_encode(__('Thumbnail saved')); ?>);
+            if (!file || !window.URL || typeof URL.createObjectURL !== 'function') {
+                return;
+            }
+            var uploadedPlugin = $input.data('fileinput');
+            previewTimer = setTimeout(function() {
+                var plugin = $input.data('fileinput');
+                if (!active || !plugin || plugin !== uploadedPlugin || selectedFile) {
+                    return;
+                }
+                if (selectedFileURL) {
+                    URL.revokeObjectURL(selectedFileURL);
+                }
+                /* Our own object URL: the plugin revokes only the URLs it created. */
+                selectedFileURL = URL.createObjectURL(file);
+                /* Same element and options: handlers bound outside the plugin namespace stay attached. */
+                var options = $.extend(true, {}, plugin.options);
+                options.initialPreview = [videoEditorThumbPreview(type, selectedFileURL)];
+                $input.fileinput('destroy').fileinput(options);
+            }, 900);
         });
     }
 
@@ -1233,7 +1413,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
             return false;
         }
         */
-        $('#input-jpg, #input-gif, #input-pjpg, #input-pgif, #input-webp').fileinput('destroy');
+        $('#input-jpg, #input-gif, #input-pjpg, #input-pgif, #input-webp').trigger('videoeditorthumbreset').fileinput('destroy');
         console.trace();
         createFileInput("#input-jpg", row, 'jpg');
         createFileInput("#input-gif", row, 'gif');
@@ -1244,12 +1424,14 @@ if (empty($advancedCustom->disableHTMLDescription)) {
 
     var modalSaveVideo;
     var videoReservationRequest;
+    var videoEditorFormGeneration = 0;
 
     function saveVideo(closeModal) {
         if (waitToSubmit) {
             return false;
         }
         waitToSubmit = true;
+        var saveFormGeneration = videoEditorFormGeneration;
         var isPublic = $('#public').is(':checked');
         var selectedVideoGroups = [];
         $('.videoGroups:checked').each(function() {
@@ -1310,6 +1492,9 @@ if (empty($advancedCustom->disableHTMLDescription)) {
             },
             type: 'post',
             success: function(response) {
+                if (saveFormGeneration !== videoEditorFormGeneration) {
+                    return;
+                }
                 if (response.status === "1" || response.status === true) {
                     if (response.video.id) {
                         videos_id = response.video.id;
@@ -1341,10 +1526,15 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                 }
                 modalSaveVideo.hidePleaseWait();
                 setTimeout(function() {
-                    waitToSubmit = false;
+                    if (saveFormGeneration === videoEditorFormGeneration) {
+                        waitToSubmit = false;
+                    }
                 }, 3000);
             },
             error: function() {
+                if (saveFormGeneration !== videoEditorFormGeneration) {
+                    return;
+                }
                 avideoAlertError(__("Your video has NOT been saved!"));
                 modalSaveVideo.hidePleaseWait();
                 waitToSubmit = false;
@@ -1365,6 +1555,8 @@ if (empty($advancedCustom->disableHTMLDescription)) {
     }
 
     function resetVideoForm() {
+        videoEditorFormGeneration++;
+        videoReservationRequest = null;
         isArticle = 0;
         videos_id = 0;
         waitToSubmit = false;
@@ -1438,7 +1630,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         resetVideoForm();
         isArticle = 1;
         videos_id = 0;
-        saveVideo(false);
+        videoReservationRequest = saveVideo(false);
         reloadFileInput({});
         $('.nav-tabs a[href="#pmetadata"]').tab('show');
         $('#videoLinkType').val("article");
@@ -1475,9 +1667,8 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         isArticle = 0;
         videos_id = 0;
         $('#videoLinkType').val("linkVideo");
-        saveVideo(false);
+        videoReservationRequest = saveVideo(false);
         reloadFileInput({});
-        $('#input-jpg, #input-gif, #input-pjpg, #input-pgif').fileinput('destroy');
         $('.nav-tabs a[href="#pmetadata"]').tab('show');
         $('body').addClass('edit_linkVideo');
         $('#videoFormModal').modal();
@@ -1589,6 +1780,11 @@ if (empty($advancedCustom->disableHTMLDescription)) {
     $(document).ready(function() {
 
         $('#videoFormModal').on('hidden.bs.modal', function() {
+            videoEditorFormGeneration++;
+            if (modalSaveVideo) {
+                modalSaveVideo.hidePleaseWait();
+            }
+            $('#input-jpg, #input-gif, #input-pjpg, #input-pgif, #input-webp').trigger('videoeditorthumbreset');
             var videos_id = $('#fileUploadVideos_id').val();
             if (!videoUploaded && videos_id) {
                 deleteVideo(videos_id);
@@ -1738,12 +1934,61 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         $('.activeFilterCategory, .activeFilter, .activeTypeFilter, .activeOwnerFilter').each(function() {
             managerFilterDefaults[this.className] = this.innerHTML;
         });
+        /* "More filters" panel: one <select class="managerFilterField"> per filter, sent as managerFilter[name]. */
+        function getManagerExtraFilters() {
+            var filters = {};
+            $('.managerFilterField').each(function() {
+                if (this.value) {
+                    filters[$(this).data('filter')] = this.value;
+                }
+            });
+            return filters;
+        }
+        function renderManagerActiveFilters() {
+            var $chips = $('#managerActiveFilters').empty();
+            var count = 0;
+            $('.managerFilterField').each(function() {
+                if (!this.value) {
+                    return;
+                }
+                count++;
+                var $select = $(this);
+                var label = $('label[for="' + this.id + '"]').text().trim();
+                var $chip = $('<button type="button" class="content-chip content-filter-chip"></button>')
+                    .attr('data-filter', $select.data('filter'))
+                    .attr('title', <?php echo json_encode(__('Remove filter')); ?>)
+                    .append($('<i aria-hidden="true"></i>').attr('class', $select.data('icon')))
+                    .append($('<span></span>').text(label + ': ' + $select.find('option:selected').text().trim()))
+                    .append('<i class="fas fa-times content-filter-chip-remove" aria-hidden="true"></i>');
+                $chips.append($chip);
+            });
+            $('#managerMoreFiltersCount').text(count).toggleClass('hidden', !count);
+            $('#managerMoreFiltersToggle').toggleClass('btn-info', !!count);
+            return count;
+        }
+        function toggleManagerMoreFilters(show) {
+            var $panel = $('#managerMoreFilters');
+            show = typeof show === 'boolean' ? show : $panel.prop('hidden');
+            $panel.prop('hidden', !show);
+            $('#managerMoreFiltersToggle').attr('aria-expanded', show ? 'true' : 'false').toggleClass('active', show);
+        }
+        $('#managerMoreFiltersToggle').on('click', function() {
+            toggleManagerMoreFilters();
+        });
+        $('.managerFilterField').on('change', function() {
+            reloadGridAfterFilterChange();
+        });
+        $('#managerActiveFilters').on('click', '.content-filter-chip', function() {
+            $('.managerFilterField[data-filter="' + $(this).attr('data-filter') + '"]').val('');
+            reloadGridAfterFilterChange();
+        });
         function updateManagerFilters() {
             var tableSearch = $.fn.DataTable.isDataTable('#grid') ? $('#grid').DataTable().search() : '';
             var changedFields = $('.searchFieldsNames').toArray().some(function(input) {
                 return !input.checked;
             });
-            $('#managerClearFilters').toggleClass('hidden', !(filterStatus || filterType || filterCategory || filterOnlyMyVideos || filterDateRange || tableSearch || changedFields));
+            var extraFilters = renderManagerActiveFilters();
+            $('#managerClearFilters').toggleClass('hidden', !(filterStatus || filterType || filterCategory || filterOnlyMyVideos || filterDateRange || tableSearch || changedFields || extraFilters));
             $('#filterButtonsVideoManagerCategory > button').toggleClass('btn-info', !!filterCategory);
             $('#filterButtonsVideoManager button').toggleClass('btn-info', !!filterStatus);
             $('#filterTypeButtonsVideoManager button').toggleClass('btn-info', !!filterType);
@@ -1756,6 +2001,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                 this.innerHTML = managerFilterDefaults[this.className];
             });
             $('.searchFieldsNames').each(function() { this.checked = true; });
+            $('.managerFilterField').val('');
             var dateInput = document.getElementById('dateRangeFilter');
             if (dateInput._flatpickr) { dateInput._flatpickr.clear(false); }
             $('#searchCategory').val('').trigger('input');
@@ -1833,24 +2079,91 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         if (Permissions::canAdminVideos()) {
         ?>
 
-            $("#updateAllUsage").click(function() {
+            // Measures every video/audio file in small batches (a single request timed out on large sites).
+            var updateAllUsageRunning = false;
+            $(document).on('click', '.updateAllUsageButton', function() {
+                if (updateAllUsageRunning) {
+                    return false;
+                }
+                updateAllUsageRunning = true;
+                var totals = {checked: 0, changed: 0, failed: 0};
+                var progressText = <?php echo json_encode(__('Updating disk usage')); ?>;
                 modal.showPleaseWait();
-                $.ajax({
-                    url: webSiteRootURL + 'objects/videoUpdateUsage.json.php',
-                    success: function(response) {
-                        modal.hidePleaseWait();
-                        if (response.error) {
-                            avideoAlert("<?php echo __("Sorry!"); ?>", response.error, "error");
-                        } else {
-                            avideoAlert("<?php echo __("Success!"); ?>", "<?php echo __("Videos Updated!"); ?>", "success");
+                modal.setText(progressText + '...');
+                var finish = function() {
+                    updateAllUsageRunning = false;
+                    modal.hidePleaseWait();
+                };
+                var runBatch = function(after) {
+                    $.ajax({
+                        url: webSiteRootURL + 'objects/videoUpdateUsage.json.php',
+                        data: {after: after},
+                        success: function(response) {
+                            if (!response || response.error) {
+                                finish();
+                                avideoAlertError(response && response.msg ? response.msg : __('Error'));
+                                return;
+                            }
+                            totals.checked += response.checked;
+                            totals.changed += response.changed;
+                            totals.failed += response.failed;
+                            if (response.total > 0) {
+                                modal.setProgress(Math.min(100, Math.round(totals.checked * 100 / response.total)));
+                            }
+                            modal.setText(progressText + ': ' + totals.checked + ' / ' + response.total);
+                            if (!response.done) {
+                                runBatch(response.next);
+                                return;
+                            }
+                            finish();
+                            var msg = <?php echo json_encode(__('%s videos checked, %s sizes updated.')); ?>.replace('%s', totals.checked).replace('%s', totals.changed);
+                            if (totals.failed) {
+                                msg += ' ' + <?php echo json_encode(__('%s videos could not be measured.')); ?>.replace('%s', totals.failed);
+                            }
+                            avideoAlert(<?php echo json_encode(__('Disk usage updated')); ?>, msg, 'success');
+                            // the totals line above the list is rendered by the server
+                            $.get(location.href.split('#')[0], function(html) {
+                                var summary = $('<div>').append($.parseHTML(html)).find('#managerDiskUsageSummary').text();
+                                if (summary) {
+                                    $('#managerDiskUsageSummary').text(summary);
+                                }
+                            });
                             $("#grid").bootgrid("reload");
+                        },
+                        error: function(jqXHR) {
+                            finish();
+                            if (jqXHR.responseJSON && jqXHR.responseJSON.msg) {
+                                avideoAlertError(jqXHR.responseJSON.msg);
+                            } else {
+                                avideoAlertError(__('Error') + ' (' + jqXHR.status + ')');
+                            }
                         }
-                    }
-                });
+                    });
+                };
+                runBatch(0);
+                return false;
             });
         <?php
         }
         ?>
+
+        // More Options is a <details> menu: close it like a dropdown.
+        $(document).on('click', function(e) {
+            $('.content-tools[open]').each(function() {
+                if (!this.contains(e.target)) {
+                    this.removeAttribute('open');
+                }
+            });
+        }).on('keydown', function(e) {
+            if (e.key === 'Escape') {
+                $('.content-tools[open]').each(function() {
+                    this.removeAttribute('open');
+                    $(this).children('summary').trigger('focus');
+                });
+            }
+        }).on('click', '.content-tools-menu .btn, .content-tools-menu a', function() {
+            $(this).closest('.content-tools').removeAttr('open');
+        });
 
         $('.datepicker').datetimepicker({
             format: 'yyyy-mm-dd hh:ii',
@@ -1889,6 +2202,9 @@ if (empty($advancedCustom->disableHTMLDescription)) {
             }
             $('.searchFieldsNames:checked').each(function(index) {
                 url = addGetParam(url, 'searchFieldsNames[' + index + ']', $(this).val());
+            });
+            $.each(getManagerExtraFilters(), function(name, value) {
+                url = addGetParam(url, 'managerFilter[' + name + ']', value);
             });
             return url;
         }

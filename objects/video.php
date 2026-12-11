@@ -1213,6 +1213,144 @@ if (!class_exists('Video')) {
             }
         }
 
+        /**
+         * Extra filters of the video manager list. Only objects/videos.json.php sets them, and only for
+         * its own getAllVideos()/getTotalVideos() calls, so every other listing ignores them.
+         */
+        private static $managerListFilters = [];
+
+        const MANAGER_FILTER_YES = 'yes';
+        const MANAGER_FILTER_NO = 'no';
+        const MANAGER_FILTER_AUDIENCE_PUBLIC = 'public';
+        const MANAGER_FILTER_AUDIENCE_GROUPS = 'groups';
+        const MANAGER_FILTER_VIEWS_NONE = 'none';
+        const MANAGER_FILTER_VIEWS_SOME = 'some';
+        const MANAGER_FILTER_DURATION_SHORT = 'short';
+        const MANAGER_FILTER_DURATION_MEDIUM = 'medium';
+        const MANAGER_FILTER_DURATION_LONG = 'long';
+        const MANAGER_FILTER_DURATION_UNKNOWN = 'unknown';
+
+        /**
+         * Allowed values of each video manager filter. The SQL is built from these constants only.
+         * 'audience' also accepts a user group id (see setManagerListFilters()).
+         */
+        public static function getManagerListFilterValues()
+        {
+            $yesNo = [self::MANAGER_FILTER_YES, self::MANAGER_FILTER_NO];
+            return [
+                'suggested' => $yesNo,
+                'pinned' => $yesNo,
+                'audience' => [self::MANAGER_FILTER_AUDIENCE_PUBLIC, self::MANAGER_FILTER_AUDIENCE_GROUPS],
+                'paid' => $yesNo,
+                'kids' => $yesNo,
+                'download' => $yesNo,
+                'share' => $yesNo,
+                'serie' => $yesNo,
+                'views' => [self::MANAGER_FILTER_VIEWS_NONE, self::MANAGER_FILTER_VIEWS_SOME],
+                'duration' => [self::MANAGER_FILTER_DURATION_SHORT, self::MANAGER_FILTER_DURATION_MEDIUM, self::MANAGER_FILTER_DURATION_LONG, self::MANAGER_FILTER_DURATION_UNKNOWN],
+            ];
+        }
+
+        /** Same rule as the video manager's "Add User Group" list, which already shows these group names. */
+        public static function canFilterManagerListByUserGroup()
+        {
+            global $advancedCustomUser;
+            return Permissions::canAdminVideos() || empty($advancedCustomUser->userCanNotChangeUserGroup);
+        }
+
+        /**
+         * Keeps only known filters with allowed values. Suggested is a Videos Admin setting (the same
+         * people who see the Suggested column); a specific group follows canFilterManagerListByUserGroup().
+         */
+        public static function setManagerListFilters($filters)
+        {
+            self::$managerListFilters = [];
+            if (empty($filters) || !is_array($filters)) {
+                return self::$managerListFilters;
+            }
+            $canAdminVideos = Permissions::canAdminVideos();
+            $canFilterByGroup = self::canFilterManagerListByUserGroup();
+            foreach (self::getManagerListFilterValues() as $name => $allowed) {
+                if (!isset($filters[$name]) || !is_string($filters[$name]) || $filters[$name] === '') {
+                    continue;
+                }
+                $value = $filters[$name];
+                if ($name === 'suggested' && !$canAdminVideos) {
+                    continue;
+                }
+                if (in_array($value, $allowed, true)) {
+                    self::$managerListFilters[$name] = $value;
+                } elseif ($name === 'audience' && $canFilterByGroup && ctype_digit($value) && intval($value) > 0) {
+                    self::$managerListFilters[$name] = intval($value);
+                }
+            }
+            return self::$managerListFilters;
+        }
+
+        public static function getManagerListFiltersSQL()
+        {
+            $filters = self::$managerListFilters;
+            if (empty($filters)) {
+                return '';
+            }
+            $flagColumns = [
+                'suggested' => 'v.isSuggested',
+                'pinned' => 'v.isChannelSuggested',
+                'paid' => 'v.only_for_paid',
+                'kids' => 'v.made_for_kids',
+                'download' => 'v.can_download',
+                'share' => 'v.can_share',
+            ];
+            $sql = '';
+            foreach ($flagColumns as $name => $column) {
+                if (!isset($filters[$name])) {
+                    continue;
+                }
+                // NULL counts as "off", the same as an unchecked box in the editor
+                if ($filters[$name] === self::MANAGER_FILTER_YES) {
+                    $sql .= " AND {$column} = 1 ";
+                } else {
+                    $sql .= " AND IFNULL({$column}, 0) = 0 ";
+                }
+            }
+            if (isset($filters['serie'])) {
+                $sql .= $filters['serie'] === self::MANAGER_FILTER_YES ? " AND v.serie_playlists_id IS NOT NULL " : " AND v.serie_playlists_id IS NULL ";
+            }
+            if (isset($filters['views'])) {
+                $sql .= $filters['views'] === self::MANAGER_FILTER_VIEWS_NONE ? " AND v.views_count = 0 " : " AND v.views_count > 0 ";
+            }
+            if (isset($filters['duration'])) {
+                switch ($filters['duration']) {
+                    case self::MANAGER_FILTER_DURATION_SHORT:
+                        $sql .= " AND v.duration_in_seconds > 0 AND v.duration_in_seconds < 60 ";
+                        break;
+                    case self::MANAGER_FILTER_DURATION_MEDIUM:
+                        $sql .= " AND v.duration_in_seconds >= 60 AND v.duration_in_seconds < 1200 ";
+                        break;
+                    case self::MANAGER_FILTER_DURATION_LONG:
+                        $sql .= " AND v.duration_in_seconds >= 1200 ";
+                        break;
+                    case self::MANAGER_FILTER_DURATION_UNKNOWN:
+                        $sql .= " AND (v.duration_in_seconds IS NULL OR v.duration_in_seconds = 0) ";
+                        break;
+                }
+            }
+            if (isset($filters['audience'])) {
+                // Groups set on the video or on its category, as in getUserGroupsCanSeeSQL()
+                $videoGroups = "EXISTS (SELECT 1 FROM videos_group_view AS mfgv WHERE mfgv.videos_id = v.id%s)";
+                $categoryGroups = "EXISTS (SELECT 1 FROM categories_has_users_groups AS mfcug WHERE mfcug.categories_id = v.categories_id%s)";
+                if ($filters['audience'] === self::MANAGER_FILTER_AUDIENCE_PUBLIC) {
+                    $sql .= " AND NOT " . sprintf($videoGroups, '') . " AND NOT " . sprintf($categoryGroups, '') . " ";
+                } elseif ($filters['audience'] === self::MANAGER_FILTER_AUDIENCE_GROUPS) {
+                    $sql .= " AND (" . sprintf($videoGroups, '') . " OR " . sprintf($categoryGroups, '') . ") ";
+                } else {
+                    $groupId = intval($filters['audience']);
+                    $sql .= " AND (" . sprintf($videoGroups, " AND mfgv.users_groups_id = {$groupId}") . " OR " . sprintf($categoryGroups, " AND mfcug.users_groups_id = {$groupId}") . ") ";
+                }
+            }
+            return $sql;
+        }
+
         public static function allowFreePlayWithAdsIsEnabled()
         {
             $obj = AVideoPlugin::getDataObjectIfEnabled('Subscription');
@@ -2203,6 +2341,7 @@ if (!class_exists('Video')) {
             }
 
             self::applyDateRangeFilter($sql);
+            $sql .= self::getManagerListFiltersSQL();
 
             $sql .= AVideoPlugin::getVideoWhereClause();
             if (!empty($videosArrayId) && is_array($videosArrayId) && (is_numeric($videosArrayId[0]))) {
@@ -2639,6 +2778,39 @@ if (!class_exists('Video')) {
             return self::updateFilesize($video['id']);
         }
 
+        /**
+         * Ids of the media whose disk usage can be measured (video and audio), for the
+         * "Update all videos disk usage" button. No listing filters and no row cap.
+         */
+        public static function getIdsWithMeasurableFilesize($afterVideosId = 0, $limit = 0)
+        {
+            // keyset pagination: a video deleted between batches must not shift the next batch
+            $sql = "SELECT id FROM videos WHERE type IN ('video', 'audio') AND id > ? ORDER BY id ASC";
+            $formats = 'i';
+            $values = [max(0, intval($afterVideosId))];
+            if (!empty($limit)) {
+                $sql .= " LIMIT ?";
+                $formats .= 'i';
+                $values[] = max(1, intval($limit));
+            }
+            $res = sqlDAL::readSql($sql, $formats, $values, true);
+            $rows = sqlDAL::fetchAllAssoc($res);
+            sqlDAL::close($res);
+            $ids = [];
+            foreach ((is_array($rows) ? $rows : []) as $row) {
+                $ids[] = intval($row['id']);
+            }
+            return $ids;
+        }
+
+        public static function getTotalWithMeasurableFilesize()
+        {
+            $res = sqlDAL::readSql("SELECT count(id) as total FROM videos WHERE type IN ('video', 'audio')", '', [], true);
+            $row = sqlDAL::fetchAssoc($res);
+            sqlDAL::close($res);
+            return empty($row['total']) ? 0 : intval($row['total']);
+        }
+
         public static function updateFileSizeDB($filesize, $videos_id)
         {
             if (empty($filesize)) {
@@ -3039,6 +3211,7 @@ if (!class_exists('Video')) {
             }
 
             self::applyDateRangeFilter($sql);
+            $sql .= self::getManagerListFiltersSQL();
 
             $sql .= AVideoPlugin::getVideoWhereClause();
 
@@ -3683,6 +3856,86 @@ if (!class_exists('Video')) {
             _error_log("video::updateOrder($videos_id, $order) " . json_encode(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS)));
             $sql = "UPDATE videos SET `order` = ?, modified = now() WHERE id = ?";
             return sqlDAL::writeSql($sql, "ii", [$order, $videos_id]);
+        }
+
+        /**
+         * Every video with a custom position (Sort Videos page), first position first.
+         * Unlike getAllVideosLight(), no limit and no listing filters: saving the page resets
+         * every `order`, so a video missing here would silently lose its position.
+         */
+        static public function getVideosWithOrder()
+        {
+            if (!Permissions::canAdminVideos()) {
+                return [];
+            }
+            $sql = "SELECT id, title, status, filename, type, `order` FROM videos WHERE `order` IS NOT NULL ORDER BY `order` ASC, id ASC";
+            $res = sqlDAL::readSql($sql, "", [], true);
+            $rows = sqlDAL::fetchAllAssoc($res);
+            sqlDAL::close($res);
+            return is_array($rows) ? $rows : [];
+        }
+
+        /**
+         * Cleans a Sort Videos request (`videos[][videos_id|order]`): drops invalid and repeated
+         * ids, keeps the requested sequence and numbers it 1..n. A missing or empty list is valid
+         * (it unpins every video), jQuery does not send empty arrays.
+         */
+        static public function normalizeOrderList($videos)
+        {
+            $list = [];
+            $seen = [];
+            if (!is_array($videos)) {
+                return $list;
+            }
+            foreach ($videos as $value) {
+                if (!is_array($value)) {
+                    continue;
+                }
+                $videos_id = intval(isset($value['videos_id']) ? $value['videos_id'] : 0);
+                if ($videos_id <= 0 || isset($seen[$videos_id])) {
+                    continue;
+                }
+                $seen[$videos_id] = true;
+                $list[] = ['videos_id' => $videos_id, 'order' => intval(isset($value['order']) ? $value['order'] : 0)];
+            }
+            usort($list, function ($a, $b) {
+                return $a['order'] - $b['order'];
+            });
+            foreach ($list as $key => $value) {
+                $list[$key]['order'] = $key + 1;
+            }
+            return $list;
+        }
+
+        /**
+         * Replaces every custom position with $list (from normalizeOrderList()) in one transaction:
+         * if any write fails nothing changes.
+         */
+        static public function saveOrderList($list)
+        {
+            if (!Permissions::canAdminVideos()) {
+                return false;
+            }
+            $saved = false;
+            mysqlBeginTransaction();
+            try {
+                $saved = self::resetOrder() !== false;
+                foreach ($list as $value) {
+                    if (!$saved) {
+                        break;
+                    }
+                    $saved = !empty(self::updateOrder($value['videos_id'], $value['order']));
+                }
+            } catch (\Throwable $th) {
+                $saved = false;
+                _error_log('Video::saveOrderList ' . $th->getMessage(), AVideoLog::$ERROR);
+            }
+            if ($saved) {
+                mysqlCommit();
+            } else {
+                mysqlRollback();
+            }
+            return $saved;
         }
 
         public function updateDurationIfNeed($fileExtension = ".mp4")

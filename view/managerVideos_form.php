@@ -607,6 +607,22 @@ $videoEditorPlaceholder = ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHol
             'password' => __('Password protected'),
             'discard' => __('You have unsaved changes. Close without saving them?'),
             'saveFirst' => __('Save the video first'),
+            'thumbDrop' => __('Drag an image here or click to choose one'),
+            'thumbReplace' => __('Click or drop an image to replace it'),
+            'thumbEmpty' => [
+                'jpg' => __('No poster yet'),
+                'pjpg' => __('No portrait poster yet'),
+                'webp' => __('No animation yet'),
+                'gif' => __('No animation yet'),
+                'pgif' => __('No animation yet'),
+            ],
+            'thumbFormats' => [
+                'jpg' => 'JPG · PNG · 1280 × 720',
+                'pjpg' => 'JPG · PNG · 540 × 800',
+                'webp' => 'WebP',
+                'gif' => 'GIF',
+                'pgif' => 'GIF',
+            ],
         ]); ?>;
         var videoEditorStatusClass = <?php echo json_encode([
             Video::STATUS_ACTIVE => 'text-success',
@@ -675,7 +691,7 @@ $videoEditorPlaceholder = ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHol
         }
 
         function videoEditorTruncate(text, max) {
-            text = $.trim(String(text || '').replace(/\s+/g, ' '));
+            text = String(text || '').replace(/\s+/g, ' ').trim();
             return text.length > max ? text.substr(0, max - 1) + '…' : text;
         }
 
@@ -690,7 +706,7 @@ $videoEditorPlaceholder = ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHol
         }
 
         function videoEditorUpdatePreview() {
-            var title = $.trim($('#inputTitle').val());
+            var title = String($('#inputTitle').val() || '').trim();
             $('#videoEditorPreviewTitle').text(title || videoEditorStrings.untitled);
 
             var $status = $('#videoStatus option:selected');
@@ -744,6 +760,34 @@ $videoEditorPlaceholder = ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHol
             $('#videoEditorPreviewLink').attr('href', link || '#').text(link);
             $('#videoEditorPreviewMedia').attr('href', link || '#').toggleClass('disabled', !link);
             videoEditorUpdatePreview();
+        };
+
+        /* Called by createFileInput() in managerVideos_body.php: the image, or a drop area when there is none. */
+        window.videoEditorThumbPreview = function(type, url) {
+            var portrait = type === 'pjpg' || type === 'pgif';
+            var $thumb = $('<div class="video-editor-thumb"></div>')
+                .addClass(portrait ? 'is-portrait' : '')
+                .addClass(url ? 'is-loading' : 'is-empty')
+                .attr({
+                    'data-type': type,
+                    tabindex: 0,
+                    role: 'button',
+                    'aria-label': url ? videoEditorStrings.thumbReplace : videoEditorStrings.thumbDrop
+                });
+            if (url) {
+                var isLocal = /^(blob|data):/i.test(url);
+                $('<img alt="">').attr('src', isLocal ? url : addGetParam(url, 'cacherand', Math.random())).appendTo($thumb);
+                $('<span class="video-editor-thumb-replace"></span>')
+                    .append('<i class="fas fa-sync-alt" aria-hidden="true"></i> ')
+                    .append($('<span></span>').text(videoEditorStrings.thumbReplace))
+                    .appendTo($thumb);
+            }
+            var $empty = $('<div class="video-editor-thumb-empty"></div>').appendTo($thumb);
+            $('<span class="video-editor-thumb-empty-icon"><i class="fas fa-cloud-upload-alt" aria-hidden="true"></i></span>').appendTo($empty);
+            $('<strong></strong>').text(videoEditorStrings.thumbEmpty[type] || videoEditorStrings.thumbEmpty.jpg).appendTo($empty);
+            $('<span></span>').text(videoEditorStrings.thumbDrop).appendTo($empty);
+            $('<span class="video-editor-thumb-format"></span>').text(videoEditorStrings.thumbFormats[type] || '').appendTo($empty);
+            return $thumb[0].outerHTML;
         };
 
         /* Called by saveVideo() and deleteVideo() in managerVideos_body.php. */
@@ -914,6 +958,28 @@ $videoEditorPlaceholder = ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHol
             $(window).on('resize', function() {
                 if ($modal.hasClass('in')) {
                     videoEditorMoveGlider(null, null, true);
+                }
+            });
+
+            /* load/error do not bubble: listen in the capture phase. A missing file becomes the drop area. */
+            modalElement.addEventListener('load', function(e) {
+                if (e.target.tagName === 'IMG' && e.target.parentNode && $(e.target.parentNode).hasClass('video-editor-thumb')) {
+                    $(e.target.parentNode).removeClass('is-loading');
+                }
+            }, true);
+            modalElement.addEventListener('error', function(e) {
+                if (e.target.tagName === 'IMG' && e.target.parentNode && $(e.target.parentNode).hasClass('video-editor-thumb')) {
+                    var $thumb = $(e.target.parentNode);
+                    $thumb.removeClass('is-loading').addClass('is-empty');
+                    $thumb.children('img, .video-editor-thumb-replace').remove();
+                }
+            }, true);
+            $modal.on('click', '.video-editor-thumb', function() {
+                $(this).closest('.file-input').find('input[type="file"]').first().trigger('click');
+            }).on('keydown', '.video-editor-thumb', function(e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    $(this).trigger('click');
                 }
             });
 

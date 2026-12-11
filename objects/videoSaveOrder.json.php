@@ -15,11 +15,18 @@ $obj = new stdClass();
 $obj->error = true;
 $obj->msg = '';
 $obj->responses = array();
-mysqlBeginTransaction();
-Video::resetOrder();
-foreach ($_REQUEST['videos'] as $key => $value) {
-    $obj->responses[] = Video::updateOrder($value['videos_id'], $value['order']);
+
+$videosList = Video::normalizeOrderList(isset($_REQUEST['videos']) ? $_REQUEST['videos'] : array());
+if (Video::saveOrderList($videosList)) {
+    // listings are cached; without this the new order shows up only when the cache expires
+    $videosListCache = new VideosListCacheHandler();
+    $videosListCache->deleteCache();
+    clearCache(true);
+    $obj->error = false;
+    $obj->responses = array_fill(0, count($videosList), true);
+    $obj->total = count($videosList);
+    $obj->msg = __('Video order saved');
+} else {
+    $obj->msg = __('The video order could not be saved, nothing was changed. Please try again.');
 }
-$obj->error = empty($obj->responses) && !empty($_REQUEST['videos']);
-mysqlCommit();
 echo json_encode($obj);

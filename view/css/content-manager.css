@@ -84,12 +84,59 @@
     margin: 0;
 }
 
-.content-tools[open] {
-    flex-basis: 100%;
+/* More Options opens as a menu over the page (Bootstrap .dropdown-menu colors), so the toolbar does not jump. */
+.content-tools {
+    position: relative;
+}
+
+.content-tools > .content-tools-menu {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    top: calc(100% + 6px);
+    min-width: 250px;
+    max-width: calc(100vw - 30px);
+    margin: 0;
+    padding: 8px;
+    border-radius: 10px;
+    animation: content-disclosure-in 0.18s ease-out;
+}
+
+.content-tools > .content-tools-menu > .btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin: 0;
+    padding: 7px 12px;
+    font-size: 13px;
+    text-align: left;
+    white-space: normal;
+}
+
+@media (max-width: 767px) {
+    .content-tools[open] {
+        flex-basis: 100%;
+    }
+
+    /* the phone grid stretches the summary to the row height (height: 100%); an open menu is part of that row */
+    .content-create-toolbar .content-tools[open] > summary {
+        height: auto;
+    }
+
+    .content-tools > .content-tools-menu {
+        position: static;
+        float: none;
+        width: 100%;
+        max-width: none;
+        margin-top: 8px;
+        box-shadow: none;
+    }
 }
 
 .content-manager #actionButtonsVideoManager:not(.has-selection) > .btn-group,
-.content-manager #actionButtonsVideoManager:not(.has-selection) > button:not(#checkBtn):not(#updateAllUsage),
+.content-manager #actionButtonsVideoManager:not(.has-selection) > button:not(#checkBtn):not(#updateAllUsage):not(#updateAllUsageBulk),
 .content-manager #actionButtonsVideoManager.has-selection .content-selection-hint {
     display: none;
 }
@@ -227,6 +274,133 @@
     white-space: normal;
 }
 
+/* "More filters" panel and the chips of the active filters (video manager) */
+#managerMoreFiltersToggle .badge {
+    margin-left: 4px;
+    animation: content-filter-pop 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.content-more-filters {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 12px 14px;
+    padding: 14px;
+    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    border-radius: 14px;
+    background: color-mix(in srgb, currentColor 3%, transparent);
+    box-shadow: 0 10px 28px -16px rgb(0 0 0 / 30%);
+    animation: content-disclosure-in 0.25s ease-out;
+}
+
+.content-more-filters[hidden] {
+    display: none;
+}
+
+.content-more-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    animation: content-disclosure-in 0.3s ease-out both;
+}
+
+.content-more-filter:nth-child(2) { animation-delay: 0.02s; }
+.content-more-filter:nth-child(3) { animation-delay: 0.04s; }
+.content-more-filter:nth-child(4) { animation-delay: 0.06s; }
+.content-more-filter:nth-child(5) { animation-delay: 0.08s; }
+.content-more-filter:nth-child(n+6) { animation-delay: 0.1s; }
+
+.content-more-filter label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.content-more-filter label > i {
+    width: 14px;
+    text-align: center;
+    opacity: 0.7;
+}
+
+.content-more-filter select {
+    border-radius: 8px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.content-more-filter select:has(option:checked:not([value=""])) {
+    border-color: color-mix(in srgb, currentColor 45%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 8%, transparent);
+    font-weight: 600;
+}
+
+.content-more-filter small {
+    font-size: 11px;
+    line-height: 1.3;
+}
+
+.content-active-filters {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.content-active-filters:empty {
+    display: none;
+}
+
+.content-filter-chip {
+    animation: content-filter-pop 0.3s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+.content-filter-chip::after {
+    display: none;
+}
+
+.content-filter-chip > i:first-child {
+    font-size: 11px;
+    opacity: 0.75;
+}
+
+.content-filter-chip-remove {
+    margin-left: 2px;
+    font-size: 10px;
+    opacity: 0.55;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.content-filter-chip:hover .content-filter-chip-remove,
+.content-filter-chip:focus-visible .content-filter-chip-remove {
+    opacity: 1;
+    transform: rotate(90deg);
+}
+
+@keyframes content-filter-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.85);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #managerMoreFiltersToggle .badge,
+    .content-more-filters,
+    .content-more-filter,
+    .content-filter-chip,
+    .content-filter-chip-remove {
+        animation: none;
+        transition: none;
+    }
+}
+
 .content-list .videosManager td {
     vertical-align: top;
     padding: 10px 8px;
@@ -344,19 +518,108 @@
     text-decoration: underline;
 }
 
-body.compact .content-item {
-    --content-preview-width: 88px;
-    --content-preview-gap: 10px;
+/* Compact Mode: a dense list (about half the row height) for scanning many videos. Rows, thumbnail and
+   buttons shrink with a transition; the title stays on one line and every action fits one line. */
+.content-list .videosManager td,
+.content-item,
+.video-preview,
+.content-actions > .btn,
+.content-actions .content-action-menu {
+    transition: padding 0.25s ease, width 0.25s ease, height 0.25s ease, min-width 0.25s ease, gap 0.25s ease;
 }
 
-body.compact .content-title-link {
+body.compact .content-list .videosManager td {
+    vertical-align: middle;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+body.compact .content-item {
+    --content-preview-width: 68px;
+    --content-preview-gap: 10px;
+    align-items: center;
+}
+
+body.compact .video-preview {
+    border-radius: 5px;
+    box-shadow: none;
+}
+
+body.compact .video-duration-badge {
+    right: 2px;
+    bottom: 2px;
+    padding: 1px 3px;
+    font-size: 9px;
+}
+
+body.compact .video-duration-badge .fa-clock {
+    display: none;
+}
+
+body.compact .video-summary {
+    gap: 3px;
+}
+
+body.compact .content-list .content-title-link {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+body.compact .content-item-tools {
+    gap: 4px;
+}
+
+body.compact .content-item-tools .content-chip,
+body.compact .video-status-badge {
+    padding-top: 1px;
+    padding-bottom: 1px;
+    font-size: 10px;
+}
+
+body.compact .content-item-tools .content-chip > .fas:first-child {
+    width: 16px;
+    height: 16px;
+    font-size: 9px;
+}
+
+body.compact .content-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    max-width: none;
+}
+
+body.compact .content-actions > .btn,
+body.compact .content-actions .content-action-menu {
+    min-width: 26px;
+    height: 26px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-size: 11px;
+}
+
+/* Icon-only Edit (its aria-label keeps the name) so every action fits one line on wide screens. */
+body.compact .content-actions > .content-action-primary {
+    font-size: 0;
+    box-shadow: none;
+}
+
+body.compact .content-actions > .content-action-primary > i {
     font-size: 12px;
 }
 
-body.compact .video-status-badge {
-    font-size: 11px;
-    padding-top: 2px;
-    padding-bottom: 2px;
+@media (min-width: 992px) {
+    body.compact .content-actions:not(:has(> .content-disclosure[open])) {
+        flex-wrap: nowrap;
+    }
+}
+
+body.compact .content-actions > .content-disclosure[open] {
+    flex-basis: 100%;
 }
 
 .content-disclosure {
@@ -754,6 +1017,10 @@ body.compact .video-status-badge {
 
 @media (prefers-reduced-motion: reduce) {
     #grid.videosManager > tbody > tr,
+    .content-list .videosManager td,
+    .content-item,
+    .video-preview,
+    .content-actions .content-action-menu,
     .content-actions > .btn,
     .content-actions > .btn *,
     .content-action-primary::after {

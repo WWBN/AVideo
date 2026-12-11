@@ -171,7 +171,8 @@ if (isRTL()) {
 <?php
 }
 ?>
-<script src="<?php echo getURL('node_modules/jquery/dist/jquery.min.js'); ?>"></script>
+<script class="doNotSepareteTag" src="<?php echo getURL('node_modules/jquery/dist/jquery.min.js'); ?>"></script>
+<script class="doNotSepareteTag" src="<?php echo getURL('view/js/jquery-legacy-compat.js'); ?>"></script>
 <script src="<?php echo getURL('view/js/avideoDataTableTheme.js'); ?>" data-loading-text="<?php echo htmlspecialchars(__('Loading...'), ENT_QUOTES, 'UTF-8'); ?>"></script>
 <script class="doNotSepareteTag">
     var useIframe = <?php echo json_encode(useIframe()); ?>;

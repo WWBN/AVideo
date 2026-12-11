@@ -241,6 +241,9 @@ Before adding a new class, ID, or inline style, search for an existing equivalen
 
 ## jQuery Patterns
 
+`package-lock.json` locks jQuery 4.x (a local `node_modules` may still hold 3.x): do not use APIs removed in 4.0
+such as `$.trim()`, `$.isArray()` or `$.parseJSON()`; use `String(v).trim()`, `Array.isArray()` and `JSON.parse()`.
+
 ```javascript
 // Document ready
 $(document).ready(function () {
