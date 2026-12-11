@@ -4595,6 +4595,117 @@ class API extends PluginAbstract
         exit;
     }
 
+    /**
+     * Read or update the explicitly authenticated user's account. This is kept
+     * separate from `user`, whose legacy response includes streaming settings.
+     */
+    #[OA\Post(
+        path: "/api/account_profile",
+        summary: "Read or update your own account with current credentials",
+        security: [],
+        tags: ["Users"],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(properties: [
+            new OA\Property(property: "user", type: "string"),
+            new OA\Property(property: "pass", type: "string", format: "password"),
+            new OA\Property(property: "expected_users_id", type: "integer"),
+            new OA\Property(property: "action", type: "string", enum: ["read", "save"]),
+            new OA\Property(property: "name", type: "string"),
+            new OA\Property(property: "email", type: "string", format: "email"),
+            new OA\Property(property: "phone", type: "string"),
+            new OA\Property(property: "newPassword", type: "string", format: "password")
+        ])),
+        responses: [new OA\Response(response: 200, description: "Allowlisted account profile; no authentication or streaming tokens")]
+    )]
+    public function set_api_account_profile($parameters)
+    {
+        global $global, $advancedCustomUser;
+        forbidIfNotPost();
+        $this->checkRateLimit('account_profile', 20, 300);
+        $failure = static function ($message) { return (object) ['error' => true, 'msg' => $message, 'response' => []]; };
+        foreach (['user' => 128, 'pass' => 4096, 'action' => 4, 'name' => 91, 'email' => 254, 'phone' => 45, 'newPassword' => 128] as $field => $max) {
+            if (isset($parameters[$field]) && (!is_string($parameters[$field])
+                || !mb_check_encoding($parameters[$field], 'UTF-8')
+                || (in_array($field, ['pass', 'newPassword'], true) ? strlen($parameters[$field]) : mb_strlen($parameters[$field])) > $max
+                || strpos($parameters[$field], "\0") !== false)) {
+                return $failure('Invalid account input');
+            }
+        }
+        // Neither an API secret nor an ambient cookie proves a current password.
+        // Keep normal login (including 2FA) AND verify this request's real pair.
+        if (!User::isLogged() || empty($parameters['user']) || empty($parameters['pass'])
+            || strpos($parameters['pass'], '_user_hash_') === 0) {
+            forbiddenPage('Current account credentials required', true);
+        }
+        $credentials = new User(0, $parameters['user'], $parameters['pass']);
+        $users_id = $credentials->getVerifiedCredentialsUserId(false, true);
+        if (!$users_id || $users_id !== (int) User::getId()
+            || !is_scalar($parameters['expected_users_id'] ?? null)
+            || !preg_match('/^[1-9][0-9]*$/D', (string) $parameters['expected_users_id'])
+            || (int) $parameters['expected_users_id'] !== $users_id) {
+            forbiddenPage('Account credentials do not match', true);
+        }
+        $action = $parameters['action'] ?? 'read';
+        if (!in_array($action, ['read', 'save'], true)) { return $failure('Invalid account action'); }
+        if (isset($parameters['newPassword']) && $parameters['newPassword'] !== ''
+            && (strlen($parameters['newPassword']) < 12 || strpos($parameters['newPassword'], '_user_hash_') === 0)) {
+            return $failure('Use a password with 12 to 128 characters');
+        }
+        try {
+            $lock = UserAccountMutationLock::acquire($users_id);
+            if (!$lock || $credentials->getVerifiedCredentialsUserId(false, true) !== $users_id) {
+                return $failure('Account changed. Sign in again and retry');
+            }
+            $user = new User($users_id);
+            $emailChanged = false;
+            if ($action === 'save') {
+                if (isset($parameters['name'])) {
+                    if (trim(strip_tags($parameters['name'])) === '') { return $failure('Your name is required'); }
+                    $user->setName($parameters['name']);
+                }
+                if (isset($parameters['phone'])) { $user->setPhone($parameters['phone']); }
+                if (isset($parameters['email']) && $parameters['email'] !== $user->getEmail()) {
+                    if (!filter_var($parameters['email'], FILTER_VALIDATE_EMAIL)
+                        || !User::isEmailUniqeOrFromUser($parameters['email'], $users_id)) {
+                        return $failure('This email address is unavailable');
+                    }
+                    if (!empty($advancedCustomUser->forceLoginToBeTheEmail)) {
+                        return $failure('Manage email-as-username changes on your AVideo site');
+                    }
+                    if (!$user->setEmail($parameters['email'])) { return $failure('This email address is unavailable'); }
+                    $emailChanged = true;
+                }
+                if (!empty($parameters['newPassword'])) { $user->setPassword($parameters['newPassword']); }
+                // Old email-verification/reset links must not validate a new
+                // address or undo a password change made through this endpoint.
+                if ($emailChanged || !empty($parameters['newPassword'])) { $user->setRecoverPass(true); }
+                if (!$user->save()) { return $failure('Account could not be saved'); }
+                User::updateSessionInfo();
+            }
+            $sent = false;
+            if ($emailChanged) {
+                try {
+                    // A message to the previous address must not suppress the
+                    // new address's link. Mail failure does not undo the save.
+                    ObjectYPT::deleteCache('sendVerificationLink_' . $users_id);
+                    unset($GLOBALS['_sendVerificationLink_sent'][$users_id], $GLOBALS['_createVerificationCode'][$users_id]);
+                    $sent = (bool) User::sendVerificationLink($users_id);
+                } catch (\Throwable $th) {
+                    _error_log('Account verification mail failed: ' . get_class($th), AVideoLog::$ERROR);
+                }
+            }
+            $profile = [
+                'id' => $users_id, 'user' => $user->getUser(), 'name' => html_entity_decode(User::getName(), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+                'email' => $user->getEmail(), 'emailVerified' => (bool) $user->getEmailVerified(),
+                'phone' => $user->getPhone(), 'verificationSent' => $sent,
+                'passwordChanged' => $action === 'save' && !empty($parameters['newPassword'])
+            ];
+            return (object) ['error' => false, 'msg' => '', 'response' => $profile];
+        } catch (\Throwable $th) {
+            _error_log('Account profile failed: ' . get_class($th), AVideoLog::$ERROR);
+            return $failure('Account service is unavailable. Please try again');
+        }
+    }
+
     public function get_api_signUp($parameters){
         return $this->set_api_signUp($parameters);
     }
