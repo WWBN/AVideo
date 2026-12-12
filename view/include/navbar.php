@@ -31,13 +31,14 @@ if (!empty($_SESSION['noNavbar'])) {
     }
     if (empty($_SESSION['noNavbarClose'])) {
         //$actual_link = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://$_SERVER[HTTP_HOST]$_SERVER[REQUEST_URI]";
-        $actual_link = basename($_SERVER['PHP_SELF']);
+        // PHP_SELF also carries PATH_INFO, decoded by the web server (GHSA-93fc-93xg-8863): link to the script itself.
+        $actual_link = basename(!empty($_SERVER['SCRIPT_NAME']) ? $_SERVER['SCRIPT_NAME'] : $_SERVER['PHP_SELF']);
         $params = $_GET;
         unset($params['noNavbar']);
         $params['noNavbar'] = "0";
         $new_query_string = http_build_query($params);
 ?>
-        <a href="<?php echo $actual_link, "?", $new_query_string; ?>" class="btn btn-default" style="position: absolute; right: 10px; top: 5px;"><i class="fas fa-bars"></i></a>
+        <a href="<?php echo htmlspecialchars($actual_link . "?" . $new_query_string, ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-default" style="position: absolute; right: 10px; top: 5px;"><i class="fas fa-bars"></i></a>
     <?php
     } else {
         echo '<style>body{padding-top:0;}</style>';
