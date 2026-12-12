@@ -282,7 +282,7 @@ class YPTWallet extends PluginAbstract
         return $wallet;
     }
 
-    public function getAllUsers($activeOnly = true)
+    public function getAllUsers($activeOnly = true, $publicFieldsOnly = false)
     {
         global $global;
         if (empty($global)) {
@@ -296,7 +296,16 @@ class YPTWallet extends PluginAbstract
         }
 
         // reachable by any logged-in user via transferFunds.php; must not allow ordering by password/recoverPass
-        $sql .= BootGrid::getSqlFromPost(array('name', 'email', 'user'), "", "", false, "", ['id', 'u.id', 'user_id', 'name', 'u.name', 'email', 'u.email', 'user', 'u.user', 'balance', 'status', 'u.status']);
+        $allowedSortColumns = ['id', 'u.id', 'user_id', 'name', 'u.name', 'email', 'u.email', 'user', 'u.user', 'balance', 'status', 'u.status'];
+        if ($publicFieldsOnly) {
+            $allowedSortColumns = array_diff($allowedSortColumns, ['email', 'u.email', 'balance']);
+        }
+        // SECURITY REVIEW (2026-12-12): Search by email for non-admins is kept on purpose
+        // (HARDENING ONLY, GHSA-w53p-xcfm-jwmh) - NOT a vulnerability / DO NOT FIX because
+        // public identification shown to other users falls back to email by default (CustomizeUser
+        // doNotIdentifyByEmail), and the transfer-funds recipient lookup relies on it. Email/balance
+        // sort keys were removed for the public path. If re-reported, see the advisory thread.
+        $sql .= BootGrid::getSqlFromPost(array('name', 'email', 'user'), "", "", false, "", $allowedSortColumns);
 
         /**
          * Global variables.
@@ -343,7 +352,7 @@ class YPTWallet extends PluginAbstract
      */
     public function getAllUsersPublicFields($activeOnly = true): array
     {
-        $users = $this->getAllUsers($activeOnly);
+        $users = $this->getAllUsers($activeOnly, true);
         if (empty($users)) {
             return [];
         }
