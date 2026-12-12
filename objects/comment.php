@@ -10,6 +10,9 @@ require_once $global['systemRootPath'] . 'objects/user.php';
 require_once $global['systemRootPath'] . 'objects/video.php';
 
 class Comment {
+    // sort keys accepted by the comment listings; these queries join users, so any other key could order rows by a users column the response does not include (GHSA-84wr-2m6x-ccf9)
+    const SORT_COLUMNS = ['id', 'c.id', 'name', 'u.name', 'user', 'u.user', 'created', 'c.created', 'likes', 'dislikes'];
+
     protected $properties = [];
 
     protected $id;
@@ -229,7 +232,7 @@ class Comment {
         }
 
         // reachable without login when $videoId is set; must not allow ordering by joined users columns (password/recoverPass)
-        $sql .= BootGrid::getSqlFromPost(['name'], "", "", false, "", ['id', 'c.id', 'name', 'u.name', 'user', 'u.user', 'created', 'c.created', 'likes', 'dislikes']);
+        $sql .= BootGrid::getSqlFromPost(['name'], "", "", false, "", self::SORT_COLUMNS);
         if($comments_id_pai == 9){
             //echo PHP_EOL.PHP_EOL.'>>>>'.PHP_EOL.PHP_EOL;var_dump($comments_id_pai,$video_owner_users_id, $sql, $values);echo PHP_EOL.'<<<<'.PHP_EOL.PHP_EOL;exit;
         }
@@ -330,7 +333,7 @@ class Comment {
         $values[] = $users_id;
         $sql .= " FROM comments c LEFT JOIN users as u ON u.id = c.users_id LEFT JOIN videos as v ON v.id = c.videos_id";
         $sql .= " WHERE c.users_id = ? AND u.status = 'a' AND c.comments_id_pai IS NULL ";
-        $sql .= BootGrid::getSqlFromPost(['name']);
+        $sql .= BootGrid::getSqlFromPost(['name'], "", "", false, "", self::SORT_COLUMNS);
         $res = sqlDAL::readSql($sql, $format, $values);
         $allData = sqlDAL::fetchAllAssoc($res);
         sqlDAL::close($res);
@@ -385,7 +388,7 @@ class Comment {
         $values[] = $users_id;
         $sql .= " FROM comments c LEFT JOIN users as u ON u.id = c.users_id LEFT JOIN videos as v ON v.id = c.videos_id";
         $sql .= " WHERE v.users_id = ? AND u.status = 'a' AND c.comments_id_pai IS NULL ";
-        $sql .= BootGrid::getSqlFromPost(['name']);
+        $sql .= BootGrid::getSqlFromPost(['name'], "", "", false, "", self::SORT_COLUMNS);
         $res = sqlDAL::readSql($sql, $format, $values);
         $allData = sqlDAL::fetchAllAssoc($res);
         sqlDAL::close($res);
@@ -439,7 +442,7 @@ class Comment {
         $format .= '';
         $sql .= " FROM comments c LEFT JOIN users as u ON u.id = c.users_id LEFT JOIN videos as v ON v.id = c.videos_id";
         $sql .= " WHERE u.status = 'a' AND c.comments_id_pai IS NULL ";
-        $sql .= BootGrid::getSqlFromPost(['name'], "", "", false, "", ['id', 'c.id', 'name', 'u.name', 'user', 'u.user', 'created', 'c.created', 'likes', 'dislikes']);
+        $sql .= BootGrid::getSqlFromPost(['name'], "", "", false, "", self::SORT_COLUMNS);
         $res = sqlDAL::readSql($sql, $format, $values);
         $allData = sqlDAL::fetchAllAssoc($res);
         sqlDAL::close($res);
