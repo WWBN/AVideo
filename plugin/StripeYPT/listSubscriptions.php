@@ -17,6 +17,7 @@ if (User::isAdmin()) {
 }
 
 if (!empty($_GET['subscription_tid'])) {
+    forbidIfIsUntrustedRequest('listSubscriptions cancel');
     $response = $stripe->cancelSubscriptions($_GET['subscription_tid']);
     _error_log('listSubscription::cancel subscritpion canceled ' . json_encode($response));
     if (!empty($_REQUEST['plans_id']) && !empty($_REQUEST['users_id'])) {

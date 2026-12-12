@@ -1411,8 +1411,15 @@ class StripeYPT extends PluginAbstract
         }
         global $global;
         try {
-            $this->start();
-            $sub = \Stripe\Subscription::retrieve($id);
+            $sub = self::retrieveSubscriptions($id);
+            if (empty($sub)) {
+                return false;
+            }
+            // Same ownership rule as subscriptionCancel.json.php (GHSA-5vrr-393p-4c2c).
+            if (!User::isAdmin() && (empty($sub->metadata->users_id) || $sub->metadata->users_id != User::getId())) {
+                _error_log("cancelSubscriptions: user " . User::getId() . " is not the owner of the subscription", AVideoLog::$SECURITY);
+                return false;
+            }
             $response = $sub->cancel();
             return $response;
         } catch (Exception $exc) {
