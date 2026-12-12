@@ -5,6 +5,12 @@ header('Access-Control-Allow-Headers: Content-Type');
 header('Content-Type: application/json');
 require_once dirname(__FILE__) . '/../../videos/configuration.php';
 require_once $global['systemRootPath'] . 'objects/user.php';
+// Not a .json.php, so autoCSRFGuard() does not cover it (GHSA-qc8q-rjgg-69v6). Bootstrap verifies plain
+// passwords and _user_hash_ tokens (including API/info.php's getUserPass()) independently of encodedPass.
+// Verified same-account credentials pass; without a session the endpoint's login() still checks credentials.
+if (User::isLogged()) {
+    forbidIfIsUntrustedRequest('MobileManager/upload.php');
+}
 
 $object = new stdClass();
 $object->error = true;

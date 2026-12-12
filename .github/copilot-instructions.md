@@ -499,6 +499,12 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `kill.ffmpeg.json.php` (GHSA-f9pg-xxfp-ffvp, `tests/Security/KillFFmpegRemoteCsrfTest.php`). Its retained
   headerless-loopback exemption still permits GET CSRF behind a same-host proxy without a trustworthy
   forwarded client IP; the maintainer explicitly preserved it, and that path remains a release blocker.
+- Mutating endpoints not named `*.json.php` call `forbidIfIsUntrustedRequest()` right after `configuration.php`
+  (GHSA-qc8q-rjgg-69v6: `view/mini-upload-form/upload.php`, LiveLinks `addLiveLink.php`, AD_Server `addCampaign*.php`,
+  VideoTags `addTagTypes.php`). `plugin/MobileManager/upload.php` checks existing sessions; bootstrap verifies plain
+  passwords and `_user_hash_` tokens (API `info.php` uses `getUserPass()`) independently of `encodedPass`, and only
+  verified same-account credentials disable the origin check. `objects/import.json.php` checks before copying/deleting
+  files so the included upload cannot refuse only after those operations (`tests/Security/NonJsonEndpointOriginCheckTest.php`).
 - Every password check in `User::login()` (form, API, user/pass in any URL, remember-me cookie) has a
   failed-attempt penalty: 10 failures per account+IP and 100 per IP in 15 min (overridable with
   `$global['failedLoginMaxPerAccount']` / `failedLoginMaxPerIP`), successes are refunded, and while

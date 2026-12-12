@@ -1,17 +1,19 @@
 <?php
 global $global, $config;
-session_write_close();
 $obj = new stdClass();
 $obj->error = true;
 if (!isset($global['systemRootPath'])) {
     require_once '../../videos/configuration.php';
 }
+header('Content-Type: application/json');
+// Not a .json.php, so autoCSRFGuard() does not cover it (GHSA-qc8q-rjgg-69v6). The in-process import caller
+// checks the same origin before copying/deleting files, including when only the automatic guard is disabled.
+forbidIfIsUntrustedRequest('mini-upload-form/upload.php');
+session_write_close();
 if (!User::canUpload()) {
     $obj->msg = "Only logged users can upload";
     die(json_encode($obj));
 }
-
-header('Content-Type: application/json');
 
 // A list of permitted file extensions
 

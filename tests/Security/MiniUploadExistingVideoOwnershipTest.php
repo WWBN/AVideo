@@ -80,6 +80,11 @@ function forbiddenPage($message = '')
     throw new \RuntimeException('forbidden: ' . $message);
 }
 
+// These cases are same-site uploads; the origin check is covered by NonJsonEndpointOriginCheckTest.
+function forbidIfIsUntrustedRequest($logMsg = '')
+{
+}
+
 function endpointExit($output = '')
 {
     throw new \RuntimeException('endpoint exit: ' . $output);

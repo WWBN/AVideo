@@ -2,6 +2,8 @@
 
 header('Content-Type: application/json');
 require_once '../../../videos/configuration.php';
+// Not a .json.php, so autoCSRFGuard() does not cover it (GHSA-qc8q-rjgg-69v6).
+forbidIfIsUntrustedRequest('AD_Server/addCampaignVideo.php');
 require_once $global['systemRootPath'] . 'plugin/AD_Server/Objects/VastCampaignsVideos.php';
 
 $obj = new stdClass();

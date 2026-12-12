@@ -4,6 +4,8 @@ if (!isset($global['systemRootPath'])) {
     require_once '../videos/configuration.php';
 }
 header('Content-Type: application/json');
+// The included upload.php also checks origin; refuse here before any copy/delete even with an auto-guard opt-out.
+forbidIfIsUntrustedRequest('import.json.php');
 
 if (!User::canUpload() || !empty($advancedCustom->doNotShowImportMP4Button)) {
     return false;

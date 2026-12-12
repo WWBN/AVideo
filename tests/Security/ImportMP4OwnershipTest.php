@@ -99,6 +99,11 @@ function forbiddenPage($message)
     throw new \RuntimeException('forbidden: ' . $message);
 }
 
+// These ownership cases model same-site imports; NonJsonEndpointOriginCheckTest executes the real origin check.
+function forbidIfIsUntrustedRequest($logMsg = '')
+{
+}
+
 function endpointExit($output = '')
 {
     throw new \RuntimeException('endpoint exit: ' . $output);

@@ -1,6 +1,8 @@
 <?php
 header('Content-Type: application/json');
 require_once '../../../videos/configuration.php';
+// Not a .json.php, so autoCSRFGuard() does not cover it (GHSA-qc8q-rjgg-69v6).
+forbidIfIsUntrustedRequest('LiveLinks/addLiveLink.php');
 require_once $global['systemRootPath'] . 'plugin/LiveLinks/Objects/LiveLinksTable.php';
 header('Content-Type: application/json');
 
