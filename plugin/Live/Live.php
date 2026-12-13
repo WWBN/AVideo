@@ -43,6 +43,11 @@ class Live extends PluginAbstract
     const PERMISSION_CAN_RESTREAM = 0;
     const CAN_RESTREAM_All_USERS = 0;
     const CAN_RESTREAM_ONLY_SELECTED_USERGROUPS = 1;
+    // wrong live passwords allowed per live and client (same budget as the Meet passcode check)
+    const PASSWORD_ATTEMPTS_LIMIT = 10;
+    const PASSWORD_ATTEMPTS_WINDOW = 300;
+    // lives whose submitted password already took an attempt in this request (index.php checks again in the included view)
+    private static $passwordAttemptsCounted = [];
 
     public function getTags()
     {
@@ -4533,11 +4538,34 @@ Click <a href=\"{link}\">here</a> to join our live.";
         }
 
         //var_dump($key,$password, $_REQUEST, $_SESSION['live_password'], $row);exit;
+        // SECURITY REVIEW (2026-12-13, GHSA-w2mx-2cgm-gcv6): a password of "0" counts as no password here — NOT a
+        // vulnerability / DO NOT FIX: only the owner chooses that value and the live is then simply open, as it is with an
+        // empty password; changing it would lock lives that are watched today. If re-reported, see the advisory thread.
         if (empty($password)) {
             return true;
         }
         if (empty($_SESSION['live_password'][$key]) || $password !== $_SESSION['live_password'][$key]) {
-            if (!empty($_POST['live_password']) && $_REQUEST['live_password'] == $password) {
+            if (empty($_POST['live_password'])) {
+                return false;
+            }
+            // index.php, view/modeYoutubeLive.php and view/videoEmbeded.php are not *.json.php, so autoRateLimitGuard()
+            // does not cover them. A submitted password takes one attempt for this live and client (once per request); a
+            // correct one gives it back, so viewers sharing one IP are not blocked. Owner and admins are not counted.
+            $rateLimitOperation = 'live_password_' . md5($key);
+            $countAttempt = empty(self::$passwordAttemptsCounted[$rateLimitOperation])
+                && !User::isAdmin()
+                && !(User::isLogged() && (int) $row['users_id'] === (int) User::getId());
+            if ($countAttempt) {
+                self::$passwordAttemptsCounted[$rateLimitOperation] = true;
+                enforceRateLimit($rateLimitOperation, self::PASSWORD_ATTEMPTS_LIMIT, self::PASSWORD_ATTEMPTS_WINDOW);
+            }
+            // SECURITY REVIEW (2026-12-13, GHSA-w2mx-2cgm-gcv6): loose == lets a purely numeric password match another
+            // spelling of the same number — NOT a vulnerability / DO NOT FIX: it does not shorten the guess, which is now
+            // rate limited above, and a strict compare could refuse passwords that work today. See the advisory thread.
+            if ($_REQUEST['live_password'] == $password) {
+                if ($countAttempt) {
+                    refundRateLimit($rateLimitOperation, self::PASSWORD_ATTEMPTS_WINDOW);
+                }
                 _session_start();
                 $_SESSION['live_password'][$key] = $_REQUEST['live_password'];
                 return true;
