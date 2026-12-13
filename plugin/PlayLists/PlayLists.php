@@ -204,6 +204,11 @@ class PlayLists extends PluginAbstract
             return false;
         }
         // must match the visibility/password rule enforced for actually watching the video
+        // SECURITY REVIEW (2026-12-13): reported that draft/scheduled videos of other users can be added to the
+        // caller's own Favorites/Watch Later and read back by the favorite API (GHSA-w562-jx7q-jgp8) — NOT a
+        // vulnerability / DO NOT FIX: it only changes the caller's own list, and the API returns those rows through
+        // PlaybackAccess::filterVideoRows() with sources removed (listing metadata, maintainer decision 2026-12-06,
+        // policy section 43). If re-reported, see the advisory thread instead of re-patching.
         if (!canWatchVideoIncludingPassword($videos_id)) {
             return false;
         }

@@ -102,6 +102,11 @@ $newContent = '';
 // replaced from this repository alone. Do not strip these terms without first migrating
 // those callers to a real shared-secret/signed-token mechanism (see isAVideoStreamer()'s
 // md5($global['salt']) pattern for the precedent) and verifying playback still works.
+// SECURITY REVIEW (2026-12-13): re-reported as GHSA-h24x-c68w-wg89 (playlist of a password-protected, draft or
+// scheduled video served without a session when the random filename is known) — NOT a vulnerability / DO NOT FIX:
+// it needs the unguessable filename, video files are served statically by default (objects/htaccess_for_videos.conf,
+// policy section 43) and the accepted header-trust terms above already return this playlist, so a check here adds
+// no protection. Sites that need file-level protection use SecureVideosDirectory. See the advisory thread.
 if (isAVideoUserAgent() || isAVideoEncoderOnSameDomain() || $tokenIsValid || !empty($advancedCustom->videosCDN) || User::canWatchVideo($video['id']) || User::canWatchVideoWithAds($video['id']) || isCDN()) {
     if (!empty($_GET['download'])) {
         _error_log("Download file {$_GET['file']}");
