@@ -1163,6 +1163,18 @@ function enforceRateLimit(string $operation = '', int $maxAttempts = 20, int $ti
 }
 
 /**
+ * Gives back the attempt the last enforceRateLimit($operation, ...) call took for this client (same key),
+ * for limits that should count only failures, e.g. a correct passcode.
+ */
+function refundRateLimit(string $operation, int $timeWindow): void
+{
+    if (isCommandLineInterface()) {
+        return;
+    }
+    rateLimitDecrement('ratelimit_' . $operation . '_' . getRealIpAddr(), $timeWindow);
+}
+
+/**
  * Automatic CSRF guard invoked once by include_config.php for every request
  * (GET or POST) to a *.json.php endpoint. Protection is ON by default —
  * disabling it for a given endpoint must always be an explicit opt-out.

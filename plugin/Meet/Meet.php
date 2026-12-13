@@ -29,6 +29,9 @@ class PublicMeetServer{
 class Meet extends PluginAbstract
 {
     const PERMISSION_CAN_CREATE_MEET = 0;
+    // wrong meeting passcodes allowed per meeting and client (same budget as the API video password check)
+    const PASSWORD_ATTEMPTS_LIMIT = 10;
+    const PASSWORD_ATTEMPTS_WINDOW = 300;
 
     public function getTags()
     {
@@ -614,15 +617,23 @@ Passcode: {password}
         if (!empty($meet->getPassword())) {
             //var_dump($meet_schedule_id, $meet->getPassword());exit;
             if (empty($_SESSION['user']['meet_password'][$meet_schedule_id])) {
+                if (empty($password)) {
+                    return false;
+                }
+                // confirmMeetPassword.php and iframe.php are not *.json.php, so autoRateLimitGuard() does not cover them.
+                // Every submitted passcode takes an attempt for this meeting and client; a correct one gives it back, so
+                // attendees sharing one IP are not blocked (GHSA-fpg4-6qq8-jxv2).
+                $rateLimitOperation = 'meet_password_' . intval($meet_schedule_id);
+                enforceRateLimit($rateLimitOperation, self::PASSWORD_ATTEMPTS_LIMIT, self::PASSWORD_ATTEMPTS_WINDOW);
                 // SECURITY REVIEW (2026-11-09): plaintext comparison is intentional — the passcode is stored readable
                 // by design, see the comment in Meet_schedule::setPassword() (GHSA-9w28-q2rp-94cp).
-                if (!empty($password) && $meet->getPassword() == $password) {
+                if ($meet->getPassword() == $password) {
+                    refundRateLimit($rateLimitOperation, self::PASSWORD_ATTEMPTS_WINDOW);
                     _session_start();
                     $_SESSION['user']['meet_password'][$meet_schedule_id] = 1;
                     return true;
-                } else {
-                    return false;
                 }
+                return false;
             }
         }
         return true;
