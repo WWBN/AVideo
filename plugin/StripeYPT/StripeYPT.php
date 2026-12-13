@@ -1389,9 +1389,17 @@ class StripeYPT extends PluginAbstract
         try {
             $this->start();
 
-            var_dump(array($customerId, $paymentMethodId));
             // Retrieve the Payment Method object
             $paymentMethod = \Stripe\PaymentMethod::retrieve($paymentMethodId);
+            // Only detach a card attached to this customer (GHSA-f75w-9xh3-h8pq).
+            $paymentMethodCustomer = $paymentMethod->customer ?? '';
+            if (is_object($paymentMethodCustomer)) {
+                $paymentMethodCustomer = $paymentMethodCustomer->id ?? '';
+            }
+            if (empty($customerId) || !is_string($paymentMethodCustomer) || $paymentMethodCustomer !== (string) $customerId) {
+                _error_log("deleteCard: payment method is not attached to customer {$customerId}", AVideoLog::$SECURITY);
+                return false;
+            }
             // Detach the payment method from the customer
             $response = $paymentMethod->detach();
 

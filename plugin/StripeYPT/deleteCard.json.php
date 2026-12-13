@@ -42,7 +42,7 @@ if (empty($customer_id)) {
 $stripe = AVideoPlugin::loadPlugin("StripeYPT");
 
 $obj->error = !$stripe->deleteCard($customer_id, $_POST['paymentMethodId']);
-$obj->msg = $addCardErrorMessage;
+$obj->msg = $obj->error ? __('An error occurred') : '';
 
 echo json_encode($obj);
 ?>
