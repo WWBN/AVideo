@@ -8,7 +8,12 @@ if (!User::isLogged()) {
     exit;
 }
 
-$users_id = !empty($_GET['users_id']) ? $_GET['users_id'] : User::getId();
+// Only admins may open another user's history header, same rule as log.json.php (GHSA-cpjq-fvhr-pj69).
+if (!empty($_GET['users_id']) && User::isAdmin()) {
+    $users_id = intval($_GET['users_id']);
+} else {
+    $users_id = User::getId();
+}
 $_page = new Page(array('History'));
 $_page->loadBasicCSSAndJS();
 ?>

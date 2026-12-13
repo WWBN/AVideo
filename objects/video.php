@@ -7500,7 +7500,7 @@ if (!class_exists('Video')) {
             return false;
         }
 
-        public static function getCreatorHTML($users_id, $html = '', $small = false, $ignoreLinks = false)
+        public static function getCreatorHTML($users_id, $html = '', $small = false, $ignoreLinks = false, $nameOverride = null)
         {
             global $global, $advancedCustom;
             if (empty($users_id)) {
@@ -7524,7 +7524,9 @@ if (!class_exists('Video')) {
                 $channelLinkImageClass = 'hidden';
             }
             if (!empty($global['showChannelNameOnVideoItem']) || !empty($advancedCustom->showChannelNameOnVideoItem)) {
-                $name = strip_tags(User::getNameIdentificationById($users_id));
+                // Override only the name slots, never replace text in the rendered markup or URLs.
+                $name = $nameOverride === null ? strip_tags(User::getNameIdentificationById($users_id))
+                    : htmlspecialchars(strip_tags($nameOverride), ENT_QUOTES, 'UTF-8');
             } else {
                 $name = '';
                 $channelLinkNameClass = 'hidden';

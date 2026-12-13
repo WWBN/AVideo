@@ -33,10 +33,14 @@ if(preg_match('/^@/', $_REQUEST['term'])){
     $ignoreAdmin = true;
     $users = User::getAllUsers($ignoreAdmin, ['name', 'user', 'channelName'], 'a');
     foreach ($users as $key => $value) {
+        // 'identification' can fall back to the email; the autocomplete shows a name without that
+        // fallback (GHSA-4qwx-v26q-j485).
+        $mentionName = User::getMentionNameFromRow($value);
+        $label = Video::getCreatorHTML($value['id'], '', true, true, $mentionName);
         $response[] = [
             'id'=>$value['id'],
-            'value'=>$value['identification'],
-            'label'=>Video::getCreatorHTML($value['id'], '', true, true)
+            'value'=>$mentionName,
+            'label'=>$label
             ];
     }
 }

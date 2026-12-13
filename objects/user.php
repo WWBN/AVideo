@@ -533,6 +533,30 @@ if (typeof gtag !== \"function\") {
         return __("Unknown User");
     }
 
+    /**
+     * Name for the @mention autocomplete: same order as getNameIdentificationBd(), but never the
+     * email, and a username that is itself an email address is skipped (GHSA-4qwx-v26q-j485).
+     * @param array $row a users row (name, user, channelName)
+     * @return String
+     */
+    public static function getMentionNameFromRow($row)
+    {
+        global $advancedCustomUser;
+        $name = trim((string) ($row['name'] ?? ''));
+        if ($name !== '' && empty($advancedCustomUser->doNotIdentifyByName)) {
+            return str_replace('"', '', $name);
+        }
+        $user = trim((string) ($row['user'] ?? ''));
+        if ($user !== '' && empty($advancedCustomUser->doNotIdentifyByUserName) && !filter_var($user, FILTER_VALIDATE_EMAIL)) {
+            return str_replace('"', '', $user);
+        }
+        $channelName = trim((string) ($row['channelName'] ?? ''));
+        if ($channelName !== '') {
+            return str_replace('"', '', $channelName);
+        }
+        return __("Unknown User");
+    }
+
     public static function getNameIdentificationById($id = "")
     {
         if (!empty($id)) {
