@@ -184,6 +184,17 @@ if ($forceRecreate || empty($channelsList)) {
     if (isCommandLineInterface()) {
         _error_log('Commandline: EPG cache detected line: ' . __LINE__);
     }
+    // the timeline (hours row) is built from $maxDate, so compute it from the cached list too
+    foreach ($channelsList as $cachedChannel) {
+        $cachedChannel = object_to_array($cachedChannel);
+        if (empty($cachedChannel['epgData']) || !is_array($cachedChannel['epgData'])) {
+            continue;
+        }
+        foreach ($cachedChannel['epgData'] as $cachedProgram) {
+            setMinDate($cachedProgram['start']);
+            setMaxDate($cachedProgram['stop']);
+        }
+    }
     //$channelsList = object_to_array($channelsList);
     //$channelsList = json_decode($channelsList);
 }
