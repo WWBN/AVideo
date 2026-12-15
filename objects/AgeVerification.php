@@ -49,6 +49,7 @@ class AgeVerification
     const API_PARAMETER_IGNORE = 'ignoreAgeVerification';
 
     private static $settings = null;
+    private static $loadingSettings = false;
     private static $includeRestrictedInListings = false;
     private static $status = null;
     private static $statusIdentity = null;
@@ -82,12 +83,22 @@ class AgeVerification
     public static function getSettings()
     {
         if (self::$settings === null) {
-            self::$settings = self::loadSettings();
+            if (self::$loadingSettings) {
+                // Reading the CustomizeAdvanced settings can build a cache key (Cache::getCacheDir()) that asks for
+                // these settings again; without this the request recursed until the server ran out of memory.
+                return self::getDefaultSettings();
+            }
+            self::$loadingSettings = true;
+            try {
+                self::$settings = self::loadSettings();
+            } finally {
+                self::$loadingSettings = false;
+            }
         }
         return self::$settings;
     }
 
-    private static function loadSettings()
+    private static function getDefaultSettings()
     {
         $settings = new stdClass();
         $settings->mode = self::MODE_DISABLED;
@@ -96,6 +107,12 @@ class AgeVerification
         $settings->rememberDays = self::DEFAULT_REMEMBER_DAYS;
         $settings->message = '';
         $settings->exitURL = '';
+        return $settings;
+    }
+
+    private static function loadSettings()
+    {
+        $settings = self::getDefaultSettings();
 
         if (!class_exists('AVideoPlugin')) {
             return $settings;

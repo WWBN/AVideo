@@ -113,6 +113,44 @@ class AgeVerificationTest extends TestCase
         $this->assertFalse(AgeVerification::videoRequiresVerification(10));
     }
 
+    /**
+     * Reading the CustomizeAdvanced settings can build the plugin-list cache key (Cache::getCacheDir()), which asks
+     * for the age verification cache key again. That recursed until the server ran out of memory.
+     */
+    public function testReadingTheSettingsCannotRecurseThroughTheCacheKey()
+    {
+        // The bootstrap already defines AVideoPlugin without getDataObjectIfEnabled(), so run in a clean PHP process.
+        $script = '<?php
+function __($text) { return $text; }
+function isCommandLineInterface() { return false; }
+class AVideoPlugin {
+    public static $calls = 0;
+    public static function getDataObjectIfEnabled($name) {
+        self::$calls++;
+        if (self::$calls > 3) {
+            echo "RECURSION";
+            exit(1);
+        }
+        AgeVerification::getCacheKeySuffix();
+        $obj = new stdClass();
+        $obj->ageVerificationMode = (object) ["value" => "categories"];
+        return $obj;
+    }
+}
+require ' . var_export(APP_ROOT . '/objects/AgeVerification.php', true) . ';
+echo AgeVerification::getMode(), "|", AVideoPlugin::$calls, "|";
+echo AgeVerification::isEnabled() ? "enabled" : "disabled", "|", AVideoPlugin::$calls;
+';
+        $file = tempnam(sys_get_temp_dir(), 'agev');
+        file_put_contents($file, $script);
+        try {
+            $output = shell_exec(escapeshellarg(PHP_BINARY) . ' -n -d memory_limit=64M ' . escapeshellarg($file) . ' 2>&1');
+        } finally {
+            unlink($file);
+        }
+        $this->assertSame('categories|1|enabled|1', trim((string) $output));
+    }
+
     public function testCategoriesModeHidesRestrictedContentUntilVerified()
     {
         $this->setState(AgeVerification::MODE_CATEGORIES, AgeVerification::STATUS_REQUIRED, [2, 3]);

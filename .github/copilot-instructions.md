@@ -406,7 +406,11 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `isForKidsSet()`. A new video/category listing query must add `AgeVerification::getVideosSQLFilter()` /
   `getCategoriesSQLFilter()` (not upload selectors), and a new listing/page cache key must vary by
   `AgeVerification::getCacheKeySuffix()` (empty when disabled). Fixture tests that extract `Video`/`Category`/`PlayList`
-  methods need an `AgeVerification` stub in their namespace. Wiki: `technical/Technical-Age-Verification.md`.
+  methods need an `AgeVerification` stub in their namespace. Reading its CustomizeAdvanced settings goes through
+  `Plugin::getAllEnabled()` → `ObjectYPT::getCache()` → `Cache::getCacheDir()` → `getCacheKeySuffix()`, i.e. back into the
+  settings: keep the `$loadingSettings` guard in `getSettings()` (without it every request recursed and, since
+  `sqlDAL::fetchAssoc()` sets `memory_limit` -1, FlixHouse ran out of memory on 2026-12-15).
+  Wiki: `technical/Technical-Age-Verification.md`.
 - **Test fixtures that eval real code**: an included fixture shares the includer's variable scope. Never
   use generic top-level names (`$root`, `$path`) in a fixture, and never let a test or simulation write
   under the repository (`videos/configuration.php` is real, gitignored, and holds the site secrets).
