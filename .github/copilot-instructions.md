@@ -295,7 +295,10 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   only the fields the callback reads, never a DB row (e.g. `Live::getSendViewersSocketMessage()`, GHSA-63r9-79gw-7r9m).
 - **HLS / VideoHLS**: HLS packaging, encryption keys, and download protection
   (`plugin/VideoHLS/`) gate access to on-demand and live content; do not weaken key/token checks
-  when touching this path.
+  when touching this path. Chromecast: the TV loads playlists/segments/keys itself from Google's receiver page
+  (`Origin: https://www.gstatic.com`, UA `CrKey`), with no session, token or site Referer; VideoHLS 25.13 lets it through
+  only with `AlwaysAllowChromeCast` (CORS + Referer, `tests/KeyWhitelistTest.php`), and PlayerSkins must keep
+  `techOrder: ['chromecast', 'html5']` or the video is never sent to the TV (`tests/player-chromecast-techorder.test.cjs`).
 - **Storage & CDN**: multiple storage backends are supported (`storage/data/` local disk,
   `AWS_S3`, `Blackblaze_B2`/`gliterd/backblaze-b2`, `FTP_Storage`, `bunnycdn/storage`, `YPTStorage`,
   `CDN` plugin). Path/URL-building helpers already exist per backend — reuse them rather than

@@ -395,7 +395,10 @@ class PlayerSkins extends PluginAbstract
                 $js .= '<script src="' . getURL('node_modules/@silvermine/videojs-chromecast/dist/silvermine-videojs-chromecast.min.js') . '"></script>';
                 $js .= '<script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1" type="text/javascript"></script>';
                 $onPlayerReady .= 'player.chromecast();player.on(\'play\', function () {player.chromecast();});';
-                $getDataSetup .= ", techOrder: ['html5'] ";
+                // The 'chromecast' tech must be listed first: once a cast session connects, the plugin reloads the
+                // source and Video.js only hands it to the Chromecast if that tech is in techOrder. It is used only
+                // while a session is connected, so normal playback still picks html5.
+                $getDataSetup .= ", techOrder: ['chromecast', 'html5'] ";
                 $plugins->chromecast = new stdClass();
                 $addStartPlayerJS = true;
             }else{
