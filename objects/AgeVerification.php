@@ -683,6 +683,8 @@ class AgeVerification
             'dateOrder' => self::getDateFieldsOrder(),
             'rememberDays' => $settings->rememberDays,
             'endpoint' => self::getEndpointURL(),
+            // Opened over a listing (getThumbnailGateHTML()): "Cancel" closes it instead of leaving the site
+            'dismissible' => !empty($options['dismissible']),
         ];
         $data['subtitle'] = isset($options['title']) ? (string) $options['title'] : '';
         $data['image'] = isset($options['image']) ? (string) $options['image'] : '';
@@ -857,6 +859,29 @@ class AgeVerification
             return '';
         }
         return '<link href="' . getURL('view/css/ageVerification.css') . '" rel="stylesheet" type="text/css" />';
+    }
+
+    /**
+     * Footer code (CustomizeAdvanced::getFooterCode()): the gate that the "18+" badge of a blurred thumbnail opens over the
+     * page (view/js/ageVerification.js adds the badges). Inert until clicked; cancel closes it, a confirmation reloads.
+     */
+    public static function getThumbnailGateHTML()
+    {
+        if (!self::mustBlurThumbnails()) {
+            return '';
+        }
+        $minimumAge = intval(self::getSettings()->minimumAge);
+        $esc = function ($value) {
+            return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+        };
+        return self::getAssetsHTML()
+            . '<template id="avideoAgeGateThumbnails"'
+            . ' data-badge-age="' . $minimumAge . '+"'
+            . ' data-badge-text="' . $esc(__('Confirm age')) . '"'
+            . ' data-badge-label="' . $esc(sprintf(__('Age-restricted (%d+). Confirm your age to see it'), $minimumAge)) . '">'
+            . '<div class="avideoAgeGate-overlay avideoAgeGate-overlay-thumbnails">'
+            . self::getCardHTML(self::CONTEXT_VIDEO, ['dismissible' => true])
+            . '</div></template>';
     }
 
     /** CSS and JS of the gate, printed once per page. */

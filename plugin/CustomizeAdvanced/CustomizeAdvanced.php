@@ -696,6 +696,7 @@ Disallow: *action=tagsearch*
         }
         $content .= '<script>iframeAllowAttributes = \''. (Video::$iframeAllowAttributes).'\';</script>';
         $content .= AgeVerification::getSiteOverlayHTML();
+        $content .= AgeVerification::getThumbnailGateHTML();
         return $content;
     }
 

@@ -377,3 +377,49 @@ img[src*="ageGate=1"] {
     transform: none !important;
     box-shadow: none !important;
 }
+
+/* "18+" badge that view/js/ageVerification.js puts on each blurred thumbnail; it opens the gate over the page */
+.avideoAgeGate-thumbBadge {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100% - 16px);
+    padding: 6px 12px;
+    transform: translate(-50%, -50%);
+    border: 2px solid #e53935;
+    border-radius: 999px;
+    background: rgba(12, 12, 16, 0.78);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+.avideoAgeGate-thumbBadge:hover,
+.avideoAgeGate-thumbBadge:focus-visible {
+    background: #e53935;
+    outline: none;
+}
+
+.avideoAgeGate-thumbBadge-age {
+    font-weight: 800;
+}
+
+.avideoAgeGate-thumbBadge-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* On a background (Flix hero/detail panel, Shorts) the badge goes to a corner, away from the title and buttons */
+.avideoAgeGate-thumbBadge-corner {
+    top: 12px;
+    left: 12px;
+    transform: none;
+}

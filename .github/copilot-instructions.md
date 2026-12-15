@@ -404,7 +404,7 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
 - **Age verification** (`objects/AgeVerification.php`, CustomizeAdvanced `ageVerification*`, `categories.age_restricted`):
   in categories mode, site pages keep restricted categories (and descendants) in listings, menus and searches; until the
   viewer is verified, `Video::getImageFromFilename()` → `blurRestrictedImages()` marks their image URLs `ageGate=1`
-  (blurred by `view/css/ageVerification.css`) and drops the GIF previews, so a renderer that rebuilds an image URL must
+  (blurred by `view/css/ageVerification.css`; `ageVerification.js` adds an "18+" button that opens the dismissible card of `getThumbnailGateHTML()`) and drops the GIF previews, so a renderer that rebuilds an image URL must
   keep that parameter (as `getImageTagIfExists()` does); JSON gets raw images unless a site-only endpoint calls `setBlurThumbnailsInJson(true)` (Shorts `row.json.php`). Only `API::get()` leaves them out of lists (unless
   `ignoreAgeVerification`). A new video/category listing query must still add `AgeVerification::getVideosSQLFilter()` /
   `getCategoriesSQLFilter()` (not upload selectors, empty unless the API filters), and a new listing/page cache key must vary by

@@ -75,7 +75,8 @@
         if ($card.data('client-only') == 1) {
             return;
         }
-        if ($card.closest('.avideoAgeGate-overlay').length) {
+        // The gate opened from a blurred thumbnail reloads, so the page comes back with the normal images
+        if ($card.closest('.avideoAgeGate-overlay').length && !$card.closest('.avideoAgeGate-overlay-thumbnails').length) {
             closeOverlay($card);
         } else {
             if (typeof modal !== 'undefined' && modal.showPleaseWait) {
@@ -226,6 +227,97 @@
         focusCard($overlay.find('.avideoAgeGate-card'));
     }
 
+    // Blurred thumbnails (AgeVerification::blurRestrictedImages() adds ageGate=1 to their URLs): an "18+" badge on each
+    // one opens the gate of AgeVerification::getThumbnailGateHTML() over the page.
+    var thumbnailSelector = 'img[src*="ageGate=1"], img[data-src*="ageGate=1"], img[data-flickity-lazyload*="ageGate=1"],'
+        + ' [style*="ageGate=1"]:not(img), [data-flickity-bg-lazyload*="ageGate=1"], div.poster[poster*="ageGate=1"]';
+    var thumbnailOpener = null;
+
+    function addThumbnailBadges() {
+        var template = document.getElementById('avideoAgeGateThumbnails');
+        if (!template) {
+            return;
+        }
+        $(thumbnailSelector).each(function () {
+            var isImage = this.tagName === 'IMG';
+            // Flix tiles: the image area (.tile__media), not the whole tile with its title
+            var host = isImage ? ($(this).closest('.tile__media, .thumbsImage').get(0) || this.parentNode) : this;
+            if (!host || $(host).children('.avideoAgeGate-thumbBadge').length) {
+                return;
+            }
+            if (window.getComputedStyle(host).position === 'static') {
+                host.style.position = 'relative';
+            }
+            var $badge = $('<button type="button" class="avideoAgeGate-thumbBadge" data-age-gate-open></button>')
+                .toggleClass('avideoAgeGate-thumbBadge-corner', !isImage)
+                .attr('aria-label', template.getAttribute('data-badge-label'))
+                .attr('title', template.getAttribute('data-badge-label'));
+            $badge.append('<i class="fas fa-lock" aria-hidden="true"></i>');
+            $badge.append($('<span class="avideoAgeGate-thumbBadge-age"></span>').text(template.getAttribute('data-badge-age')));
+            $badge.append($('<span class="avideoAgeGate-thumbBadge-text"></span>').text(template.getAttribute('data-badge-text')));
+            $(host).append($badge);
+        });
+    }
+
+    function openThumbnailGate(opener) {
+        var template = document.getElementById('avideoAgeGateThumbnails');
+        if (!template || $('.avideoAgeGate-overlay').length) {
+            return;
+        }
+        thumbnailOpener = opener;
+        var $overlay = $($.parseHTML(template.innerHTML.trim())).filter('.avideoAgeGate-overlay');
+        $overlay.appendTo('body');
+        $('html').addClass('avideoAgeGate-locked');
+        var $card = $overlay.find('.avideoAgeGate-card');
+        syncDays($card);
+        focusCard($card);
+    }
+
+    function closeThumbnailGate($card) {
+        closeOverlay($card);
+        if (thumbnailOpener && document.body.contains(thumbnailOpener)) {
+            thumbnailOpener.focus();
+        }
+        thumbnailOpener = null;
+    }
+
+    // Capture phase: the badge sits inside the thumbnail link and cards that open their own panel on click
+    document.addEventListener('click', function (event) {
+        var badge = event.target && event.target.closest ? event.target.closest('[data-age-gate-open]') : null;
+        if (!badge) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        openThumbnailGate(badge);
+    }, true);
+
+    $(document).on('avideoAgeGate:cancel', '.avideoAgeGate-overlay-thumbnails .avideoAgeGate-card', function () {
+        closeThumbnailGate($(this));
+    });
+
+    $(document).on('keydown', '.avideoAgeGate-overlay-thumbnails', function (event) {
+        if (event.key === 'Escape') {
+            closeThumbnailGate($(this).find('.avideoAgeGate-card'));
+        }
+    });
+
+    function watchThumbnails() {
+        if (!document.getElementById('avideoAgeGateThumbnails')) {
+            return;
+        }
+        addThumbnailBadges();
+        if (!window.MutationObserver) {
+            return;
+        }
+        // Rows loaded later (infinite scroll, Flix rows, Shorts) get their badges too
+        var timer = null;
+        new MutationObserver(function () {
+            clearTimeout(timer);
+            timer = setTimeout(addThumbnailBadges, 200);
+        }).observe(document.body, {childList: true, subtree: true});
+    }
+
     window.avideoAgeGate = {
         calculateAge: calculateAge,
         reset: function (card) {
@@ -242,6 +334,7 @@
             syncDays($(this));
         });
         initOverlay();
+        watchThumbnails();
         $('.avideoAgeGate-page .avideoAgeGate-card').each(function () {
             focusCard($(this));
         });

@@ -10,6 +10,8 @@ $_ageGateEsc = function ($value) {
 };
 $_ageGateYear = intval(date('Y'));
 $_ageGateRefused = $ageGate['status'] === AgeVerification::STATUS_DENIED;
+// Kids switch and the gate opened from a blurred thumbnail: the secondary button closes the card instead of leaving
+$_ageGateCancelable = $ageGate['context'] === AgeVerification::CONTEXT_KIDS || !empty($ageGate['dismissible']);
 ?>
 <div class="avideoAgeGate-card <?php echo $_ageGateRefused ? 'avideoAgeGate-is-denied' : ''; ?>"
      id="<?php echo $_ageGateId; ?>"
@@ -35,9 +37,15 @@ $_ageGateRefused = $ageGate['status'] === AgeVerification::STATUS_DENIED;
                 <a href="<?php echo $_ageGateEsc($ageGate['loginURL']); ?>" class="avideoAgeGate-btn avideoAgeGate-btn-primary">
                     <i class="fas fa-sign-in-alt" aria-hidden="true"></i> <?php echo __('Sign in to confirm your age'); ?>
                 </a>
-                <a href="<?php echo $_ageGateEsc($ageGate['exitURL']); ?>" class="avideoAgeGate-btn avideoAgeGate-btn-secondary">
-                    <?php echo __('Go back'); ?>
-                </a>
+                <?php if (!empty($ageGate['dismissible'])) { ?>
+                    <button type="button" class="avideoAgeGate-btn avideoAgeGate-btn-secondary" data-age-gate-cancel>
+                        <?php echo __('Cancel'); ?>
+                    </button>
+                <?php } else { ?>
+                    <a href="<?php echo $_ageGateEsc($ageGate['exitURL']); ?>" class="avideoAgeGate-btn avideoAgeGate-btn-secondary">
+                        <?php echo __('Go back'); ?>
+                    </a>
+                <?php } ?>
             </div>
             <p class="avideoAgeGate-hint">
                 <?php echo __("Don't have an account?"); ?>
@@ -82,7 +90,7 @@ $_ageGateRefused = $ageGate['status'] === AgeVerification::STATUS_DENIED;
                     <button type="submit" class="avideoAgeGate-btn avideoAgeGate-btn-primary">
                         <?php echo __('Continue'); ?>
                     </button>
-                    <?php if ($ageGate['context'] === AgeVerification::CONTEXT_KIDS) { ?>
+                    <?php if ($_ageGateCancelable) { ?>
                         <button type="button" class="avideoAgeGate-btn avideoAgeGate-btn-secondary" data-age-gate-cancel>
                             <?php echo __('Cancel'); ?>
                         </button>
@@ -99,9 +107,15 @@ $_ageGateRefused = $ageGate['status'] === AgeVerification::STATUS_DENIED;
                 <button type="button" class="avideoAgeGate-btn avideoAgeGate-btn-primary" data-age-gate-confirm>
                     <?php echo sprintf(__('I am %d or older - Enter'), intval($ageGate['minimumAge'])); ?>
                 </button>
-                <a href="<?php echo $_ageGateEsc($ageGate['exitURL']); ?>" class="avideoAgeGate-btn avideoAgeGate-btn-secondary">
-                    <?php echo sprintf(__('I am under %d - Leave'), intval($ageGate['minimumAge'])); ?>
-                </a>
+                <?php if (!empty($ageGate['dismissible'])) { ?>
+                    <button type="button" class="avideoAgeGate-btn avideoAgeGate-btn-secondary" data-age-gate-cancel>
+                        <?php echo __('Cancel'); ?>
+                    </button>
+                <?php } else { ?>
+                    <a href="<?php echo $_ageGateEsc($ageGate['exitURL']); ?>" class="avideoAgeGate-btn avideoAgeGate-btn-secondary">
+                        <?php echo sprintf(__('I am under %d - Leave'), intval($ageGate['minimumAge'])); ?>
+                    </a>
+                <?php } ?>
             </div>
         <?php } ?>
 
@@ -134,7 +148,7 @@ $_ageGateRefused = $ageGate['status'] === AgeVerification::STATUS_DENIED;
             ?>
         </p>
         <div class="avideoAgeGate-actions">
-            <?php if ($ageGate['context'] === AgeVerification::CONTEXT_KIDS) { ?>
+            <?php if ($_ageGateCancelable) { ?>
                 <button type="button" class="avideoAgeGate-btn avideoAgeGate-btn-primary" data-age-gate-cancel>
                     <?php echo __('Close'); ?>
                 </button>

@@ -174,6 +174,51 @@ echo AgeVerification::isEnabled() ? "enabled" : "disabled", "|", AVideoPlugin::$
         $this->assertStringStartsWith('_avverified_', AgeVerification::getCacheKeySuffix());
     }
 
+    public function testBlurredThumbnailsGetAGateThatClosesInsteadOfLeaving()
+    {
+        global $global;
+        $global['systemRootPath'] = APP_ROOT . '/';
+        $global['webSiteRootURL'] = 'https://site.test/';
+        foreach ([
+            'isContentTypeJson' => 'function isContentTypeJson() { return !empty($GLOBALS["ageVerificationTestJson"]); }',
+            'getURL' => 'function getURL($path) { return "https://site.test/" . $path; }',
+            'getHomePageURL' => 'function getHomePageURL() { return "https://site.test/"; }',
+            'getSelfURI' => 'function getSelfURI() { return "https://site.test/"; }',
+            'addQueryStringParameter' => 'function addQueryStringParameter($url, $name, $value) { return $url . (strpos($url, "?") === false ? "?" : "&") . $name . "=" . $value; }',
+        ] as $function => $code) {
+            if (!function_exists($function)) {
+                eval($code);
+            }
+        }
+        foreach ([AgeVerification::METHOD_CONFIRM, AgeVerification::METHOD_BIRTHDATE] as $method) {
+            $this->setState(AgeVerification::MODE_CATEGORIES, AgeVerification::STATUS_REQUIRED, [2]);
+            (new ReflectionProperty('AgeVerification', 'settings'))->getValue()->method = $method;
+            (new ReflectionProperty('AgeVerification', 'assetsPrinted'))->setValue(null, false);
+            $html = AgeVerification::getThumbnailGateHTML();
+            $this->assertStringContainsString('<template id="avideoAgeGateThumbnails"', $html, $method);
+            $this->assertStringContainsString('data-badge-age="18+"', $html);
+            $this->assertStringContainsString('avideoAgeGate-overlay-thumbnails', $html);
+            $this->assertStringContainsString('view/js/ageVerification.js', $html);
+            // Over a listing, the secondary button closes the gate; it never sends the viewer away from the site
+            $this->assertStringContainsString('data-age-gate-cancel', $html, $method);
+            $this->assertStringNotContainsString('href="https://site.test/" class="avideoAgeGate-btn', $html, $method);
+        }
+        // The normal gate page still offers "Leave"
+        $page = AgeVerification::getCardHTML(AgeVerification::CONTEXT_VIDEO);
+        $this->assertStringContainsString('href="https://site.test/" class="avideoAgeGate-btn', $page);
+        $this->assertStringNotContainsString('data-age-gate-cancel', $page);
+
+        // Nothing to open for a verified viewer, in JSON or in the other modes
+        foreach ([[AgeVerification::MODE_CATEGORIES, AgeVerification::STATUS_VERIFIED], [AgeVerification::MODE_SITE, AgeVerification::STATUS_REQUIRED], [AgeVerification::MODE_DISABLED, AgeVerification::STATUS_REQUIRED]] as $state) {
+            $this->setState($state[0], $state[1], [2]);
+            $this->assertSame('', AgeVerification::getThumbnailGateHTML());
+        }
+        $this->setState(AgeVerification::MODE_CATEGORIES, AgeVerification::STATUS_REQUIRED, [2]);
+        $GLOBALS['ageVerificationTestJson'] = true;
+        $this->assertSame('', AgeVerification::getThumbnailGateHTML());
+        $GLOBALS['ageVerificationTestJson'] = false;
+    }
+
     public function testSiteListingsKeepRestrictedVideosWithBlurredImages()
     {
         if (!function_exists('isContentTypeJson')) {
