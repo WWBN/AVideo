@@ -5991,15 +5991,35 @@ if (!class_exists('Video')) {
 
         public static function getRokuImage($videos_id)
         {
-            global $global;
-            $images = self::getImageFromID($videos_id);
-            $imagePath = $images->default['path'];
-            $rokuImage = str_replace(".jpg", "_roku.jpg", $imagePath);
-            if (convertImageToRoku($imagePath, $rokuImage)) {
-                $relativePath = str_replace($global['systemRootPath'], '', $rokuImage);
-                return getURL($relativePath);
+            global $videosPaths, $VideoGetSourceFile;
+            $video = new Video("", "", $videos_id);
+            $filename = $video->getFilename();
+            if (empty($filename)) {
+                return ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHolders::$RETURN_URL);
             }
-            return ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHolders::$RETURN_URL);
+            // getImageFromID() returns URLs only, so the poster file is looked up here (server side only)
+            $poster = self::getSourceFile($filename, '.jpg', false, true);
+            if (empty($poster['path']) && !defaultIsLandscape()) {
+                // Prefer landscape for Roku; fall back to portrait only when portrait is the configured default
+                $poster = self::getSourceFile($filename, '_portrait.jpg', false, true);
+            }
+            if (empty($poster['path'])) {
+                return ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHolders::$RETURN_URL);
+            }
+            // <filename>_roku.jpg beside the poster: the file view/img/image404.php creates and deleteThumbs() removes
+            $rokuImage = getImage404DerivedImagePath($filename, $poster['path'], '_roku.jpg');
+            if (!empty($rokuImage) && !file_exists($rokuImage)) {
+                convertImageToRoku($poster['path'], $rokuImage);
+            }
+            // A lookup earlier in this request may describe the file before conversion or deletion.
+            unset($videosPaths[$filename]['_roku.jpg']);
+            unset($VideoGetSourceFile[md5($filename . '_roku.jpg')], $VideoGetSourceFile[md5($filename . '_roku.jpg1')]);
+            $roku = self::getSourceFile($filename, '_roku.jpg');
+            if (!empty($roku['url'])) {
+                return $roku['url'];
+            }
+            // Conversion failed: the poster itself is still better than the placeholder
+            return $poster['url'];
         }
 
         public static function clearImageCache($filename, $type = "video")
