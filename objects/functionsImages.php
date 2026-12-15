@@ -291,6 +291,29 @@ function convertImageToRoku($source, $destination)
     return convertImageIfNotExists($source, $destination, 1280, 720, true);
 }
 
+/**
+ * Return the video's derived image path beside its poster, or false for an invalid filename or folder.
+ * Request paths and query strings must never choose the write destination.
+ * A derived image is never used as a source, so one derived file cannot lead to another.
+ */
+function getImage404DerivedImagePath($videoFilename, $posterPath, $suffix)
+{
+    if (!in_array($suffix, ['_thumbsV2.jpg', '_roku.jpg'], true)
+        || !is_string($videoFilename)
+        || !preg_match('/^[a-z0-9_.-]+\z/i', $videoFilename)
+        || preg_match('/(_thumbsV2|_roku)\z/i', $videoFilename)
+        || strpos($videoFilename, '..') !== false
+        || empty($posterPath)) {
+        return false;
+    }
+    $destination = Video::getPathToFile("{$videoFilename}{$suffix}");
+    $posterDir = realpath(dirname($posterPath));
+    if (empty($destination) || $posterDir === false || realpath(dirname($destination)) !== $posterDir) {
+        return false;
+    }
+    return $destination;
+}
+
 function convertImageIfNotExists($source, $destination, $width, $height, $scaleUp = true)
 {
     if (empty($source)) {

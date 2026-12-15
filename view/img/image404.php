@@ -25,13 +25,14 @@ if (preg_match('/videos\/(.*\/)?(.*)_thumbs(V2)?.jpg/', $imageURL, $matches)) {
     $video_filename = $matches[2];
 
     $jpg = "{$global['systemRootPath']}videos/{$video_filename}/{$video_filename}.jpg";
+    // Keep generated images beside the video's poster.
+    $imgDestination = getImage404DerivedImagePath($video_filename, $jpg, '_thumbsV2.jpg');
 
-    if (file_exists($jpg)) {
+    if ($imgDestination !== false && file_exists($jpg)) {
         $file = $jpg;
         $type = 'image/jpg';
 
         if (strpos($imageURL, '_thumbsV2') !== false) {
-            $imgDestination = "{$global['systemRootPath']}{$imageURL}";
             if(!file_exists($imgDestination)){
                 error_log("Converting thumbnail: {$jpg} to {$imgDestination}");
                 convertThumbsIfNotExists($jpg, $imgDestination);
@@ -44,13 +45,14 @@ if (preg_match('/videos\/(.*\/)?(.*)_thumbs(V2)?.jpg/', $imageURL, $matches)) {
 } elseif (preg_match('/videos\/(.*\/)?(.*)_roku.jpg/', $imageURL, $matches)) {
     $video_filename = $matches[2];
     $jpg = Video::getPathToFile("{$video_filename}.jpg");
+    // Keep generated images beside the video's poster.
+    $rokuDestination = getImage404DerivedImagePath($video_filename, $jpg, '_roku.jpg');
 
-    if (file_exists($jpg)) {
+    if ($rokuDestination !== false && file_exists($jpg)) {
         $file = $jpg;
         $type = 'image/jpg';
 
         if (strpos($imageURL, '_roku') !== false) {
-            $rokuDestination = "{$global['systemRootPath']}{$imageURL}";            
             if(!file_exists($rokuDestination)){
                 error_log("Converting for Roku: {$jpg} to {$rokuDestination}");
                 convertImageToRoku($jpg, $rokuDestination);
