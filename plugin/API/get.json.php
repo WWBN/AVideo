@@ -18,6 +18,8 @@ if (empty($_REQUEST['APISecret'])) {
     $_REQUEST['APISecret'] = getBearerToken();
 }
 allowOrigin(true);
+// Image builders must know this is JSON before the API constructs its response.
+header('Content-Type: application/json');
 header("Access-Control-Allow-Headers: Content-Type, ua-resolution");
 
 $plugin = AVideoPlugin::loadPluginIfEnabled("API");
@@ -46,7 +48,6 @@ if (is_object($obj)) {
     $obj = _json_encode($obj);
 }
 
-header('Content-Type: application/json');
 if (!empty($_REQUEST['gzip'])) {
     $obj = gzencode($obj, 9);
     header('Content-Encoding: gzip');

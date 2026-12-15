@@ -383,6 +383,10 @@ function getImageTagIfExists($relativePath, $title = '', $id = '', $style = '', 
             $file = createWebPIfNotExists($file);
         }
         $url = getURL(getRelativePath($file));
+        if (strpos($relativePathOriginal, AgeVerification::BLUR_PARAMETER . '=1') !== false) {
+            // Keep the blur of an age-restricted video (AgeVerification::blurRestrictedImages())
+            $url = addQueryStringParameter($url, AgeVerification::BLUR_PARAMETER, 1);
+        }
         //var_dump($relativePath, $file, $url);exit;
         if(ImagesPlaceHolders::isDefaultImage($url)){
             $class .= ' ImagesPlaceHoldersDefaultImage';

@@ -5,6 +5,10 @@ $closeSessionEarlyIncludeConfig = 1;
 if (!isset($global['systemRootPath'])) {
     require_once '../../videos/configuration.php';
 }
+// The home page Shorts row: age-restricted shorts stay listed with the blurred image, like the other site rows
+if (method_exists('AgeVerification', 'setBlurThumbnailsInJson')) {
+    AgeVerification::setBlurThumbnailsInJson(true);
+}
 
 $ShortsObj = AVideoPlugin::getDataObjectIfEnabled("Shorts");
 $videos = ['data'=>[], 'draw'=>0, 'recordsTotal'=>0, 'recordsFiltered'=>0];

@@ -382,7 +382,7 @@ class CustomizeAdvanced extends PluginAbstract {
         $o->type = AgeVerification::getModes();
         $o->value = AgeVerification::MODE_DISABLED;
         $obj->ageVerificationMode = $o;
-        self::addDataObjectHelper('ageVerificationMode', 'Age verification', 'Ask viewers to confirm their age before they watch. "Only in the categories marked as age-restricted" also hides those categories and their videos from the home page, searches and lists until the viewer is verified. Mark a category in Categories > Edit > Meta Data. "Whole site" covers every page with the age check.');
+        self::addDataObjectHelper('ageVerificationMode', 'Age verification', 'Ask viewers to confirm their age before they watch. "Only in the categories marked as age-restricted" keeps those categories and their videos on the home page, searches and menus, with blurred thumbnails and no preview animation until the viewer is verified; the API leaves them out of its lists unless the app asks for them (ignoreAgeVerification). Mark a category in Categories > Edit > Meta Data. "Whole site" covers every page with the age check.');
 
         $o = new stdClass();
         $o->type = AgeVerification::getMethods();
@@ -789,6 +789,7 @@ Disallow: *action=tagsearch*
         if ($baseName === 'mvideos') {
             $js .= '<script src="'.getURL('plugin/CustomizeAdvanced/mvideo.script.js').'" type="text/javascript"></script>';
         }
+        $js .= AgeVerification::getHeadHTML();
         return $js;
     }
 

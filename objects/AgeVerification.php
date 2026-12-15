@@ -7,9 +7,10 @@
  * returns the "no restriction" answer without touching the database, so nothing changes for sites that
  * do not use the feature.
  *
- * - Categories mode: videos of an age-restricted category (or of any of its subcategories) are left out
- *   of every listing, search and category list until the viewer is verified; opening one directly shows
- *   the gate page (view/ageVerification/gatePage.php).
+ * - Categories mode: videos of an age-restricted category (or of any of its subcategories) stay in the site
+ *   listings, searches and category lists, with blurred thumbnails and no hover preview until the viewer is
+ *   verified (blurRestrictedImages()); opening one shows the gate page (view/ageVerification/gatePage.php).
+ *   Only the API leaves them out of its lists, unless the call asks for them (ignoreAgeVerification).
  * - Site mode: every page shows the gate over the content until the viewer is verified; listings are
  *   not filtered.
  *
@@ -48,9 +49,16 @@ class AgeVerification
     /** API request parameter: list age-restricted videos too, flagged, so the app shows its own age check. */
     const API_PARAMETER_IGNORE = 'ignoreAgeVerification';
 
+    /** Query parameter added to the image URLs of a restricted video; view/css/ageVerification.css blurs them. */
+    const BLUR_PARAMETER = 'ageGate';
+
     private static $settings = null;
     private static $loadingSettings = false;
-    private static $includeRestrictedInListings = false;
+    /** Site listings keep the restricted videos (blurred); plugin/API/API.php sets it on every call. */
+    private static $includeRestrictedInListings = true;
+    private static $restrictedFilenames = null;
+    private static $restrictedFilenamesIdentity = null;
+    private static $blurThumbnailsInJson = false;
     private static $status = null;
     private static $statusIdentity = null;
     private static $restrictedCategoriesIds = null;
@@ -196,6 +204,8 @@ class AgeVerification
         self::$settings = null;
         self::$status = null;
         self::$restrictedCategoriesIds = null;
+        self::$restrictedFilenames = null;
+        self::$restrictedFilenamesIdentity = null;
     }
 
     /**
@@ -385,8 +395,9 @@ class AgeVerification
     }
 
     /**
-     * Keep age-restricted videos in the listings of this request (API "ignoreAgeVerification"). Only the listings
-     * change: the watch pages still ask, and each API row says whether the viewer must confirm the age.
+     * Keep age-restricted videos in the listings of this request (the default; the API passes false unless the call
+     * sends "ignoreAgeVerification"). Only the listings change: the watch pages still ask, and each API row says
+     * whether the viewer must confirm the age.
      */
     public static function setIncludeRestrictedInListings(bool $include)
     {
@@ -449,7 +460,7 @@ class AgeVerification
      * Part of the cache keys of pages and listings, so a verified and an unverified viewer never share
      * a cached copy. Empty when the feature is off, so the existing keys stay the same.
      */
-    public static function getCacheKeySuffix()
+    public static function getCacheKeySuffix($forImages = false)
     {
         if (!self::isEnabled()) {
             return '';
@@ -458,7 +469,9 @@ class AgeVerification
         $context = [$settings->mode, $settings->method, $settings->minimumAge, $settings->rememberDays,
             $settings->message, $settings->exitURL, self::getRestrictedCategoriesIds()];
         return '_av' . self::getStatus() . '_' . md5(json_encode($context))
-            . (self::$includeRestrictedInListings ? 'i' : '');
+            . (self::$includeRestrictedInListings ? 'i' : '')
+            . (self::$blurThumbnailsInJson ? 'b' : '')
+            . ($forImages ? '_u' . intval(User::getId()) . '_j' . intval(isContentTypeJson()) : '');
     }
 
     /**
@@ -750,6 +763,100 @@ class AgeVerification
         ob_start();
         include $global['systemRootPath'] . 'view/ageVerification/gateCard.php';
         return ob_get_clean();
+    }
+
+    /**
+     * A JSON endpoint that only feeds a site page (e.g. plugin/Shorts/row.json.php) still marks the restricted images;
+     * app/API JSON keeps them unchanged.
+     */
+    public static function setBlurThumbnailsInJson(bool $blur)
+    {
+        self::$blurThumbnailsInJson = $blur;
+    }
+
+    /** Site pages (not JSON/API) of categories mode show restricted videos blurred until the viewer is verified. */
+    public static function mustBlurThumbnails()
+    {
+        return self::getMode() === self::MODE_CATEGORIES && (self::$blurThumbnailsInJson || !isContentTypeJson()) && !self::isVerified();
+    }
+
+    /** Memoize only requested filenames, scoped to the viewer; never load the whole restricted catalog. */
+    private static function getRestrictedFilenames($filename)
+    {
+        $users_id = intval(User::getId());
+        if (self::$restrictedFilenames === null || self::$restrictedFilenamesIdentity !== $users_id) {
+            self::$restrictedFilenames = [];
+            self::$restrictedFilenamesIdentity = $users_id;
+        }
+        if (array_key_exists($filename, self::$restrictedFilenames)) {
+            return self::$restrictedFilenames;
+        }
+        self::$restrictedFilenames[$filename] = false;
+        $ids = self::getRestrictedCategoriesIds();
+        if (empty($ids)) {
+            return self::$restrictedFilenames;
+        }
+        $sql = "SELECT filename FROM videos WHERE filename = ? AND categories_id IN (" . implode(',', array_map('intval', $ids)) . ")";
+        $formats = 's';
+        $values = [$filename];
+        if (!empty($users_id)) {
+            // The owner sees the own videos as they are
+            $sql .= ' AND users_id <> ?';
+            $formats .= 'i';
+            $values[] = $users_id;
+        }
+        $res = sqlDAL::readSql($sql . ' LIMIT 1', $formats, $values, true);
+        if ($res === false) {
+            _error_log('AgeVerification::getRestrictedFilenames could not read the videos', AVideoLog::$ERROR);
+            return self::$restrictedFilenames;
+        }
+        self::$restrictedFilenames[$filename] = !empty(sqlDAL::fetchAssoc($res));
+        sqlDAL::close($res);
+        return self::$restrictedFilenames;
+    }
+
+    /**
+     * Images of Video::getImageFromFilename() for this viewer: a restricted video keeps its listing slot with every image
+     * URL marked for the blur (BLUR_PARAMETER) and no animated preview. The shared images cache is never changed.
+     * @param object|array $images
+     */
+    public static function blurRestrictedImages($images, $filename)
+    {
+        if (!is_object($images) || empty($filename) || !self::mustBlurThumbnails() || empty(self::getRestrictedFilenames($filename)[$filename])) {
+            return $images;
+        }
+        $blurred = clone $images;
+        foreach (get_object_vars($blurred) as $name => $value) {
+            if (stripos($name, 'gif') !== false) {
+                // thumbsGif / gifPortrait: no hover animation
+                $blurred->$name = false;
+            } elseif (is_string($value) && preg_match('/^https?:\/\//i', $value)) {
+                $blurred->$name = self::addThumbnailBlurParameter($value);
+            }
+        }
+        return $blurred;
+    }
+
+    private static function addThumbnailBlurParameter($url)
+    {
+        // Keep provider query names/encoding, explicit ports and fragments byte for byte.
+        $parts = explode('#', $url, 2);
+        $pattern = '/([?&])' . preg_quote(self::BLUR_PARAMETER, '/') . '(?:=[^&]*)?(?=&|$)/';
+        $marked = preg_replace($pattern, '${1}' . self::BLUR_PARAMETER . '=1', $parts[0], -1, $count);
+        if (!$count) {
+            $separator = strpos($marked, '?') === false ? '?' : (in_array(substr($marked, -1), ['?', '&'], true) ? '' : '&');
+            $marked .= $separator . self::BLUR_PARAMETER . '=1';
+        }
+        return $marked . (isset($parts[1]) ? '#' . $parts[1] : '');
+    }
+
+    /** Head code (CustomizeAdvanced::getHeadCode()): the blur rules, for the pages that may list restricted videos. */
+    public static function getHeadHTML()
+    {
+        if (!self::mustBlurThumbnails()) {
+            return '';
+        }
+        return '<link href="' . getURL('view/css/ageVerification.css') . '" rel="stylesheet" type="text/css" />';
     }
 
     /** CSS and JS of the gate, printed once per page. */

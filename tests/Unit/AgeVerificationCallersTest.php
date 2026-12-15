@@ -18,7 +18,7 @@ class AgeVerification
     public static function setIncludeRestrictedInListings($include) { State::$include = $include; }
     public static function isInstalled() { return State::$installed; }
     public static function isEnabled() { return State::$enabled; }
-    public static function getCacheKeySuffix() { return State::$suffix; }
+    public static function getCacheKeySuffix($forImages = false) { return State::$suffix . ($forImages && State::$suffix !== '' ? '_images' : ''); }
     public static function getVideosSQLFilter($alias) { return State::$enabled ? " AND {$alias}categories_id NOT IN (2) " : ''; }
 }
 class User
@@ -151,6 +151,27 @@ class AgeVerificationCallersTest extends TestCase
         $this->assertStringNotContainsString('categories_id', $read());
         State::$enabled = true;
         $this->assertStringContainsString('v.categories_id NOT IN (2)', $read());
+    }
+
+    public function testAllPlaylistImageCachesUseTheViewerAndResponseContext()
+    {
+        $source = file_get_contents(dirname(__DIR__, 2) . '/objects/playlist.php');
+        $sql = 'playlist fixture query';
+        $row = ['id' => 12];
+        $playlists_id = 3;
+        foreach ([
+            ['$suffix = \'getVideosFromPlaylist_v2_\'', 'suffix', 'getVideosFromPlaylist_v2_' . md5($sql)],
+            ['$suffixVideo = "Video_v2_', 'suffixVideo', 'Video_v2_12'],
+            ['$cacheName = "getRandomImageFromPlayList_', 'cacheName', 'getRandomImageFromPlayList_3'],
+        ] as [$prefix, $variable, $legacy]) {
+            $start = strpos($source, $prefix);
+            $this->assertNotFalse($start);
+            $statement = substr($source, $start, strpos($source, ';', $start) - $start + 1);
+            State::$suffix = '';
+            $this->assertSame($legacy, eval('namespace ' . __NAMESPACE__ . '; ' . $statement . ' return $' . $variable . ';'));
+            State::$suffix = '_avrequired';
+            $this->assertSame($legacy . '_avrequired_images', eval('namespace ' . __NAMESPACE__ . '; ' . $statement . ' return $' . $variable . ';'));
+        }
     }
 
     public function testCategoryWriteBindingsMatchBeforeAndAfterMigration()

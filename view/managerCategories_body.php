@@ -147,7 +147,7 @@
                                     <div class="clearfix"></div>
                                     <div class="col-md-6">
                                         <div class="form-group">
-                                            <label for="inputAgeRestricted"><?php echo __("Age-restricted content"); ?> <i class="fas fa-question-circle" data-toggle="tooltip" title="<?php echo htmlentities(__('Viewers must confirm their age before watching videos of this category. Until they do, the category and its videos are hidden from listings and searches. Enable Age verification in CustomizeAdvanced first')); ?>"></i></label>
+                                            <label for="inputAgeRestricted"><?php echo __("Age-restricted content"); ?> <i class="fas fa-question-circle" data-toggle="tooltip" title="<?php echo htmlentities(__('Viewers must confirm their age before watching videos of this category. Until they do, its videos are listed with blurred thumbnails. Enable Age verification in CustomizeAdvanced first')); ?>"></i></label>
                                             <select class="form-control" id="inputAgeRestricted">
                                                 <option value="0"><?php echo __("No"); ?></option>
                                                 <option value="1"><?php echo __("Yes"); ?></option>

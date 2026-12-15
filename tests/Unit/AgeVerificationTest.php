@@ -44,7 +44,10 @@ class AgeVerificationTest extends TestCase
         $settings->rememberDays = 30;
         $settings->message = '';
         $settings->exitURL = '';
-        $values = ['settings' => $settings, 'status' => $status, 'statusIdentity' => [$_SESSION['user']['id'] ?? 0, $_SESSION['user']['isAdmin'] ?? 0, $_SESSION['user']['birth_date'] ?? ''], 'restrictedCategoriesIds' => $restrictedIds];
+        // includeRestrictedInListings false = an API listing (it filters); the site default is covered by
+        // testSiteListingsKeepRestrictedVideosWithBlurredImages().
+        $values = ['settings' => $settings, 'status' => $status, 'statusIdentity' => [$_SESSION['user']['id'] ?? 0, $_SESSION['user']['isAdmin'] ?? 0, $_SESSION['user']['birth_date'] ?? ''], 'restrictedCategoriesIds' => $restrictedIds,
+            'includeRestrictedInListings' => false, 'restrictedFilenames' => null, 'restrictedFilenamesIdentity' => intval(User::getId())];
         foreach ($values as $name => $value) {
             $property = new ReflectionProperty('AgeVerification', $name);
             $property->setValue(null, $value);
@@ -169,6 +172,55 @@ echo AgeVerification::isEnabled() ? "enabled" : "disabled", "|", AVideoPlugin::$
         $this->setState(AgeVerification::MODE_CATEGORIES, AgeVerification::STATUS_VERIFIED, [2, 3]);
         $this->assertSame('', AgeVerification::getVideosSQLFilter('v.'));
         $this->assertStringStartsWith('_avverified_', AgeVerification::getCacheKeySuffix());
+    }
+
+    public function testSiteListingsKeepRestrictedVideosWithBlurredImages()
+    {
+        if (!function_exists('isContentTypeJson')) {
+            eval('function isContentTypeJson() { return !empty($GLOBALS["ageVerificationTestJson"]); }');
+        }
+        if (!function_exists('addQueryStringParameter')) {
+            eval('function addQueryStringParameter($url, $name, $value) { return $url . (strpos($url, "?") === false ? "?" : "&") . $name . "=" . $value; }');
+        }
+        // Site pages list the restricted videos; only the API (setIncludeRestrictedInListings(false)) leaves them out
+        $this->assertTrue((new ReflectionProperty('AgeVerification', 'includeRestrictedInListings'))->getDefaultValue());
+
+        $this->setState(AgeVerification::MODE_CATEGORIES, AgeVerification::STATUS_REQUIRED, [2]);
+        AgeVerification::setIncludeRestrictedInListings(true);
+        $this->assertSame('', AgeVerification::getVideosSQLFilter('v.'));
+        $this->assertSame('', AgeVerification::getCategoriesSQLFilter('c.'));
+        (new ReflectionProperty('AgeVerification', 'restrictedFilenames'))->setValue(null, ['restricted' => true, 'free' => false]);
+
+        $images = (object) [
+            'poster' => 'https://site.test/videos/r.jpg',
+            'thumbsJpg' => 'https://site.test/videos/r_thumbsV2.jpg?cache=1',
+            'thumbsGif' => 'https://site.test/videos/r.gif',
+            'gifPortrait' => 'https://site.test/videos/r_portrait.gif',
+            'spectrumSource' => '',
+        ];
+        $this->assertTrue(AgeVerification::mustBlurThumbnails());
+        $blurred = AgeVerification::blurRestrictedImages($images, 'restricted');
+        $this->assertSame('https://site.test/videos/r.jpg?ageGate=1', $blurred->poster);
+        $this->assertSame('https://site.test/videos/r_thumbsV2.jpg?cache=1&ageGate=1', $blurred->thumbsJpg);
+        $this->assertFalse($blurred->thumbsGif, 'No hover animation');
+        $this->assertFalse($blurred->gifPortrait);
+        $this->assertSame('', $blurred->spectrumSource);
+        // The shared images cache object is not changed
+        $this->assertSame('https://site.test/videos/r.jpg', $images->poster);
+
+        $this->assertSame($images, AgeVerification::blurRestrictedImages($images, 'free'));
+        $this->assertSame([], AgeVerification::blurRestrictedImages([], 'restricted'));
+
+        // JSON responses (API, apps) keep the images; verified viewers and the other modes too
+        $GLOBALS['ageVerificationTestJson'] = true;
+        $this->assertSame($images, AgeVerification::blurRestrictedImages($images, 'restricted'));
+        $this->assertSame('', AgeVerification::getHeadHTML());
+        $GLOBALS['ageVerificationTestJson'] = false;
+        foreach ([[AgeVerification::MODE_CATEGORIES, AgeVerification::STATUS_VERIFIED], [AgeVerification::MODE_SITE, AgeVerification::STATUS_REQUIRED], [AgeVerification::MODE_DISABLED, AgeVerification::STATUS_REQUIRED]] as $state) {
+            $this->setState($state[0], $state[1], [2]);
+            (new ReflectionProperty('AgeVerification', 'restrictedFilenames'))->setValue(null, ['restricted' => true]);
+            $this->assertSame($images, AgeVerification::blurRestrictedImages($images, 'restricted'));
+        }
     }
 
     public function testSiteModeDoesNotFilterListings()

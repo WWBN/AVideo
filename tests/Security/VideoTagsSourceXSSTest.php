@@ -51,6 +51,7 @@ class AgeVerification
 {
     public static function isEnabled() { return false; }
     public static function getVideosSQLFilter($alias = 'v.') { return ''; }
+    public static function getCacheKeySuffix($forImages = false) { return ''; }
 }
 
 class User

@@ -345,3 +345,35 @@ html.avideoAgeGate-locked body {
         transition: none;
     }
 }
+
+/* Age-restricted videos listed for a viewer who has not confirmed the age: AgeVerification::blurRestrictedImages()
+   adds ageGate=1 to their image URLs (img src, lazy-loaded src and inline background images). */
+img[src*="ageGate=1"] {
+    filter: blur(16px);
+    clip-path: inset(0);
+}
+
+/* Isolate a blurred copy of the background; filtering the container also blurs its text and controls. */
+[style*="ageGate=1"]:not(img) {
+    position: relative;
+    isolation: isolate;
+}
+
+[style*="ageGate=1"]:not(img)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: inherit;
+    filter: blur(16px);
+    clip-path: inset(0);
+    pointer-events: none;
+    z-index: -1;
+}
+
+/* No hover animation on those thumbnails (the animated preview is already removed). */
+.thumbsImage:has(img[src*="ageGate=1"]):hover,
+.thumbsImage:has(img[data-flickity-lazyload*="ageGate=1"]):hover,
+.thumbsImage:has(img[data-src*="ageGate=1"]):hover {
+    transform: none !important;
+    box-shadow: none !important;
+}

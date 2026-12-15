@@ -619,7 +619,7 @@ class PlayList extends ObjectYPT
         //playlist cache
         $cacheHandler = new PlayListCacheHandler($playlists_id);
         // Playlist snapshots include tags; exclude entries with unescaped Source text.
-        $suffix = 'getVideosFromPlaylist_v2_' . md5($sql);
+        $suffix = 'getVideosFromPlaylist_v2_' . md5($sql) . AgeVerification::getCacheKeySuffix(true);
         if (empty($forceRecreateCache) && empty($_REQUEST['clearPlaylistCache'])) {
             $cacheObj = $cacheHandler->getCache($suffix, 0);
         } else {
@@ -639,7 +639,7 @@ class PlayList extends ObjectYPT
             if ($res !== false) {
                 foreach ($fullData as $row) {
                     $cacheHandlerVideo = new PlayListCacheHandler($playlists_id);
-                    $suffixVideo = "Video_v2_{$row['id']}";
+                    $suffixVideo = "Video_v2_{$row['id']}" . AgeVerification::getCacheKeySuffix(true);
                     if (empty($forceRecreateCache)) {
                         $cacheObjVideo = $cacheHandlerVideo->getCache($suffixVideo, 0);
                     } else {
@@ -734,7 +734,7 @@ class PlayList extends ObjectYPT
     public static function getRandomImageFromPlayList($playlists_id, $try = 0)
     {
         global $global;
-        $cacheName = "getRandomImageFromPlayList_{$playlists_id}";
+        $cacheName = "getRandomImageFromPlayList_{$playlists_id}" . AgeVerification::getCacheKeySuffix(true);
         $images = self::getCacheGlobal($cacheName, 3600); // 1 hour cache
         $cacheHandler = new PlayListCacheHandler($playlists_id);
         $images = $cacheHandler->getCache($cacheName, rand(3600, 10000));

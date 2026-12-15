@@ -402,9 +402,12 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   video). Covered by `tests/Security/PlaybackAccessUnlockTest.php`, `tests/playback-access-unlock-mysql-regression.php`,
   PayPerView `PpvPurchaseRegressionTest.php` and Subscription `AdFreePlansTest.php`.
 - **Age verification** (`objects/AgeVerification.php`, CustomizeAdvanced `ageVerification*`, `categories.age_restricted`):
-  in categories mode, restricted categories (and descendants) are left out of listings until the viewer is verified, like
-  `isForKidsSet()`. A new video/category listing query must add `AgeVerification::getVideosSQLFilter()` /
-  `getCategoriesSQLFilter()` (not upload selectors), and a new listing/page cache key must vary by
+  in categories mode, site pages keep restricted categories (and descendants) in listings, menus and searches; until the
+  viewer is verified, `Video::getImageFromFilename()` → `blurRestrictedImages()` marks their image URLs `ageGate=1`
+  (blurred by `view/css/ageVerification.css`) and drops the GIF previews, so a renderer that rebuilds an image URL must
+  keep that parameter (as `getImageTagIfExists()` does); JSON gets raw images unless a site-only endpoint calls `setBlurThumbnailsInJson(true)` (Shorts `row.json.php`). Only `API::get()` leaves them out of lists (unless
+  `ignoreAgeVerification`). A new video/category listing query must still add `AgeVerification::getVideosSQLFilter()` /
+  `getCategoriesSQLFilter()` (not upload selectors, empty unless the API filters), and a new listing/page cache key must vary by
   `AgeVerification::getCacheKeySuffix()` (empty when disabled). Fixture tests that extract `Video`/`Category`/`PlayList`
   methods need an `AgeVerification` stub in their namespace. Reading its CustomizeAdvanced settings goes through
   `Plugin::getAllEnabled()` → `ObjectYPT::getCache()` → `Cache::getCacheDir()` → `getCacheKeySuffix()`, i.e. back into the

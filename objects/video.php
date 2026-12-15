@@ -5952,21 +5952,27 @@ if (!class_exists('Video')) {
             global $advancedCustom;
             // I dont know why but I had to remove it to avoid ERR_RESPONSE_HEADERS_TOO_BIG
             @header_remove('Set-Cookie');
-            return self::getImageFromFilename_($filename, $type);
+            // Age-restricted videos stay listed with blurred images until the viewer confirms the age (cache is shared).
+            return AgeVerification::blurRestrictedImages(self::getImageFromFilename_($filename, $type), $filename);
         }
 
         public static function getPoster($videos_id)
         {
             global $_getPoster;
+            // The final URL depends on viewer, response type and resettable age decisions.
+            // Keep the legacy memo only when age verification is disabled; raw image caches still apply.
+            $usePosterMemo = !AgeVerification::isEnabled();
             if (!isset($_getPoster)) {
                 $_getPoster = [];
             }
-            if (isset($_getPoster[$videos_id])) {
+            if ($usePosterMemo && isset($_getPoster[$videos_id])) {
                 return $_getPoster[$videos_id];
             }
             $images = self::getImageFromID($videos_id);
-            $_getPoster[$videos_id] = $images->default['url'];
-            return $_getPoster[$videos_id];
+            if ($usePosterMemo) {
+                $_getPoster[$videos_id] = $images->default['url'];
+            }
+            return $images->default['url'];
         }
 
         public static function getMediaSessionPosters($videos_id)
