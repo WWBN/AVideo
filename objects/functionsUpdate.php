@@ -1,5 +1,21 @@
 <?php
 
+function getAVideoUpdateFileState($root, $filename, array $pendingUpdates, $currentVersion)
+{
+    if (!is_string($filename) || !preg_match('/\AupdateDb\.v([0-9]+(?:\.[0-9]+)*)\.sql\z/', $filename, $matches)) {
+        return 'invalid';
+    }
+    if (in_array($filename, array_column($pendingUpdates, 'filename'), true)) {
+        return 'pending';
+    }
+    // An old form may be submitted after this migration completed in another tab
+    // or through the CLI. Recognize it without executing that SQL again.
+    if (is_file(rtrim($root, '/\\') . '/updatedb/' . $filename) && version_compare($matches[1], $currentVersion, '<=')) {
+        return 'applied';
+    }
+    return 'invalid';
+}
+
 // Only a single ADD COLUMN can be skipped when the column already exists.
 // Do not mistake commas inside ENUM/DECIMAL/default strings for another ALTER action.
 function getAVideoUpdateConditionalColumn($statement)
@@ -111,9 +127,9 @@ function getAVideoUpdateGitInfo($root)
     return $info;
 }
 
-function getAVideoUpdateGitHubData($path)
+function getAVideoUpdateGitHubData($path, $installedSha = '')
 {
-    $key = 'avideoUpdateGitHub_' . md5($path);
+    $key = 'avideoUpdateGitHub_' . md5($path . ($installedSha !== '' ? '|' . $installedSha : ''));
     $cached = ObjectYPT::getCacheGlobal($key, 3600, true);
     if (is_object($cached)) {
         $cached = object_to_array($cached);
@@ -148,8 +164,11 @@ function getAVideoUpdateCommitStatus($localSha, $remoteSha, $comparison = null)
 
 function getAVideoUpdateOverview($root, $fetch = null)
 {
-    $fetch = $fetch ?: 'getAVideoUpdateGitHubData';
     $local = getAVideoUpdateGitInfo($root);
+    // Refresh remote metadata once after a local code update, even within its TTL.
+    $fetch = $fetch ?: function ($path) use ($local) {
+        return getAVideoUpdateGitHubData($path, $local['sha']);
+    };
     $releaseResponse = $fetch('releases/latest');
     $release = $releaseResponse['data'];
     if (empty($release['tag_name']) || !empty($release['draft']) || !empty($release['prerelease'])) {

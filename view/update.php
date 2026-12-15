@@ -13,13 +13,49 @@ if (!User::isAdmin()) {
     exit;
 }
 adminSecurityCheck(true);
-// remove cache dir before the script starts to let the script recreate the javascript and css files
-if (!empty($_POST['updateFile'])) {
-    $dir = Video::getStoragePath() . "cache";
-    rrmdir($dir);
-}
 require_once $global['systemRootPath'] . 'objects/functionsUpdate.php';
 $updateFiles = getUpdatesFilesArray();
+$updateError = '';
+if (!empty($_POST['updateFile'])) {
+    $updateState = getAVideoUpdateFileState($global['systemRootPath'], $_POST['updateFile'], $updateFiles, $config->getVersion());
+    if ($updateState === 'invalid') {
+        forbiddenPage('Invalid update file', true);
+    }
+    if ($updateState === 'pending') {
+        // Recreate assets only for an update that is actually going to run.
+        rrmdir(Video::getStoragePath() . 'cache');
+        $logfile = Video::getStoragePath() . 'avideo.';
+        foreach (['log', 'js.log'] as $extension) {
+            if (file_exists($logfile . $extension)) {
+                unlink($logfile . $extension);
+                _error_log('avideo.' . $extension . ' deleted by update');
+            }
+        }
+        try {
+            executeAVideoDatabaseUpdate($global['systemRootPath'] . 'updatedb/' . $_POST['updateFile']);
+            // Preserve the original bootstrap steps for installations before 1.1.
+            if ($config->currentVersionLowerThen('1.0')) {
+                if ($global['mysqli']->query('DELETE FROM configurations WHERE id = 1') !== true ||
+                    $global['mysqli']->query("INSERT INTO configurations (id, video_resolution, users_id, version, created, modified) VALUES (1, '426:240', " . User::getId() . ", '1.0', now(), now())") !== true) {
+                    throw new RuntimeException($global['mysqli']->error);
+                }
+            }
+            if ($config->currentVersionEqual('1.0')) {
+                if ($global['mysqli']->query("UPDATE configurations SET users_id = " . User::getId() . ", version = '1.1', webSiteTitle = '{$global['webSiteTitle']}', language = '{$global['language']}', contactEmail = '{$global['contactEmail']}', modified = now() WHERE id = 1") !== true) {
+                    throw new RuntimeException($global['mysqli']->error);
+                }
+            }
+        } catch (\Throwable $th) {
+            _error_log('Database update ' . $_POST['updateFile'] . ' failed: ' . $th->getMessage(), AVideoLog::$ERROR);
+            $updateError = __('The database update failed. Check the server log before retrying.');
+        }
+    }
+    if ($updateError === '') {
+        // Post/Redirect/Get also handles an already completed update without a 403.
+        header('Location: ' . $global['webSiteRootURL'] . 'update?done=1', true, 303);
+        exit;
+    }
+}
 $versionOverview = getAVideoUpdateOverview($global['systemRootPath']);
 $_page = new Page(array('Update AVideo System'), 'system-update-page');
 $_page->setExtraStyles(['view/css/update.css']);
@@ -28,7 +64,9 @@ $_page->setExtraStyles(['view/css/update.css']);
     <div class="update-content">
         <?php require $global['systemRootPath'] . 'view/update.version.php'; ?>
         <?php
-        if (empty($_POST['updateFile'])) {
+        if ($updateError !== '') {
+            echo '<div class="alert alert-danger">' . htmlspecialchars($updateError, ENT_QUOTES, 'UTF-8') . '</div>';
+        }
             if (!empty($updateFiles)) {
         ?>
                 <div class="alert alert-warning">
@@ -69,68 +107,6 @@ $_page->setExtraStyles(['view/css/update.css']);
                 </div>
             <?php
             }
-        } else {
-            $allowedUpdateFiles = array_column(getUpdatesFilesArray(), 'filename');
-            if (!in_array($_POST['updateFile'], $allowedUpdateFiles, true)) {
-                forbiddenPage('Invalid update file', true);
-            }
-            $obj = new stdClass();
-            $logfile = Video::getStoragePath() . "avideo.";
-            if (file_exists($logfile . "log")) {
-                unlink($logfile . "log");
-                _error_log("avideo.log deleted by update");
-            }
-            if (file_exists($logfile . "js.log")) {
-                unlink($logfile . "js.log");
-                _error_log("avideo.js.log deleted by update");
-            }
-            $obj->error = '';
-            try {
-                executeAVideoDatabaseUpdate("{$global['systemRootPath']}updatedb/{$_POST['updateFile']}");
-            } catch (\Throwable $th) {
-                _error_log('Database update ' . $_POST['updateFile'] . ' failed: ' . $th->getMessage(), AVideoLog::$ERROR);
-                $obj->error = __('The database update failed. Check the server log before retrying.');
-            }
-
-            if ($obj->error !== '') {
-                echo '<div class="alert alert-danger">' . htmlspecialchars($obj->error, ENT_QUOTES, 'UTF-8') . '</div>';
-            } else {
-            // insert configuration if is version 1.0
-            if ($config->currentVersionLowerThen('1.0')) {
-                $sql = "DELETE FROM configurations WHERE id = 1 ";
-                if ($global['mysqli']->query($sql) !== true) {
-                    $obj->error = "Error deleting configuration: " . $global['mysqli']->error;
-                    echo json_encode($obj);
-                    exit;
-                }
-
-                $sql = "INSERT INTO configurations (id, video_resolution, users_id, version,  created, modified) VALUES (1, '426:240', " . User::getId() . ",'1.0', now(), now())";
-                if ($global['mysqli']->query($sql) !== true) {
-                    $obj->error = "Error creating configuration: " . $global['mysqli']->error;
-                    echo json_encode($obj);
-                    exit;
-                }
-            }
-
-            if ($config->currentVersionEqual('1.0')) {
-                $sql = "UPDATE configurations SET  users_id = " . User::getId() . ", version = '1.1', webSiteTitle = '{$global['webSiteTitle']}', language = '{$global['language']}', contactEmail = '{$global['contactEmail']}', modified = now() WHERE id = 1";
-                if ($global['mysqli']->query($sql) !== true) {
-                    $obj->error = "Error creating configuration: " . $global['mysqli']->error;
-                    echo json_encode($obj);
-                    exit;
-                }
-            }
-
-            ?>
-            <div class="alert alert-success">
-                <?php
-                printf(__("Your update from file %s is done, click continue"), $_POST['updateFile']); ?>
-                <hr>
-                <a class="btn btn-success" href="?done=1"> <i class="fa-solid fa-circle-check"></i> <?php echo __("Continue"); ?> </a>
-            </div>
-        <?php
-            }
-        }
         ?>
     </div>
 </div>

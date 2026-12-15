@@ -212,4 +212,41 @@ PHP;
         $this->assertSame(0, proc_close($process), $errors);
         $this->assertSame(['tag_name' => 'v29.1.0'], json_decode($result, true)['data']);
     }
+
+    public function testCodeUpdateRefreshesGitHubMetadataWithoutDiscardingTheNormalCache(): void
+    {
+        if (!function_exists('proc_open')) { $this->markTestSkipped('Process isolation requires proc_open.'); }
+        $this->createRepository();
+        $sha = $this->git('rev-parse', 'HEAD');
+        $code = <<<'PHP'
+class ObjectYPT {
+    private static $cache = [];
+    public static function getCacheGlobal($key, $ttl, $ignoreSession) { return self::$cache[$key] ?? false; }
+    public static function setCacheGlobal($key, $value) { self::$cache[$key] = $value; }
+}
+function url_get_contents($url, $unused, $timeout) {
+    ++$GLOBALS['requests'];
+    return substr($url, -strlen('commits/master')) === 'commits/master' ? json_encode(['sha' => $GLOBALS['remoteSha']]) : '{}';
+}
+require $argv[1];
+$GLOBALS['requests'] = 0;
+$GLOBALS['remoteSha'] = str_repeat('a', 40);
+getAVideoUpdateGitHubData('commits/master', $GLOBALS['remoteSha']);
+$GLOBALS['remoteSha'] = $argv[2];
+$first = getAVideoUpdateOverview($argv[3]);
+$requests = $GLOBALS['requests'];
+$second = getAVideoUpdateOverview($argv[3]);
+echo json_encode([$first['repository_status'], $first['master']['sha'], $requests, $GLOBALS['requests'], $second['repository_status']]);
+PHP;
+        $process = proc_open([PHP_BINARY, '-r', $code, dirname(__DIR__, 2) . '/objects/functionsUpdate.php', $sha, $this->directory],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $this->assertIsResource($process);
+        fclose($pipes[0]);
+        $result = stream_get_contents($pipes[1]);
+        $errors = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $this->assertSame(0, proc_close($process), $errors);
+        $this->assertSame(['identical', $sha, 3, 3, 'identical'], json_decode($result, true));
+    }
 }
