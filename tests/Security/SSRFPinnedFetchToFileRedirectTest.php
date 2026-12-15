@@ -1,0 +1,460 @@
+<?php
+
+namespace Tests\Security\SSRFPinnedFetchToFileRedirect;
+
+use PHPUnit\Framework\TestCase;
+
+// ssrfPinnedFetchToFile() followed every redirect of a same-origin URL
+// (empty $resolvedIP) with CURLOPT_FOLLOWLOCATION, without isSSRFSafeURL() on each hop, so a
+// same-origin URL redirecting to another port of the same host was fetched and saved
+// (objects/aVideoEncoder.json.php downloadURL). Runs the real helpers against two local
+// PHP built-in servers: one is the configured webSiteRootURL origin, the other a second port.
+$fetchSource = str_replace("\r\n", "\n", file_get_contents(dirname(__DIR__, 2) . '/objects/functions.php'));
+foreach (['isPrivateOrLoopbackIP', 'isLoopbackIP', 'isSSRFBlockedSpecialPurposeIP', 'ssrfExtractEmbeddedIPv4', 'isSSRFSafeURL', 'ssrfResolveRedirectURL', 'ssrfNormalizeRedirectPath', 'ssrfPinnedFetchToFile'] as $fetchFunctionName) {
+    if (preg_match('/\nfunction ' . $fetchFunctionName . '\(.*?\n}\n/s', $fetchSource, $fetchMatch)) {
+        eval('namespace ' . __NAMESPACE__ . ';' . $fetchMatch[0]);
+    }
+}
+unset($fetchSource, $fetchFunctionName, $fetchMatch);
+
+class FetchLog
+{
+    public static $messages = [];
+    public static $pins = [];
+    public static $connections = [];
+}
+
+// Keep all transport local, including when the environment configures an HTTP proxy.
+// DNS answers for the two public-host fixtures exercise the real URL validator;
+// CONNECT_TO routes their real cURL transfers to the loopback fixture servers.
+function gethostbyname($host)
+{
+    if (in_array($host, ['encoder.example.test', 'cdn.example.test'], true)) {
+        return '93.184.216.34';
+    }
+    return \gethostbyname($host);
+}
+
+function curl_init($url = null)
+{
+    $ch = \curl_init($url);
+    \curl_setopt($ch, CURLOPT_PROXY, '');
+    \curl_setopt($ch, CURLOPT_CONNECT_TO, FetchLog::$connections);
+    return $ch;
+}
+
+function curl_setopt($ch, $option, $value)
+{
+    if ($option === CURLOPT_RESOLVE) {
+        FetchLog::$pins[] = $value;
+    }
+    return \curl_setopt($ch, $option, $value);
+}
+
+function _error_log($message, $type = 0)
+{
+    FetchLog::$messages[] = $message;
+}
+
+function getSelfUserAgent()
+{
+    return 'AVideoStreamer test';
+}
+
+class SSRFPinnedFetchToFileRedirectTest extends TestCase
+{
+    const ORIGIN_BODY = 'ORIGIN-SERVER-BODY';
+    const OTHER_PORT_BODY = 'OTHER-PORT-BODY';
+
+    private static $scratchDir = '';
+    private static $processes = [];
+    private static $originPort = 0;
+    private static $otherPort = 0;
+    private static $skipReason = '';
+    private $previousGlobal;
+
+    public static function setUpBeforeClass(): void
+    {
+        if (!function_exists('curl_init')) {
+            self::$skipReason = 'The curl extension is required to run ssrfPinnedFetchToFile().';
+            return;
+        }
+        if (!function_exists('proc_open')) {
+            self::$skipReason = 'proc_open() is disabled, so the local PHP built-in servers cannot start.';
+            return;
+        }
+        self::$scratchDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'avideo-ssrf-fetch-' . bin2hex(random_bytes(6));
+        mkdir(self::$scratchDir . DIRECTORY_SEPARATOR . 'origin', 0777, true);
+        mkdir(self::$scratchDir . DIRECTORY_SEPARATOR . 'other', 0777, true);
+        self::$originPort = self::findFreePort();
+        self::$otherPort = self::findFreePort();
+        if (!self::$originPort || !self::$otherPort || self::$originPort === self::$otherPort) {
+            self::$skipReason = 'Could not reserve two free local ports.';
+            return;
+        }
+
+        $origin = 'http://127.0.0.1:' . self::$originPort;
+        $other = 'http://127.0.0.1:' . self::$otherPort;
+        FetchLog::$connections = [
+            'encoder.example.test:' . self::$originPort . ':127.0.0.1:' . self::$originPort,
+            'cdn.example.test:' . self::$otherPort . ':127.0.0.1:' . self::$otherPort,
+        ];
+        $routes = [
+            '/direct.mp4' => ['status' => 200, 'body' => self::ORIGIN_BODY],
+            '/same-origin-redirect.mp4' => ['status' => 302, 'location' => '/direct.mp4'],
+            '/other-port-redirect.mp4' => ['status' => 302, 'location' => $other . '/internal.mp4'],
+            '/to-origin.mp4' => ['status' => 302, 'location' => $origin . '/direct.mp4'],
+            '/to-origin-then-other-port.mp4' => ['status' => 302, 'location' => $origin . '/other-port-redirect.mp4'],
+            '/loop.mp4' => ['status' => 302, 'location' => '/loop.mp4'],
+            '/relative-redirect.mp4' => ['status' => 302, 'location' => 'media/clip.mp4?signature=kept'],
+            '/media/clip.mp4' => ['status' => 200, 'body' => self::ORIGIN_BODY],
+            '/slow-redirect.mp4' => ['status' => 302, 'location' => '/slow-content.mp4', 'delay' => 650000],
+            '/slow-content.mp4' => ['status' => 200, 'body' => self::ORIGIN_BODY, 'delay' => 650000],
+            '/to-slow-origin.mp4' => ['status' => 302, 'location' => $origin . '/slow-redirect.mp4'],
+            '/two-redirects.mp4' => ['status' => 302, 'location' => $origin . '/same-origin-redirect.mp4'],
+            '/missing-location.mp4' => ['status' => 302, 'body' => 'REDIRECT-BODY'],
+            '/public-redirect.mp4' => ['status' => 302, 'location' => 'http://cdn.example.test:' . self::$otherPort . '/media//clip.mp4?signature=a%2Fb&part=2'],
+            '/slow-public-redirect.mp4' => ['status' => 302, 'location' => 'http://cdn.example.test:' . self::$otherPort . '/slow-content.mp4', 'delay' => 650000],
+        ];
+        $originRouter = '<?php $routes = ' . var_export($routes, true) . ';'
+            . ' file_put_contents(__DIR__ . "/requests.log", $_SERVER["REQUEST_URI"] . "\n", FILE_APPEND);'
+            . ' $path = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
+            . ' if (!isset($routes[$path])) { http_response_code(404); echo "missing"; return true; }'
+            . ' $route = $routes[$path]; if (!empty($route["delay"])) { usleep($route["delay"]); } http_response_code($route["status"]);'
+            . ' if (!empty($route["location"])) { header("Location: " . $route["location"]); return true; }'
+            . ' header("Content-Type: video/mp4"); echo $route["body"]; return true;';
+        $otherRouter = '<?php file_put_contents(__DIR__ . "/requests.log", $_SERVER["REQUEST_URI"] . "\n", FILE_APPEND);'
+            . ' if ($_SERVER["REQUEST_URI"] === "/slow-content.mp4") { usleep(650000); }'
+            . ' header("Content-Type: video/mp4"); echo ' . var_export(self::OTHER_PORT_BODY, true) . '; return true;';
+        self::startServer('origin', self::$originPort, $originRouter);
+        self::startServer('other', self::$otherPort, $otherRouter);
+        foreach ([self::$originPort, self::$otherPort] as $port) {
+            if (!self::waitForPort($port)) {
+                self::$skipReason = "The PHP built-in server on 127.0.0.1:{$port} did not start.";
+                return;
+            }
+        }
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        foreach (self::$processes as $process) {
+            if (is_resource($process)) {
+                proc_terminate($process);
+                proc_close($process);
+            }
+        }
+        self::$processes = [];
+        $tmp = realpath(sys_get_temp_dir());
+        $dir = self::$scratchDir ? realpath(self::$scratchDir) : false;
+        if ($dir && $tmp && strpos($dir, $tmp) === 0 && $dir !== $tmp) {
+            foreach (['origin', 'other', ''] as $sub) {
+                foreach (glob($dir . DIRECTORY_SEPARATOR . ($sub === '' ? '' : $sub . DIRECTORY_SEPARATOR) . '*') ?: [] as $file) {
+                    if (is_file($file)) {
+                        @unlink($file);
+                    }
+                }
+                if ($sub !== '') {
+                    @rmdir($dir . DIRECTORY_SEPARATOR . $sub);
+                }
+            }
+            @rmdir($dir);
+        }
+    }
+
+    private static function findFreePort()
+    {
+        $server = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+        if (!$server) {
+            return 0;
+        }
+        $name = stream_socket_get_name($server, false);
+        fclose($server);
+        return (int) substr($name, strrpos($name, ':') + 1);
+    }
+
+    private static function startServer($name, $port, $routerCode)
+    {
+        $dir = self::$scratchDir . DIRECTORY_SEPARATOR . $name;
+        file_put_contents($dir . DIRECTORY_SEPARATOR . 'router.php', $routerCode);
+        $log = self::$scratchDir . DIRECTORY_SEPARATOR . $name . '-server.log';
+        $process = proc_open(
+            [PHP_BINARY, '-n', '-S', '127.0.0.1:' . $port, '-t', $dir, $dir . DIRECTORY_SEPARATOR . 'router.php'],
+            [0 => ['pipe', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
+            $pipes,
+            $dir
+        );
+        if (is_resource($process)) {
+            self::$processes[] = $process;
+        }
+    }
+
+    private static function waitForPort($port)
+    {
+        for ($i = 0; $i < 100; $i++) {
+            $socket = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);
+            if ($socket) {
+                fclose($socket);
+                return true;
+            }
+            usleep(100000);
+        }
+        return false;
+    }
+
+    protected function setUp(): void
+    {
+        $this->previousGlobal = $GLOBALS['global'] ?? null;
+        if (self::$skipReason !== '') {
+            $this->markTestSkipped(self::$skipReason);
+        }
+        $GLOBALS['global'] = ['webSiteRootURL' => 'http://127.0.0.1:' . self::$originPort . '/'];
+        FetchLog::$messages = [];
+        FetchLog::$pins = [];
+        foreach (['origin', 'other'] as $name) {
+            file_put_contents(self::$scratchDir . DIRECTORY_SEPARATOR . $name . DIRECTORY_SEPARATOR . 'requests.log', '');
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        $GLOBALS['global'] = $this->previousGlobal;
+    }
+
+    private function dest()
+    {
+        return self::$scratchDir . DIRECTORY_SEPARATOR . 'dest-' . bin2hex(random_bytes(6)) . '.mp4';
+    }
+
+    private function originURL($path)
+    {
+        return 'http://127.0.0.1:' . self::$originPort . $path;
+    }
+
+    public function testFixtureOriginIsSameOriginAndOtherPortIsRefused()
+    {
+        $ip = null;
+        $this->assertTrue(isSSRFSafeURL($this->originURL('/direct.mp4'), $ip));
+        $this->assertEmpty($ip, 'A same-origin URL leaves the resolved IP empty');
+        $this->assertFalse(isSSRFSafeURL('http://127.0.0.1:' . self::$otherPort . '/internal.mp4'));
+    }
+
+    public function testSameOriginRedirectToAnotherPortIsNotFollowed()
+    {
+        $dest = $this->dest();
+        $this->assertFalse(ssrfPinnedFetchToFile($this->originURL('/other-port-redirect.mp4'), $dest, null, 30));
+        $this->assertFileDoesNotExist($dest);
+        $this->assertStringContainsString('blocked unsafe redirect', implode("\n", FetchLog::$messages));
+    }
+
+    public function testExternalRedirectThroughTheOriginToAnotherPortIsNotFollowed()
+    {
+        // The first hop is pinned (as an external URL is after isSSRFSafeURL()); its Location is the
+        // configured origin, which used to recurse into the unchecked follow-redirects request.
+        $dest = $this->dest();
+        $url = 'http://external.example.test:' . self::$originPort . '/to-origin-then-other-port.mp4';
+        $this->assertFalse(ssrfPinnedFetchToFile($url, $dest, '127.0.0.1', 30));
+        $this->assertFileDoesNotExist($dest);
+        $this->assertStringContainsString('blocked unsafe redirect', implode("\n", FetchLog::$messages));
+    }
+
+    public function testSameOriginContentIsWritten()
+    {
+        $dest = $this->dest();
+        $this->assertSame(strlen(self::ORIGIN_BODY), ssrfPinnedFetchToFile($this->originURL('/direct.mp4'), $dest, null, 30));
+        $this->assertSame(self::ORIGIN_BODY, file_get_contents($dest));
+        @unlink($dest);
+    }
+
+    public function testSameOriginRedirectToAnotherPathIsFollowed()
+    {
+        $dest = $this->dest();
+        $this->assertSame(strlen(self::ORIGIN_BODY), ssrfPinnedFetchToFile($this->originURL('/same-origin-redirect.mp4'), $dest, null, 30));
+        $this->assertSame(self::ORIGIN_BODY, file_get_contents($dest));
+        @unlink($dest);
+    }
+
+    public function testPinnedExternalURLRedirectingToTheOriginIsFollowed()
+    {
+        $dest = $this->dest();
+        $url = 'http://external.example.test:' . self::$originPort . '/to-origin.mp4';
+        $this->assertSame(strlen(self::ORIGIN_BODY), ssrfPinnedFetchToFile($url, $dest, '127.0.0.1', 30));
+        $this->assertSame(self::ORIGIN_BODY, file_get_contents($dest));
+        @unlink($dest);
+    }
+
+    public function testPinnedExternalURLContentIsWritten()
+    {
+        $dest = $this->dest();
+        $url = 'http://external.example.test:' . self::$otherPort . '/file.mp4';
+        $this->assertSame(strlen(self::OTHER_PORT_BODY), ssrfPinnedFetchToFile($url, $dest, '127.0.0.1', 30));
+        $this->assertSame(self::OTHER_PORT_BODY, file_get_contents($dest));
+        @unlink($dest);
+    }
+
+    public function testSameOriginRedirectLoopStopsAtTheLimit()
+    {
+        $dest = $this->dest();
+        $this->assertFalse(ssrfPinnedFetchToFile($this->originURL('/loop.mp4'), $dest, null, 30, 3));
+        $this->assertFileDoesNotExist($dest);
+        $this->assertStringContainsString('too many redirects', implode("\n", FetchLog::$messages));
+    }
+
+    public function testSameOriginHttpErrorIsRejectedAndRemoved()
+    {
+        $dest = $this->dest();
+        $this->assertFalse(ssrfPinnedFetchToFile($this->originURL('/missing.mp4'), $dest, null, 30));
+        $this->assertFileDoesNotExist($dest);
+        $this->assertStringContainsString('HTTP 404', implode("\n", FetchLog::$messages));
+    }
+
+    public function testSameOriginRelativeRedirectIsResolvedAndFollowed()
+    {
+        $dest = $this->dest();
+        $this->assertSame(strlen(self::ORIGIN_BODY), ssrfPinnedFetchToFile($this->originURL('/relative-redirect.mp4'), $dest, null, 30));
+        $this->assertSame(self::ORIGIN_BODY, file_get_contents($dest));
+        $this->assertSame("/relative-redirect.mp4\n/media/clip.mp4?signature=kept\n", file_get_contents(self::$scratchDir . '/origin/requests.log'));
+        @unlink($dest);
+    }
+
+    public function testSkippedSetupPreservesGlobalConfiguration()
+    {
+        $before = $GLOBALS['global'];
+        $fixture = new self('testFixtureOriginIsSameOriginAndOtherPortIsRefused');
+        self::$skipReason = 'Simulate unavailable local server support.';
+        try {
+            $fixture->runBare();
+        } catch (\PHPUnit\Framework\SkippedTestError $e) {
+            // PHPUnit also runs tearDown() when setUp() skips a test.
+        } finally {
+            self::$skipReason = '';
+        }
+        $this->assertSame($before, $GLOBALS['global']);
+    }
+
+    public function testSameOriginTimeoutCoversTheWholeRedirectChain()
+    {
+        $dest = $this->dest();
+        $this->assertFalse(ssrfPinnedFetchToFile($this->originURL('/slow-redirect.mp4'), $dest, null, 1));
+        $this->assertFileDoesNotExist($dest);
+    }
+
+    public function testExternalToSameOriginTimeoutCoversTheRemainingChain()
+    {
+        $dest = $this->dest();
+        $url = 'http://external.example.test:' . self::$originPort . '/to-slow-origin.mp4';
+        $this->assertFalse(ssrfPinnedFetchToFile($url, $dest, '127.0.0.1', 1));
+        $this->assertFileDoesNotExist($dest);
+    }
+
+    /** @dataProvider redirectBudgets */
+    public function testRedirectBudgetIsSharedAcrossSameOriginAndPinnedHops($pinnedStart, $maxRedirects, $succeeds, $requestCount)
+    {
+        $dest = $this->dest();
+        $url = $pinnedStart
+            ? 'http://external.example.test:' . self::$originPort . '/two-redirects.mp4'
+            : $this->originURL('/two-redirects.mp4');
+        $result = ssrfPinnedFetchToFile($url, $dest, $pinnedStart ? '127.0.0.1' : null, 30, $maxRedirects);
+        if ($succeeds) {
+            $this->assertSame(strlen(self::ORIGIN_BODY), $result);
+            $this->assertSame(self::ORIGIN_BODY, file_get_contents($dest));
+        } else {
+            $this->assertFalse($result);
+            $this->assertFileDoesNotExist($dest);
+        }
+        $requests = file(self::$scratchDir . '/origin/requests.log', FILE_IGNORE_NEW_LINES);
+        $this->assertCount($requestCount, $requests);
+    }
+
+    public function redirectBudgets(): array
+    {
+        return [
+            'same origin, zero' => [false, 0, false, 1],
+            'same origin, last hop still redirects' => [false, 1, false, 2],
+            'same origin, exactly enough' => [false, 2, true, 3],
+            'pinned to origin, zero' => [true, 0, false, 1],
+            'pinned to origin, last hop still redirects' => [true, 1, false, 2],
+            'pinned to origin, exactly enough' => [true, 2, true, 3],
+        ];
+    }
+
+    public function testMissingLocationIsRejectedAndRemoved()
+    {
+        $dest = $this->dest();
+        $this->assertFalse(ssrfPinnedFetchToFile($this->originURL('/missing-location.mp4'), $dest, null, 30));
+        $this->assertFileDoesNotExist($dest);
+        $this->assertStringContainsString('without Location', implode("\n", FetchLog::$messages));
+    }
+
+    public function testUnopenableDestinationDoesNotMakeARequest()
+    {
+        $dest = self::$scratchDir . '/nonexistent/dest.mp4';
+        $this->assertFalse(@ssrfPinnedFetchToFile($this->originURL('/direct.mp4'), $dest, null, 30));
+        $this->assertFileDoesNotExist($dest);
+        $this->assertSame('', file_get_contents(self::$scratchDir . '/origin/requests.log'));
+        $this->assertStringContainsString('cannot open dest file', implode("\n", FetchLog::$messages));
+    }
+
+    /** @dataProvider startingOrigins */
+    public function testPublicRedirectIsValidatedPinnedAndKeepsItsSignedQuery($pinnedStart)
+    {
+        $dest = $this->dest();
+        $url = $pinnedStart
+            ? 'http://encoder.example.test:' . self::$originPort . '/public-redirect.mp4'
+            : $this->originURL('/public-redirect.mp4');
+        $ip = null;
+        $this->assertTrue(isSSRFSafeURL($url, $ip));
+        $this->assertSame(strlen(self::OTHER_PORT_BODY), ssrfPinnedFetchToFile($url, $dest, $ip, 30));
+        $this->assertSame(self::OTHER_PORT_BODY, file_get_contents($dest));
+        $this->assertContains(['cdn.example.test:' . self::$otherPort . ':93.184.216.34'], FetchLog::$pins);
+        $this->assertSame("/media//clip.mp4?signature=a%2Fb&part=2\n", file_get_contents(self::$scratchDir . '/other/requests.log'));
+    }
+
+    public function startingOrigins(): array
+    {
+        return ['configured origin' => [false], 'public encoder' => [true]];
+    }
+
+    /** @dataProvider startingOrigins */
+    public function testTimeoutBudgetIsPreservedWhenRedirectingToAPublicHost($pinnedStart)
+    {
+        $dest = $this->dest();
+        $url = $pinnedStart
+            ? 'http://encoder.example.test:' . self::$originPort . '/slow-public-redirect.mp4'
+            : $this->originURL('/slow-public-redirect.mp4');
+        $ip = null;
+        $this->assertTrue(isSSRFSafeURL($url, $ip));
+        $result = ssrfPinnedFetchToFile($url, $dest, $ip, 1);
+        if ($pinnedStart) {
+            // Entirely external chains retain the existing timeout per request.
+            $this->assertSame(strlen(self::OTHER_PORT_BODY), $result);
+            $this->assertSame(self::OTHER_PORT_BODY, file_get_contents($dest));
+        } else {
+            $this->assertFalse($result);
+            $this->assertFileDoesNotExist($dest);
+        }
+    }
+
+    /**
+     * The shared resolver (also used by url_get_contents(), ssrfPinnedFetch() and
+     * getHeaderContentTypeFromURL()) keeps its existing normalization.
+     *
+     * @dataProvider redirectPaths
+     */
+    public function testRelativeRedirectResolutionIsUnchanged($location, $expected)
+    {
+        $this->assertSame('https://encoder.example.test' . $expected, ssrfResolveRedirectURL('https://encoder.example.test/folder/start.mp4?old=1', $location));
+    }
+
+    public function redirectPaths(): array
+    {
+        return [
+            'parent directory' => ['../direct.mp4?signature=a%2Fb&part=2', '/direct.mp4?signature=a%2Fb&part=2'],
+            'query only' => ['?signature=new', '/folder/start.mp4?signature=new'],
+            'repeated slashes' => ['media//clip.mp4', '/folder/media/clip.mp4'],
+            'trailing slashes' => ['media//', '/folder/media/'],
+            'final dot' => ['media/.', '/folder/media'],
+            'final parent' => ['media/nested/..', '/folder/media'],
+        ];
+    }
+}

@@ -4938,48 +4938,18 @@ function ssrfPinnedFetch($url, $resolvedIP = null, $timeout = 0, $maxRedirects =
  * where CURLOPT_RETURNTRANSFER would exhaust PHP memory_limit.
  *
  * Returns the number of bytes written on success, or false on failure.
+ *
+ * Redirects are always followed manually (never CURLOPT_FOLLOWLOCATION): each followed
+ * Location is resolved with ssrfResolveRedirectURL() and checked with isSSRFSafeURL().
+ * Same-origin hops with an empty resolved IP are requested without DNS pinning.
+ * From the first same-origin hop, the remaining chain shares one timeout budget,
+ * as it did when cURL followed that part of the chain automatically.
  */
 function ssrfPinnedFetchToFile($url, $destPath, $resolvedIP = null, $timeout = 0, $maxRedirects = 5)
 {
-    if (empty($resolvedIP)) {
-        // Same-origin / loopback URL: stream directly without DNS pinning.
-        $fp = fopen($destPath, 'w');
-        if (!$fp) {
-            _error_log("ssrfPinnedFetchToFile: cannot open dest file {$destPath}");
-            return false;
-        }
-        $ch = curl_init($url);
-        curl_setopt($ch, CURLOPT_FILE,           $fp);
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-        curl_setopt($ch, CURLOPT_MAXREDIRS,      $maxRedirects);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-        curl_setopt($ch, CURLOPT_USERAGENT,      getSelfUserAgent());
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 30);
-        if ($timeout > 0) {
-            curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
-        }
-        curl_exec($ch);
-        $curlError = curl_error($ch);
-        $httpCode  = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        fclose($fp);
-        if ($curlError) {
-            @unlink($destPath);
-            _error_log("ssrfPinnedFetchToFile: cURL error for {$url}: {$curlError}");
-            return false;
-        }
-        if ($httpCode < 200 || $httpCode >= 300) {
-            @unlink($destPath);
-            _error_log("ssrfPinnedFetchToFile: HTTP {$httpCode} for {$url}");
-            return false;
-        }
-        return filesize($destPath);
-    }
-
-    // External URL with SSRF-pinned DNS: follow redirects manually with SSRF checks.
     $currentUrl = $url;
     $currentIP  = $resolvedIP;
+    $sameOriginDeadline = null;
 
     for ($redirectCount = 0; $redirectCount <= $maxRedirects; $redirectCount++) {
         $parsed = parse_url($currentUrl);
@@ -4990,6 +4960,20 @@ function ssrfPinnedFetchToFile($url, $destPath, $resolvedIP = null, $timeout = 0
         if (empty($host) || !in_array($scheme, ['http', 'https'])) {
             _error_log("ssrfPinnedFetchToFile: invalid URL {$currentUrl}");
             return false;
+        }
+
+        $remainingTimeoutMs = null;
+        if ($timeout > 0) {
+            if (empty($currentIP) && $sameOriginDeadline === null) {
+                $sameOriginDeadline = microtime(true) + $timeout;
+            }
+            if ($sameOriginDeadline !== null) {
+                $remainingTimeoutMs = (int) ceil(($sameOriginDeadline - microtime(true)) * 1000);
+                if ($remainingTimeoutMs <= 0) {
+                    _error_log("ssrfPinnedFetchToFile: timeout for {$currentUrl}");
+                    return false;
+                }
+            }
         }
 
         $fp = fopen($destPath, 'w');
@@ -5013,6 +4997,9 @@ function ssrfPinnedFetchToFile($url, $destPath, $resolvedIP = null, $timeout = 0
         });
         if ($timeout > 0) {
             curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
+        }
+        if ($remainingTimeoutMs !== null) {
+            curl_setopt($ch, CURLOPT_TIMEOUT_MS, $remainingTimeoutMs);
         }
         if (!empty($currentIP)) {
             curl_setopt($ch, CURLOPT_RESOLVE, ["{$host}:{$port}:{$currentIP}"]);
@@ -5050,10 +5037,7 @@ function ssrfPinnedFetchToFile($url, $destPath, $resolvedIP = null, $timeout = 0
                 _error_log("ssrfPinnedFetchToFile: blocked unsafe redirect from {$currentUrl} to {$redirectUrl}");
                 return false;
             }
-            if (empty($nextIP)) {
-                // Redirect to same-origin: stream without pinning for remaining hops
-                return ssrfPinnedFetchToFile($redirectUrl, $destPath, null, $timeout, $maxRedirects - $redirectCount - 1);
-            }
+            // An empty $nextIP (same-origin hop) is requested on the next iteration without CURLOPT_RESOLVE.
             $currentUrl = $redirectUrl;
             $currentIP  = $nextIP;
             continue;
