@@ -26,6 +26,17 @@ class Category
     private $allow_download;
     private $order;
     private $suggested;
+    private $age_restricted;
+
+    public function getAge_restricted()
+    {
+        return empty($this->age_restricted) ? 0 : 1;
+    }
+
+    public function setAge_restricted($age_restricted)
+    {
+        $this->age_restricted = empty($age_restricted) ? 0 : 1;
+    }
 
     public function getSuggested()
     {
@@ -182,6 +193,12 @@ class Category
                 . "`private` = ?, allow_download = ?, `order` = ?, modified = now() WHERE id = ?";
             $format = "sssiisiiiiii";
             $values = [$this->name, $this->clean_name, $this->description, intval($this->nextVideoOrder), $this->parentId, $this->getIconClass(), $this->getUsers_id(), $this->getSuggested(), $this->getPrivate(), $this->getAllow_download(), $this->getOrder(), $this->id];
+            if (AgeVerification::isInstalled()) {
+                // The column exists only after the v30.4 update; before it, saving keeps working without it.
+                $sql = str_replace(" modified = now() WHERE id = ?", " age_restricted = ?, modified = now() WHERE id = ?", $sql);
+                $format = "sssiisiiiiiii";
+                array_splice($values, 11, 0, [$this->getAge_restricted()]);
+            }
         } else {
             $sql = "INSERT INTO categories ( "
                 . "name,"
@@ -195,6 +212,11 @@ class Category
                 . "`private`, allow_download, `order`, created, modified) VALUES (?, ?,?,?,?,?,?,?,?,?,?,now(), now())";
             $format = "sssiisiiiii";
             $values = [$this->name, $this->clean_name, $this->description, intval($this->nextVideoOrder), $this->parentId, $this->getIconClass(), $this->getUsers_id(), $this->getSuggested(), $this->getPrivate(), $this->getAllow_download(), $this->getOrder()];
+            if (AgeVerification::isInstalled()) {
+                $sql = str_replace("`order`, created, modified) VALUES (?, ?,?,?,?,?,?,?,?,?,?,now(), now())", "`order`, age_restricted, created, modified) VALUES (?, ?,?,?,?,?,?,?,?,?,?,?,now(), now())", $sql);
+                $format .= "i";
+                $values[] = $this->getAge_restricted();
+            }
         }
         $insert_row = sqlDAL::writeSql($sql, $format, $values);
         if ($insert_row) {
@@ -381,7 +403,7 @@ class Category
         $visibilitySql = $getAllVideos ? '' : Video::getUserGroupsCanSeeSQL('v.');
         return $suffix . '_listing2_k' . intval(isForKidsSet()) . '_u' . User::getId()
             . '_m' . intval(Permissions::canModerateVideos())
-            . '_v' . md5($visibilitySql);
+            . '_v' . md5($visibilitySql) . AgeVerification::getCacheKeySuffix();
     }
 
     /**
@@ -435,6 +457,10 @@ class Category
         }
         if ($onlySuggested) {
             $sql .= "AND suggested = 1 ";
+        }
+        if (!$filterCanAddVideoOnly) {
+            // Upload/management selectors keep every category; browsing hides the age-restricted ones.
+            $sql .= AgeVerification::getCategoriesSQLFilter('c.');
         }
 
         if (!empty($_REQUEST['doNotShowCats'])) {
@@ -693,6 +719,10 @@ class Category
             return false;
         }
         $sql = "SELECT * FROM categories WHERE parentId=? AND id!=? ";
+        if (!$filterCanAddVideoOnly && !$ignoreRequestFilters) {
+            // $ignoreRequestFilters callers count videos through the whole tree; the video SQL already filters.
+            $sql .= AgeVerification::getCategoriesSQLFilter('');
+        }
         if ($filterCanAddVideoOnly && !User::isAdmin()) {
             if (is_int($filterCanAddVideoOnly)) {
                 $users_id = $filterCanAddVideoOnly;
@@ -830,6 +860,7 @@ class Category
         if (!$getAllVideos) {
             // The alias is required: unqualified columns resolve to the group tables inside the subqueries.
             $sql .= Video::getUserGroupsCanSeeSQL('v.');
+            $sql .= AgeVerification::getVideosSQLFilter('v.');
         }
         if (isForKidsSet()) {
             $sql .= " AND v.made_for_kids = 1 ";
@@ -897,6 +928,7 @@ class Category
             if (!$getAllVideos) {
                 // The alias is required: unqualified columns resolve to the group tables inside the subqueries.
                 $sql .= Video::getUserGroupsCanSeeSQL('v.');
+                $sql .= AgeVerification::getVideosSQLFilter('v.');
             }
             if (isForKidsSet()) {
                 $sql .= " AND v.made_for_kids = 1 ";

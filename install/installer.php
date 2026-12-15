@@ -295,7 +295,7 @@ function installerVerifySchema($mysqli) {
     $result->free();
 }
 
-function installerSeed($mysqli, array $data, $schemaVersion = '30.3') {
+function installerSeed($mysqli, array $data, $schemaVersion = '30.4') {
     // Keep the existing pre-configuration MySQLi connection: sqlDAL depends on a live
     // application, plugin loader and configuration that do not exist during setup.
     $hash = md5(hash('whirlpool', sha1($data['systemAdminPass'])));

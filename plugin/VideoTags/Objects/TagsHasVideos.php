@@ -176,6 +176,7 @@ class TagsHasVideos extends ObjectYPT {
         }
         $sql = "SELECT v.*, thv.* FROM  " . static::getTableName() . " thv LEFT JOIN videos v ON v.id = thv.videos_id  "
                 . " WHERE thv.tags_id=? ";
+        $sql .= AgeVerification::getVideosSQLFilter('v.');
         if ($status == Video::SORT_TYPE_VIEWABLE) {
             $sql .= " AND v.status IN ('" . implode("','", Video::getViewableStatus(true)) . "')";
         } elseif ($status == Video::SORT_TYPE_VIEWABLENOTUNLISTED) {

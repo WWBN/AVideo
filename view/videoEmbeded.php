@@ -72,6 +72,8 @@ Video::unsetAddView($video['id']);
 // CustomizeUser::getEmbed() -> getModeYouTube(), the same check as the watch page, which shows the password
 // form (confirmVideoPassword.php) and exits until the password is given. Its only exception (option
 // userCanProtectVideosWithPassword off) is the watch page's as well; the SecureVideosDirectory whitelist does not skip it.
+// Ask the age question before other plugins redirect (pay-per-view, subscriptions); no-op when disabled.
+AgeVerification::requireForVideo($video['id']);
 AVideoPlugin::getEmbed($video['id']);
 
 if ($video['status'] == 'i') {

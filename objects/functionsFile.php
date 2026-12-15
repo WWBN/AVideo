@@ -979,6 +979,9 @@ function getIncludeFileContent($filePath, $varsArray = [], $setCacheName = false
     $return = '';
     if (!empty($setCacheName)) {
         $name = $filePath . '_' . User::getId() . '_' . getLanguage() . '_' . (isForKidsSet() ? 'kids' : '');
+        if (class_exists('AgeVerification', false)) {
+            $name .= AgeVerification::getCacheKeySuffix();
+        }
         if (is_string($setCacheName)) {
             $name .= $setCacheName;
         }

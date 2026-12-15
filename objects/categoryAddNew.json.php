@@ -31,6 +31,10 @@ $objCat->setSuggested($_POST['suggested']);
 $objCat->setParentId($_POST['parentId']);
 $objCat->setPrivate($_POST['private']);
 $objCat->setAllow_download($_POST['allow_download']);
+// Clients that do not know this field (older pages, integrations) keep the stored value
+if (isset($_POST['age_restricted'])) {
+    $objCat->setAge_restricted($_POST['age_restricted']);
+}
 $objCat->setOrder($_POST['order']);
 _error_log('CategoryAddnew: Saving '.$_POST['name']);
 $obj->categories_id = $objCat->save();

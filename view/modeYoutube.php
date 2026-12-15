@@ -357,7 +357,7 @@ if (!empty($evideo)) {
     $objSecure = AVideoPlugin::getObjectDataIfEnabled('SecureVideosDirectory');
     $modeYouTubeTimeLog['Code part 3'] = microtime(true) - $modeYouTubeTime;
     $modeYouTubeTime = microtime(true);
-    if (!empty($autoPlayVideo) && !empty($autoPlayVideo['filename']) && Video::canViewStatus($autoPlayVideo['id']) && PlaybackAccess::isAllowed($autoPlayVideo['id'])) {
+    if (!empty($autoPlayVideo) && !empty($autoPlayVideo['filename']) && Video::canViewStatus($autoPlayVideo['id']) && PlaybackAccess::isAllowed($autoPlayVideo['id']) && !AgeVerification::videoRequiresVerification($autoPlayVideo['id'])) {
         $s = getVideosURL_V2($autoPlayVideo['filename']);
         // Video::getVideo() does not check the next video's video_password: like its watch page
         // (CustomizeUser::getModeYouTube()), its sources need that password (GHSA-qfhq-f5r9-5p84).
@@ -409,6 +409,8 @@ if (!empty($evideo)) {
 }
 
 //_error_log('AVideoPlugin::getModeYouTube');
+// Ask the age question before other plugins redirect (pay-per-view, subscriptions); no-op when disabled.
+AgeVerification::requireForVideo($videos_id);
 AVideoPlugin::getModeYouTube($videos_id);
 // Check a different shown video's access/password without repeating other plugins' redirects or side effects.
 if (!empty($video['id']) && intval($video['id']) !== intval($videos_id)) {
@@ -416,6 +418,8 @@ if (!empty($video['id']) && intval($video['id']) !== intval($videos_id)) {
     if (!empty($customizeUserPlugin)) {
         $customizeUserPlugin->getModeYouTube(intval($video['id']));
     }
+    // The shown video can differ from the requested one (playlists, fallbacks): ask its age gate too.
+    AgeVerification::requireForVideo(intval($video['id']));
 }
 //var_dump(__LINE__);exit;
 TimeLogEnd($timeLogNameMY, __LINE__, $TimeLogLimitMY);

@@ -99,6 +99,8 @@ $video['creator'] = Video::getCreatorHTML($user_id);
 
 $liveDO = AVideoPlugin::getObjectData("Live");
 $video['type'] = 'video';
+// Ask the age question before other plugins redirect (pay-per-view, subscriptions); no-op when disabled.
+AgeVerification::requireForLive($user_id);
 AVideoPlugin::getModeYouTubeLive($user_id);
 
 $isCompressed = AVideoPlugin::loadPluginIfEnabled('TheaterButton') && TheaterButton::isCompressed();

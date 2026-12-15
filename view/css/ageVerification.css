@@ -1,0 +1,347 @@
+/*
+ * Age gate (objects/AgeVerification.php): the card of view/ageVerification/gateCard.php, the gate page
+ * (gatePage.php) and the site-wide overlay. Like the playback unlock page, the card is always light text
+ * on a dark shade, so it reads the same on every Bootstrap theme. Override the variables to restyle it.
+ */
+.avideoAgeGate-page,
+.avideoAgeGate-overlay,
+.avideoAgeGate-modal {
+    --avideo-age-gate-text: #fff;
+    --avideo-age-gate-muted: rgba(255, 255, 255, 0.74);
+    --avideo-age-gate-subtle: rgba(255, 255, 255, 0.52);
+    --avideo-age-gate-shade: 12, 12, 16;
+    --avideo-age-gate-card-bg: rgba(24, 24, 30, 0.92);
+    --avideo-age-gate-card-border: rgba(255, 255, 255, 0.12);
+    --avideo-age-gate-accent: #e53935;
+    --avideo-age-gate-accent-text: #fff;
+    --avideo-age-gate-secondary-bg: rgba(255, 255, 255, 0.1);
+    --avideo-age-gate-secondary-border: rgba(255, 255, 255, 0.22);
+    --avideo-age-gate-field-bg: rgba(255, 255, 255, 0.08);
+    --avideo-age-gate-field-border: rgba(255, 255, 255, 0.24);
+    --avideo-age-gate-radius: 12px;
+}
+
+/* Gate page: blurred artwork behind a centered card */
+.avideoAgeGate-page {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 80vh;
+    min-height: calc(100vh - 52px);
+    padding: 48px 16px;
+    overflow: hidden;
+    background-color: rgb(var(--avideo-age-gate-shade));
+}
+
+.avideoAgeGate-backdrop {
+    position: absolute;
+    top: -40px;
+    right: -40px;
+    bottom: -40px;
+    left: -40px;
+    background-image: var(--avideo-age-gate-image, none);
+    background-size: cover;
+    background-position: center;
+    filter: blur(28px) saturate(0.8);
+    transform: scale(1.1);
+}
+
+.avideoAgeGate-shade {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: radial-gradient(ellipse at center, rgba(var(--avideo-age-gate-shade), 0.55) 0%, rgba(var(--avideo-age-gate-shade), 0.92) 75%);
+}
+
+.avideoAgeGate-center {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+}
+
+/* Site-wide overlay: covers the page until the viewer is verified */
+.avideoAgeGate-overlay {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 9990;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    overflow-y: auto;
+    background: rgba(var(--avideo-age-gate-shade), 0.82);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+}
+
+.avideoAgeGate-overlay .avideoAgeGate-card {
+    max-width: 480px;
+    margin: auto;
+}
+
+.avideoAgeGate-overlay.avideoAgeGate-closing {
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+
+html.avideoAgeGate-locked,
+html.avideoAgeGate-locked body {
+    overflow: hidden;
+}
+
+/* For Kids switch: the card inside a Bootstrap modal */
+.avideoAgeGate-modal .modal-dialog {
+    max-width: 480px;
+    margin-right: auto;
+    margin-left: auto;
+}
+
+.avideoAgeGate-modal .modal-content {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+/* Card */
+.avideoAgeGate-card {
+    position: relative;
+    width: 100%;
+    padding: 36px 32px 24px;
+    border: 1px solid var(--avideo-age-gate-card-border);
+    border-radius: var(--avideo-age-gate-radius);
+    background: var(--avideo-age-gate-card-bg);
+    color: var(--avideo-age-gate-text);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+    text-align: center;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+.avideoAgeGate-state-denied,
+.avideoAgeGate-is-denied .avideoAgeGate-state-ask {
+    display: none;
+}
+
+.avideoAgeGate-is-denied .avideoAgeGate-state-denied {
+    display: block;
+}
+
+.avideoAgeGate-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    margin-bottom: 18px;
+    border: 3px solid var(--avideo-age-gate-accent);
+    border-radius: 50%;
+    color: var(--avideo-age-gate-text);
+    font-size: 1.6em;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.avideoAgeGate-badge-denied {
+    border-color: var(--avideo-age-gate-subtle);
+    color: var(--avideo-age-gate-muted);
+}
+
+/* The global stylesheet pads headings; the card aligns them with the text below */
+.avideoAgeGate-card .avideoAgeGate-title {
+    margin: 0 0 10px;
+    padding: 0;
+    color: var(--avideo-age-gate-text);
+    font-size: 1.6em;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.avideoAgeGate-subtitle {
+    margin: 0 0 10px;
+    color: var(--avideo-age-gate-muted);
+    font-weight: 600;
+}
+
+.avideoAgeGate-message {
+    margin: 0 0 22px;
+    color: var(--avideo-age-gate-muted);
+    line-height: 1.55;
+}
+
+.avideoAgeGate-form fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.avideoAgeGate-card .avideoAgeGate-label {
+    display: block;
+    width: 100%;
+    margin: 0 0 10px;
+    padding: 0;
+    border: 0;
+    color: var(--avideo-age-gate-text);
+    font-size: 1em;
+    font-weight: 600;
+}
+
+.avideoAgeGate-dob {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.avideoAgeGate-card .avideoAgeGate-select {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 46px;
+    border: 1px solid var(--avideo-age-gate-field-border);
+    border-radius: 8px;
+    background-color: var(--avideo-age-gate-field-bg);
+    color: var(--avideo-age-gate-text);
+    font-size: 1em;
+    box-shadow: none;
+}
+
+.avideoAgeGate-card .avideoAgeGate-select:focus {
+    border-color: var(--avideo-age-gate-text);
+    outline: 0;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
+}
+
+/* Native option lists use the system colors: keep their text readable */
+.avideoAgeGate-card .avideoAgeGate-select option {
+    background: #fff;
+    color: #111;
+}
+
+.avideoAgeGate-select-invalid {
+    border-color: var(--avideo-age-gate-accent) !important;
+}
+
+.avideoAgeGate-error {
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(229, 57, 53, 0.16);
+    color: #ffb4b0;
+    font-size: 0.95em;
+}
+
+.avideoAgeGate-error[hidden] {
+    display: none;
+}
+
+.avideoAgeGate-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.avideoAgeGate-btn,
+.avideoAgeGate-btn:focus {
+    display: block;
+    width: 100%;
+    padding: 13px 18px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 1em;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    white-space: normal;
+    cursor: pointer;
+    transition: filter 0.15s ease, background-color 0.15s ease;
+}
+
+.avideoAgeGate-btn:hover {
+    text-decoration: none;
+    filter: brightness(1.1);
+}
+
+.avideoAgeGate-btn:focus-visible {
+    outline: 3px solid rgba(255, 255, 255, 0.45);
+    outline-offset: 2px;
+}
+
+.avideoAgeGate-btn[disabled] {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+.avideoAgeGate-btn-primary,
+.avideoAgeGate-btn-primary:hover,
+.avideoAgeGate-btn-primary:focus {
+    background: var(--avideo-age-gate-accent);
+    color: var(--avideo-age-gate-accent-text);
+}
+
+.avideoAgeGate-btn-secondary,
+.avideoAgeGate-btn-secondary:hover,
+.avideoAgeGate-btn-secondary:focus {
+    border-color: var(--avideo-age-gate-secondary-border);
+    background: var(--avideo-age-gate-secondary-bg);
+    color: var(--avideo-age-gate-text);
+}
+
+.avideoAgeGate-hint {
+    margin: 16px 0 0;
+    color: var(--avideo-age-gate-muted);
+    font-size: 0.95em;
+}
+
+.avideoAgeGate-hint a,
+.avideoAgeGate-hint a:hover,
+.avideoAgeGate-hint a:focus {
+    color: var(--avideo-age-gate-text);
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+.avideoAgeGate-legal {
+    margin: 20px 0 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--avideo-age-gate-card-border);
+    color: var(--avideo-age-gate-subtle);
+    font-size: 0.85em;
+    line-height: 1.45;
+}
+
+@media (max-width: 480px) {
+    .avideoAgeGate-card {
+        padding: 28px 18px 18px;
+    }
+
+    .avideoAgeGate-card .avideoAgeGate-title {
+        font-size: 1.35em;
+    }
+
+    .avideoAgeGate-badge {
+        width: 60px;
+        height: 60px;
+        font-size: 1.35em;
+    }
+
+    .avideoAgeGate-dob {
+        gap: 6px;
+    }
+
+    .avideoAgeGate-card .avideoAgeGate-select {
+        padding-right: 4px;
+        padding-left: 6px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .avideoAgeGate-overlay.avideoAgeGate-closing,
+    .avideoAgeGate-btn {
+        transition: none;
+    }
+}

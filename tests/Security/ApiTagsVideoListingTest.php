@@ -11,11 +11,17 @@ class ApiTagsState
     public static $missingPaths = [];
     public static $pathLookups = [];
     public static $mp3Ids = [];
+    public static $ageFilter = '';
     public static $query;
     public static $imageMode = 'object';
     // true = the caller sent a valid APISecret, so the listing is not reduced to the videos the caller can play
     public static $apiSecret = true;
     public static $cannotWatch = [];
+}
+
+class AgeVerification
+{
+    public static function getVideosSQLFilter($alias = 'v.') { return ApiTagsState::$ageFilter; }
 }
 
 class AVideoPlugin
@@ -177,6 +183,7 @@ class ApiTagsVideoListingTest extends TestCase
             ['id' => 53, 'videos_id' => 4, 'title' => 'group restricted', 'video_password' => '', 'status' => 'a'],
         ];
         ApiTagsState::$query = null;
+        ApiTagsState::$ageFilter = '';
         ApiTagsState::$imageMode = 'object';
         ApiTagsState::$missingPaths = ApiTagsState::$pathLookups = ApiTagsState::$mp3Ids = [];
         ApiTagsState::$hidePrivateVideos = false;
@@ -195,6 +202,16 @@ class ApiTagsVideoListingTest extends TestCase
         $result = (new API())->get_api_tags([]);
         $this->assertFalse($result->error);
         return $result->response[0]['videos']['videos'];
+    }
+
+    public function testTagQueriesApplyTheAgeListingPolicy()
+    {
+        ApiTagsState::$ageFilter = ' AND v.categories_id NOT IN (7) ';
+        $this->videos();
+        $this->assertStringContainsString(ApiTagsState::$ageFilter, ApiTagsState::$query);
+        ApiTagsState::$ageFilter = '';
+        $this->videos();
+        $this->assertStringNotContainsString('categories_id NOT IN', ApiTagsState::$query);
     }
 
     public function testStoredVideoPasswordIsNeverReturned()

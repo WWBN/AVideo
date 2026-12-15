@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS `categories` (
   `allow_download` TINYINT(1) NULL DEFAULT 1,
   `order` INT(11) NULL DEFAULT NULL,
   `suggested` TINYINT(1) NULL DEFAULT NULL,
+  `age_restricted` TINYINT(1) NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   INDEX `fk_categories_users1_idx` (`users_id` ASC),
   INDEX `category_parent_idx` (`parentId` ASC),

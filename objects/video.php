@@ -1617,6 +1617,9 @@ if (!class_exists('Video')) {
 
             if (!empty($id)) {
                 $sql .= " AND v.id = '$id' ";
+            } else {
+                // A random/suggested pick is a listing; a requested video shows the age check instead.
+                $sql .= AgeVerification::getVideosSQLFilter('v.');
             }
             $sql .= AVideoPlugin::getVideoWhereClause();
             $sql .= static::getVideoQueryFilter();
@@ -2041,6 +2044,7 @@ if (!class_exists('Video')) {
             if (isForKidsSet()) {
                 $sql .= " AND made_for_kids = 1";
             }
+            $sql .= AgeVerification::getVideosSQLFilter('v.');
 
             $sql .= " ORDER BY RAND() LIMIT {$limit}";
 
@@ -2085,6 +2089,7 @@ if (!class_exists('Video')) {
                 if (isForKidsSet()) {
                     $sql .= " AND made_for_kids = 1";
                 }
+                $sql .= AgeVerification::getVideosSQLFilter('v.');
 
                 // Apply tag filter if plugin is enabled
                 if (AVideoPlugin::isEnabledByName("VideoTags")) {
@@ -2208,6 +2213,7 @@ if (!class_exists('Video')) {
             if (isForKidsSet()) {
                 $sql .= " AND made_for_kids = 1 ";
             }
+            $sql .= AgeVerification::getVideosSQLFilter('v.');
             $blockedUsers = self::getBlockedUsersIdsArray();
             if (!empty($blockedUsers)) {
                 $sql .= " AND v.users_id NOT IN ('" . implode("','", $blockedUsers) . "') ";
@@ -2937,6 +2943,7 @@ if (!class_exists('Video')) {
             if (isForKidsSet()) {
                 $sql .= " AND made_for_kids = 1 ";
             }
+            $sql .= AgeVerification::getVideosSQLFilter('v.');
 
             if ($with_order_only) {
                 $sql .= " AND v.`order` IS NOT NULL ";
@@ -3083,6 +3090,7 @@ if (!class_exists('Video')) {
             if (isForKidsSet()) {
                 $sql .= " AND v.made_for_kids = 1 ";
             }
+            $sql .= AgeVerification::getVideosSQLFilter('v.');
             $blockedUsers = self::getBlockedUsersIdsArray();
             if (!empty($blockedUsers)) {
                 $sql .= " AND v.users_id NOT IN ('" . implode("','", $blockedUsers) . "') ";

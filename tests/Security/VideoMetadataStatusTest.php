@@ -53,6 +53,13 @@ class AVideoPlugin
     public static function getEmbed($id) { MetaState::$embedCalls[] = ['hook', $id]; }
 }
 
+// Disabled age verification: the views call it before the plugin hooks.
+class AgeVerification
+{
+    public static function requireForVideo($videos_id) { return true; }
+    public static function requireForLive($users_id) { return true; }
+}
+
 class PlayLists
 {
     public static function isPlayListASerie($id) { return Video::getVideoLight(MetaState::$series[$id] ?? 0); }

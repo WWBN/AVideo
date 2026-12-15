@@ -47,6 +47,12 @@ class PlayListCacheHandler extends VideoCacheHandler
 {
 }
 
+class AgeVerification
+{
+    public static function isEnabled() { return false; }
+    public static function getVideosSQLFilter($alias = 'v.') { return ''; }
+}
+
 class User
 {
     public static function getId()

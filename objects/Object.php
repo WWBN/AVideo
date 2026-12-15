@@ -1430,6 +1430,10 @@ class VideosListCacheHandler extends CacheHandler
             // Exclude snapshots with TopMenu per-video URLs the viewer may not see (GHSA-cq2w-3fv6-gf9g).
             'videoMenuURLFormatVersion' => 1
         );
+        if (AgeVerification::isEnabled()) {
+            // Keep disabled-mode cache keys identical to the pre-feature keys.
+            $cacheVars['ageVerificationFormatVersion'] = 1;
+        }
         foreach ($cacheParameters as $value) {
             $cacheVars[$value] = @$_REQUEST[$value];
         }

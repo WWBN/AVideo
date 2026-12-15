@@ -8,10 +8,14 @@ if(isset($_GET['yptDeviceID'])){
 }
 $sitemap_start = microtime(true);
 $name = "sitemap.xml." . md5(json_encode($_GET));
+$ageCacheSuffix = AgeVerification::getCacheKeySuffix();
+if ($ageCacheSuffix !== '') {
+    $name .= $ageCacheSuffix . '_u' . User::getId();
+}
 $lifetime = 43200; // 12 hours
 
 $videosDir = getVideosDir();
-$lockFile = "{$videosDir}cache/sitemap.lock";
+$lockFile = "{$videosDir}cache/sitemap{$ageCacheSuffix}.lock";
 $sitemapFile = "{$videosDir}cache/{$name}";
 
 header("Content-type: application/xml");

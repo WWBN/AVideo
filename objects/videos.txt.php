@@ -10,6 +10,8 @@ header('Content-type: text/plain');
 $showOnlyLoggedUserVideos = true;
 if (Permissions::canModerateVideos()) {
     $showOnlyLoggedUserVideos = false;
+    // Management export: age-restricted videos stay listed (their watch pages still ask for the age).
+    AgeVerification::setIncludeRestrictedInListings(true);
 }
 if(!User::isLogged()){
     die('Need a login');

@@ -8782,6 +8782,9 @@ function getRequestUniqueString()
     $text .= getValueOrBlank(['ads_did']);
     $text .= getValueOrBlank(['platform']);
     $text .= isForKidsSet() ? 'forKids' : '';
+    if (class_exists('AgeVerification', false)) {
+        $text .= AgeVerification::getCacheKeySuffix();
+    }
     return $text;
 }
 

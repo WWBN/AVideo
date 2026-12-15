@@ -9,6 +9,12 @@ class User {
     public static function isLogged() { return self::$logged; }
     public function login($noPass, $encoded) { ++self::$attempts; }
 }
+// Age verification off (API::get() sets its listing option on every request).
+class AgeVerification {
+    const API_PARAMETER_IGNORE = 'ignoreAgeVerification';
+    public static function resetCache() {}
+    public static function setIncludeRestrictedInListings($include) {}
+}
 class ApiObject {}
 $source = file_get_contents(dirname(__DIR__) . '/plugin/API/API.php');
 $start = strpos($source, '    public function set($parameters)');

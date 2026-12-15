@@ -49,6 +49,8 @@ if (!empty($objSecure)) {
 $u = new User(0, $_GET['u'], false);
 $user_id = $u->getBdId();
 $video['users_id'] = $user_id;
+// Ask the age question before other plugins redirect (pay-per-view, subscriptions); no-op when disabled.
+AgeVerification::requireForLive($user_id);
 AVideoPlugin::getModeYouTubeLive($user_id);
 $_REQUEST['live_servers_id'] = Live::getLiveServersIdRequest();
 $poster = Live::getRegularPosterImage($livet['users_id'], $_REQUEST['live_servers_id'], @$_REQUEST['live_schedule'], @$_REQUEST['ppv_schedule_id']);

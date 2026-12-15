@@ -7,7 +7,7 @@ if (installerConfigured()) {
     echo json_encode(['error' => 'Setup is locked.', 'msg' => 'Installation is already complete.', 'success' => false]);
     return;
 }
-$schemaVersion = '30.3';
+$schemaVersion = '30.4';
 $steps = []; $stage = 'validation'; $mysqli = null; $lock = null; $temporary = null;
 $committed = false; $transaction = false; $data = []; $installerSucceeded = false; $response = ['success' => false];
 try {

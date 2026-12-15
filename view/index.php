@@ -19,6 +19,9 @@ if(!empty($isStandAlone)){
 
 //require_once "{$global['systemRootPath']}objects/functions.php";
 
+// A category marked "Age-restricted content" asks for the viewer's age before listing its videos.
+AgeVerification::requireForRequestedCategory();
+
 $paths = getIframePaths();
 //var_dump(!useIframe(), isIframe());exit;
 if (!useIframe() || isIframe() || !empty($_REQUEST['inMainIframe'])) {

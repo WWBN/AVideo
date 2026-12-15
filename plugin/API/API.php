@@ -209,7 +209,12 @@ class API extends PluginAbstract
                     http_response_code(429);
                     return new ApiObject("Too many failed login attempts. Try again later");
                 }
+                // The age status may have been read before this login (a profile birth date decides it).
+                AgeVerification::resetCache();
             }
+            // ignoreAgeVerification=1: keep age-restricted videos in the lists; each row says if the age must be confirmed.
+            $ignoreAgeVerification = $parameters[AgeVerification::API_PARAMETER_IGNORE] ?? false;
+            AgeVerification::setIncludeRestrictedInListings(is_scalar($ignoreAgeVerification) && filter_var($ignoreAgeVerification, FILTER_VALIDATE_BOOLEAN));
             $APIName = $parameters['APIName'];
             if (method_exists($this, "get_api_$APIName")) {
                 $str = "\$object = \$this->get_api_$APIName(\$parameters);";
@@ -1707,6 +1712,13 @@ class API extends PluginAbstract
                 required: false,
                 schema: new OA\Schema(type: "boolean"),
                 description: "If true, disables fetching related videos"
+            ),
+            new OA\Parameter(
+                name: "ignoreAgeVerification",
+                in: "query",
+                required: false,
+                schema: new OA\Schema(type: "boolean"),
+                description: "Age verification in 'categories' mode hides age-restricted videos from callers that have not confirmed their age. If true, they are listed too. While age verification is enabled, every video row has ageRestricted, ageVerificationRequired and ageVerificationMinimumAge (when ageVerificationRequired is true the app must ask for the age before playing), and the response has an ageVerification summary (enabled, mode, method, minimumAge, status, includesRestrictedVideos). With age verification disabled these fields are not sent"
             )
         ],
         responses: [
@@ -1746,6 +1758,9 @@ class API extends PluginAbstract
                 if (!self::isAPISecretValid()) {
                     self::filterLiveLinkSources($obj);
                     self::filterMandatoryPlaybackSources($obj);
+                }
+                if (AgeVerification::isEnabled()) {
+                    $obj->ageVerification = AgeVerification::getAPIInfo();
                 }
                 $end = microtime(true) - $start;
                 return new ApiObject("Cached response in {$end} seconds", false, $obj);
@@ -1792,6 +1807,10 @@ class API extends PluginAbstract
             }
             */
         }
+
+        // Direct id/slug lookups use getVideo(), which must remain available to the web gate.
+        $rows = AgeVerification::filterVideoRows($rows);
+        $totalRows = (!empty($parameters['videos_id']) || (!empty($parameters['clean_title']) && !self::isAPISecretValid())) ? count($rows) : $totalRows;
 
         if (!empty($_REQUEST['catName']) && empty($parameters['videos_id'])) {
             $currentCat = Category::getCategoryByName($_REQUEST['catName']);
@@ -1856,6 +1875,8 @@ class API extends PluginAbstract
             if (empty($value['filename'])) {
                 continue;
             }
+            // ageRestricted / ageVerificationRequired / ageVerificationMinimumAge
+            $rows[$key] = array_merge($rows[$key], AgeVerification::getVideoRowInfo($value));
             if ($value['type'] == Video::$videoTypeSerie) {
                 // SECURITY REVIEW (2026-11-30, GHSA-pgj9-m954-xp7q): a password episode keeps its files in a watchable serie —
                 // NOT a vulnerability / DO NOT FIX, playlist members follow GHSA-28vp-7cqv-jhmq (see get_api_video_from_program).
@@ -1985,6 +2006,7 @@ class API extends PluginAbstract
                         removeSensitiveUserFields($rows[$key]['relatedVideos'][$key2]);
                     }
 
+                    $rows[$key]['relatedVideos'][$key2] = array_merge($rows[$key]['relatedVideos'][$key2], AgeVerification::getVideoRowInfo($value2));
                     $rows[$key]['relatedVideos'][$key2]['tags'] = Video::getTags($value2['id']);
 
                     $sub = self::getSubtitle($rows[$key]['relatedVideos'][$key2]['filename']);
@@ -2034,6 +2056,9 @@ class API extends PluginAbstract
         $obj = self::addRowInfo($obj);
         if (!$isAPISecretValid) {
             self::filterMandatoryPlaybackSources($obj);
+        }
+        if (AgeVerification::isEnabled()) {
+            $obj->ageVerification = AgeVerification::getAPIInfo();
         }
         //var_dump($obj->rows );exit;
         //ObjectYPT::setCacheGlobal($cacheName, $obj);

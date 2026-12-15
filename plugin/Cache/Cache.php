@@ -101,6 +101,10 @@ class Cache extends PluginAbstract {
         if(!empty($_COOKIE['forKids'])){
             $obj->cacheDir .= 'forkids' . DIRECTORY_SEPARATOR;
         }
+        if (class_exists('AgeVerification', false) && AgeVerification::getCacheKeySuffix() !== '') {
+            // Visitors who confirmed their age see listings and pages that others do not.
+            $obj->cacheDir .= 'age' . AgeVerification::getCacheKeySuffix() . DIRECTORY_SEPARATOR;
+        }
         $obj->cacheDir = fixPath($obj->cacheDir, true);
         if (!file_exists($obj->cacheDir)) {
             mkdir($obj->cacheDir, 0777, true);
@@ -134,7 +138,7 @@ class Cache extends PluginAbstract {
         if ($this->isFirstPage()) {
             $dir .= (isMobile() ? 'mobile' : 'desktop') . DIRECTORY_SEPARATOR;
         }
-        return $dir . User::getId() . "_{$compl}" . md5(@$_SESSION['channelName'] . $_SERVER['REQUEST_URI'] . @$_SERVER['HTTP_HOST']) . "_" . $session_id . "_" . (!empty($_SERVER['HTTPS']) ? 'a' : ''). (!empty($_COOKIE['forKids']) ? 'k' : '') . (@$_SESSION['language']) . '.cache';
+        return $dir . User::getId() . "_{$compl}" . md5(@$_SESSION['channelName'] . $_SERVER['REQUEST_URI'] . @$_SERVER['HTTP_HOST']) . "_" . $session_id . "_" . (!empty($_SERVER['HTTPS']) ? 'a' : ''). (!empty($_COOKIE['forKids']) ? 'k' : '') . (class_exists('AgeVerification', false) ? AgeVerification::getCacheKeySuffix() : '') . (@$_SESSION['language']) . '.cache';
     }
 
     private function isFirstPage() {

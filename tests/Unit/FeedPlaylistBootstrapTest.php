@@ -31,6 +31,7 @@ class AVideoPlugin {
     static function getDataObject($name) { return (object) ['disableFeeds' => $GLOBALS['feedScenario'] === 'disabled']; }
 }
 class User { static function getId() { return 0; } }
+class AgeVerification { static function isEnabled() { return false; } }
 class ObjectYPT {
     static function getCache($key, $ttl) {
         if ($GLOBALS['feedScenario'] === 'passwordWarm') { return [['id' => 21, 'video_password' => ''], ['id' => 22, 'video_password' => '1']]; }

@@ -144,6 +144,16 @@
                                             ?>
                                         </div>
                                     </div>
+                                    <div class="clearfix"></div>
+                                    <div class="col-md-6">
+                                        <div class="form-group">
+                                            <label for="inputAgeRestricted"><?php echo __("Age-restricted content"); ?> <i class="fas fa-question-circle" data-toggle="tooltip" title="<?php echo htmlentities(__('Viewers must confirm their age before watching videos of this category. Until they do, the category and its videos are hidden from listings and searches. Enable Age verification in CustomizeAdvanced first')); ?>"></i></label>
+                                            <select class="form-control" id="inputAgeRestricted">
+                                                <option value="0"><?php echo __("No"); ?></option>
+                                                <option value="1"><?php echo __("Yes"); ?></option>
+                                            </select>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
 
@@ -297,6 +307,9 @@
                 }
             },
             "name": function(row) {
+                if (row.age_restricted == 1) {
+                    return row.hierarchyAndName + ' <span class="label label-danger" data-toggle="tooltip" title="<?php echo __("Age-restricted content"); ?>">18+</span>';
+                }
                 return row.hierarchyAndName
             },
             "private": function(row) {
@@ -364,6 +377,7 @@
             $('#inputSuggested').val(row.suggested);
             $('#inputPrivate').val(row.private);
             $('#allow_download').val(row.allow_download);
+            $('#inputAgeRestricted').val(row.age_restricted == 1 ? '1' : '0');
             $('#order').val(row.order);
             $('#inputParentId').val(row.parentId);
             //$('#inputType').val(row.type);
@@ -444,6 +458,7 @@
             $('#inputCleanName').val('');
             $('#inputDescription').val('');
             $('#inputParentId').val('0');
+            $('#inputAgeRestricted').val('0');
             //$('#inputType').val('3');
 
             <?php
@@ -459,10 +474,22 @@
         });
 
         $('#updateCategoryForm').submit(function(evt) {
-            //$('#updateCategoryForm a[href="#images"]').trigger("click");
+            // Croppie needs its visible tab before exporting images from a metadata save.
+            $('#updateCategoryForm a[href="#images"]').tab('show');
+            $('#categoryFormModal, #categoryFormModal .modal-body').scrollTop(0);
 
             evt.preventDefault();
-            setTimeout(function() {
+            setTimeout(function exportImagesWhenReady() {
+                if (!$('#categoryFormModal').hasClass('in')) {
+                    return;
+                }
+                // A cropper opened from a hidden tab is created by a delayed retry.
+                // Do not pass its still-undefined object into getCroppie().
+                if (!$('#<?php echo $croppie1['id']; ?>').data('croppie')
+                    || !$('#<?php echo $croppie2['id']; ?>').data('croppie')) {
+                    setTimeout(exportImagesWhenReady, 100);
+                    return;
+                }
                 <?php
                 echo $croppie1['getCroppieFunction'];
                 ?>
@@ -489,6 +516,7 @@
                 "suggested": $('#inputSuggested').val(),
                 "private": $('#inputPrivate').val(),
                 "allow_download": $('#allow_download').val(),
+                "age_restricted": $('#inputAgeRestricted').val(),
                 "order": $('#order').val(),
                 "parentId": $('#inputParentId').val(),
                 "iconClass": $("select[name='iconCat']").val(),

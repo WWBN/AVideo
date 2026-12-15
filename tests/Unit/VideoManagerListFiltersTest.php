@@ -29,6 +29,24 @@ class User
     public static function getChannelOwner($name) { return ['id' => 7]; }
 }
 
+/** Age verification off: nothing is hidden or gated. */
+class AgeVerification
+{
+    const API_PARAMETER_IGNORE = 'ignoreAgeVerification';
+    public static function getVideosSQLFilter($alias = 'v.') { return ''; }
+    public static function getCategoriesSQLFilter($alias = 'c.') { return ''; }
+    public static function getCacheKeySuffix() { return ''; }
+    public static function isVerified() { return true; }
+    public static function videoRequiresVerification($videos_id) { return false; }
+    public static function requireForVideo($videos_id) {}
+    public static function requireForCategory($categories_id) {}
+    public static function resetCache() {}
+    public static function setIncludeRestrictedInListings($include) {}
+    public static function isEnabled() { return false; }
+    public static function getVideoRowInfo($row) { return []; }
+    public static function getAPIInfo() { return ['enabled' => false]; }
+}
+
 class AVideoPlugin
 {
     public static function isEnabledByName($name) { return false; }

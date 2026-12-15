@@ -2,6 +2,7 @@
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'autoload.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'UserAccountMutationLock.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'PlaybackAccess.php';
+require_once __DIR__ . DIRECTORY_SEPARATOR . 'AgeVerification.php';
 
 if (empty($global['systemRootPath'])) {
     $global['systemRootPath'] = '../';

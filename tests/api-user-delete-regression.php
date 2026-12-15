@@ -81,6 +81,12 @@ class sqlDAL {
 function forbidIfNotPost() {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') throw new RuntimeException('Method not allowed');
 }
+// Age verification off (API::get() sets its listing option on every request).
+class AgeVerification {
+    const API_PARAMETER_IGNORE = 'ignoreAgeVerification';
+    public static function resetCache() {}
+    public static function setIncludeRestrictedInListings($include) {}
+}
 class ApiObject {
     public $error;
     public $response;

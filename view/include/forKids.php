@@ -23,118 +23,89 @@ if (!empty($_COOKIE['forKids'])) {
     </div>
 </label>
 
+<div class="modal fade avideoAgeGate-modal" id="forKidsAgeGateModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <?php
+            echo AgeVerification::getCardHTML(AgeVerification::CONTEXT_KIDS);
+            ?>
+        </div>
+    </div>
+</div>
+<?php
+echo AgeVerification::getAssetsHTML();
+?>
 <script>
+    var forKidsMinimumAge = <?php echo intval(AgeVerification::KIDS_MODE_MINIMUM_AGE); ?>;
+
     function isValidYearOfBirth(yearOfBirth) {
         var currentYear = new Date().getFullYear();
-        var enteredYear = parseInt(yearOfBirth);
-        var age = currentYear - enteredYear;
-
-        // Check if the year is a valid number, within the last 120 years, and not in the future
+        var enteredYear = parseInt(yearOfBirth, 10);
+        // A valid number, within the last 120 years, not in the future, and old enough
         if (!isNaN(enteredYear) && enteredYear >= (currentYear - 120) && enteredYear <= currentYear) {
-            return age >= 14; // Return true if the age is 14 or older, otherwise false
+            return (currentYear - enteredYear) >= forKidsMinimumAge;
         }
         return false;
     }
 
-    // Function to prompt the user for year of birth until a valid one is entered
-    function promptForYearOfBirth() {
-        swal({
-            title: "Age Required",
-            text: "To continue, please verify your year of birth",
-            content: {
-                element: "input",
-                attributes: {
-                    type: "number",
-                    placeholder: "YYYY"
-                }
-            },
-            button: {
-                text: "Continue",
-                closeModal: false
-            }
-        }).then(function(yearOfBirth) {
-            if (!yearOfBirth) {
-                $('#forKids').prop('checked', true); // User canceled, revert checkbox
-                swal.stopLoading();
-                swal.close();
-                return;
-            }
-
-            if (!isValidYearOfBirth(yearOfBirth)) {                
-                // If yearOfBirth is already set, check age directly
-                var age = new Date().getFullYear() - parseInt(yearOfBirth);
-                swal({
-                    title: "Invalid Year",
-                    text: age < 14 
-                        ? "You must be at least 14 years old to disable this setting." 
-                        : "Please enter a valid year (must be within the last 120 years).",
-                    icon: "warning",
-                    button: {
-                        text: "Try Again",
-                        closeModal: true
-                    }
-                }).then(function() {
-                    promptForYearOfBirth(); // Re-prompt the user
-                });
-                return;
-            }
-
-            // Save the year of birth as a session cookie (expires when the browser is closed)
-            Cookies.set('yearOfBirth', parseInt(yearOfBirth), {
-                path: '/'
-            });
-
-            // Proceed with toggling the state
-            swal.stopLoading();
-            swal.close();
-            modal.showPleaseWait();
-            Cookies.set('forKids', 0, {
-                path: '/',
-                expires: 365
-            });
-            location.reload();
-        }).catch(function(err) {
-            if (err !== null) {
-                // If an error occurred, show the prompt again
-                promptForYearOfBirth();
-            } else {
-                swal.stopLoading();
-                swal.close();
-            }
+    function setForKids(value) {
+        modal.showPleaseWait();
+        Cookies.set('forKids', value, {
+            path: '/',
+            expires: 365
         });
+        location.reload();
+    }
+
+    function promptForYearOfBirth() {
+        var $modal = $('#forKidsAgeGateModal');
+        $modal.data('verified', false);
+        if (window.avideoAgeGate) {
+            window.avideoAgeGate.reset($modal.find('.avideoAgeGate-card'));
+        }
+        $modal.attr('aria-hidden', 'false').modal('show');
     }
 
     function toggleForKids() {
         var forKids = Cookies.get('forKids');
-        var yearOfBirth = Cookies.get('yearOfBirth');
-
-        if (forKids == 1) { // Only prompt for age if the user is currently in "For Kids" mode and trying to disable it
-            if (typeof yearOfBirth === 'undefined' || !isValidYearOfBirth(yearOfBirth)) {
-                // Call the function to prompt for the year of birth
+        if (forKids == 1) { // Only ask for the age when leaving "For Kids" mode
+            if (!isValidYearOfBirth(Cookies.get('yearOfBirth'))) {
                 promptForYearOfBirth();
             } else {
-                // Proceed with toggling the state
-                modal.showPleaseWait();
-                Cookies.set('forKids', forKids == 1 ? 0 : 1, {
-                    path: '/',
-                    expires: 365
-                });
-                location.reload();
+                setForKids(0);
             }
         } else {
-            // If it's not in "For Kids" mode, simply toggle the state
-            modal.showPleaseWait();
-            Cookies.set('forKids', forKids == 1 ? 0 : 1, {
-                path: '/',
-                expires: 365
-            });
-            location.reload();
+            setForKids(1);
         }
     }
 
-    // Automatically set the checkbox state based on the cookie value
     $(document).ready(function() {
         var forKids = Cookies.get('forKids');
         $('#forKids').prop('checked', forKids == 1);
+
+        var $modal = $('#forKidsAgeGateModal');
+        $modal.appendTo('body');
+        $modal.on('shown.bs.modal', function() {
+            $modal.find('select, button').filter(':visible').first().trigger('focus');
+        });
+        $modal.on('hidden.bs.modal', function() {
+            $modal.attr('aria-hidden', 'true');
+            if (!$modal.data('verified')) {
+                $('#forKids').prop('checked', Cookies.get('forKids') == 1); // canceled, revert the switch
+            }
+        });
+        $modal.on('avideoAgeGate:cancel', '.avideoAgeGate-card', function() {
+            $modal.modal('hide');
+        });
+        $modal.on('avideoAgeGate:verified', '.avideoAgeGate-card', function() {
+            var date = $(this).data('birth-date');
+            $modal.data('verified', true);
+            // Session cookie (ends when the browser closes), as before
+            Cookies.set('yearOfBirth', parseInt(date.year, 10), {
+                path: '/'
+            });
+            $modal.modal('hide');
+            setForKids(0);
+        });
     });
 </script>

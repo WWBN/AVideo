@@ -66,6 +66,7 @@ class AVideoPlugin {
     static function isEnabledByName($name) { return false; }
 }
 class User { static function getId() { return 0; } }
+class AgeVerification { static function isEnabled() { return false; } }
 class PlaybackAccess {
     static function isRestricted($id) { return $id === 99 || ($id === 23 && $GLOBALS['feedScenario'] === 'restricted'); }
 }

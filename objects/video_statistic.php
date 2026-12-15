@@ -593,6 +593,7 @@ class VideoStatistic extends ObjectYPT
             $sql .= " AND v.status = '{$status}'";
         }
         $sql .= AVideoPlugin::getVideoWhereClause();
+        $sql .= AgeVerification::getVideosSQLFilter('v.');
 
         if ($suggestedOnly) {
             $sql .= " AND v.isSuggested = 1 ";

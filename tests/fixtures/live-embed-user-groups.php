@@ -49,6 +49,13 @@ class AVideoPlugin
     }
 }
 
+// Disabled age verification: the views call it before the plugin hooks.
+class AgeVerification
+{
+    public static function requireForVideo($videos_id) { return true; }
+    public static function requireForLive($users_id) { return true; }
+}
+
 class LiveTransmitionHistory
 {
     public static function getActiveLives(...$arguments) { return array_values(State::$rows); }

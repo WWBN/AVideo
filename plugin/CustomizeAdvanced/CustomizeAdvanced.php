@@ -377,6 +377,34 @@ class CustomizeAdvanced extends PluginAbstract {
         $obj->askRRatingConfirmationBeforePlay_MA = true;
         $obj->filterRRating = false;
 
+        require_once $global['systemRootPath'] . 'objects/AgeVerification.php';
+        $o = new stdClass();
+        $o->type = AgeVerification::getModes();
+        $o->value = AgeVerification::MODE_DISABLED;
+        $obj->ageVerificationMode = $o;
+        self::addDataObjectHelper('ageVerificationMode', 'Age verification', 'Ask viewers to confirm their age before they watch. "Only in the categories marked as age-restricted" also hides those categories and their videos from the home page, searches and lists until the viewer is verified. Mark a category in Categories > Edit > Meta Data. "Whole site" covers every page with the age check.');
+
+        $o = new stdClass();
+        $o->type = AgeVerification::getMethods();
+        $o->value = AgeVerification::METHOD_BIRTHDATE;
+        $obj->ageVerificationMethod = $o;
+        self::addDataObjectHelper('ageVerificationMethod', 'Age verification method', 'Date of birth: the viewer selects day, month and year. Confirmation button: the viewer clicks "I am 18 or older". Sign in: the viewer must sign in and have a birth date in the profile. A signed-in viewer with a birth date in the profile is always checked with that date. These are self-declarations; some countries require a real identity check for adult content.');
+
+        $obj->ageVerificationMinimumAge = AgeVerification::DEFAULT_MINIMUM_AGE;
+        self::addDataObjectHelper('ageVerificationMinimumAge', 'Age verification minimum age', 'Minimum age, in years, to view the age-restricted content');
+
+        $obj->ageVerificationRememberDays = AgeVerification::DEFAULT_REMEMBER_DAYS;
+        self::addDataObjectHelper('ageVerificationRememberDays', 'Remember the age verification for (days)', 'How many days the browser remembers the answer. 0 asks again every time the browser is opened');
+
+        $o = new stdClass();
+        $o->type = "textarea";
+        $o->value = "";
+        $obj->ageVerificationMessage = $o;
+        self::addDataObjectHelper('ageVerificationMessage', 'Age verification message', 'Text shown on the age check. Leave it empty to use the default text');
+
+        $obj->ageVerificationExitURL = "";
+        self::addDataObjectHelper('ageVerificationExitURL', 'Age verification exit URL', 'Where the Leave button goes (https://...). Empty: your home page, or google.com when the whole site is age-restricted');
+
         $obj->doNotShowLeftHomeButton = false;
         $obj->doNotShowLeftTrendingButton = false;
 
@@ -618,6 +646,9 @@ Disallow: *action=tagsearch*
     public function getModeYouTube($videos_id) {
         global $global, $config;
 
+        // Refuse restricted category playback before redirects or conversion work.
+        AgeVerification::requireForVideo($videos_id);
+
         $redirectVideo = self::getRedirectVideo($videos_id);
         //var_dump($redirectVideo);exit;
         if(!empty($redirectVideo) && !empty($redirectVideo->code) && isValidURL($redirectVideo->url) && getSelfURI() !== $redirectVideo->url){
@@ -644,6 +675,10 @@ Disallow: *action=tagsearch*
         return $this->getModeYouTube($videos_id);
     }
 
+    public function getModeYouTubeLive($users_id) {
+        AgeVerification::requireForLive($users_id);
+    }
+
     public function getFooterCode() {
         global $global;
 
@@ -660,6 +695,7 @@ Disallow: *action=tagsearch*
                     . '</script>';
         }
         $content .= '<script>iframeAllowAttributes = \''. (Video::$iframeAllowAttributes).'\';</script>';
+        $content .= AgeVerification::getSiteOverlayHTML();
         return $content;
     }
 

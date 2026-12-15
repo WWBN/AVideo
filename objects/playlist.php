@@ -158,6 +158,9 @@ class PlayList extends ObjectYPT
             $sql .= " LEFT JOIN videos v ON pl.id = serie_playlists_id  ";
         }
         $sql .= " LEFT JOIN users u ON u.id = pl.users_id WHERE 1=1 ";
+        if ($includeSeries) {
+            $sql .= AgeVerification::getVideosSQLFilter('v.');
+        }
         if (!empty($playlists_id)) {
             $sql .= " AND pl.id = '{$playlists_id}' ";
         }
@@ -318,6 +321,9 @@ class PlayList extends ObjectYPT
             $sql .= " LEFT JOIN videos v ON pl.id = serie_playlists_id  ";
         }
         $sql .= " LEFT JOIN users u ON u.id = pl.users_id WHERE 1=1 ";
+        if ($includeSeries) {
+            $sql .= AgeVerification::getVideosSQLFilter('v.');
+        }
         if (!empty($playlists_id)) {
             $sql .= " AND pl.id = '{$playlists_id}' ";
         }
@@ -378,6 +384,9 @@ class PlayList extends ObjectYPT
 
         if ($includeSeries && isForKidsSet()) {
             $sql .= " AND v.made_for_kids = 1 ";
+        }
+        if ($includeSeries) {
+            $sql .= AgeVerification::getVideosSQLFilter('v.');
         }
         if (!empty($playlists_id)) {
             $sql .= " AND pl.id = '{$playlists_id}' ";
@@ -598,6 +607,7 @@ class PlayList extends ObjectYPT
             . " LEFT JOIN videos as v ON videos_id = v.id "
             . " LEFT JOIN users u ON u.id = v.users_id "
             . " WHERE playlists_id = ? AND v.status != 'i' ";
+        $sql .= AgeVerification::getVideosSQLFilter('v.');
         cleanSearchVar();
         $sort = @$_POST['sort'];
         $_POST['sort'] = [];

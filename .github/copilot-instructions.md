@@ -398,6 +398,12 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `plansThatRemoveAdsOnlyFromTheirVideos` keeps category-only plans out of it (no ads only where the plan's groups match the
   video). Covered by `tests/Security/PlaybackAccessUnlockTest.php`, `tests/playback-access-unlock-mysql-regression.php`,
   PayPerView `PpvPurchaseRegressionTest.php` and Subscription `AdFreePlansTest.php`.
+- **Age verification** (`objects/AgeVerification.php`, CustomizeAdvanced `ageVerification*`, `categories.age_restricted`):
+  in categories mode, restricted categories (and descendants) are left out of listings until the viewer is verified, like
+  `isForKidsSet()`. A new video/category listing query must add `AgeVerification::getVideosSQLFilter()` /
+  `getCategoriesSQLFilter()` (not upload selectors), and a new listing/page cache key must vary by
+  `AgeVerification::getCacheKeySuffix()` (empty when disabled). Fixture tests that extract `Video`/`Category`/`PlayList`
+  methods need an `AgeVerification` stub in their namespace. Wiki: `technical/Technical-Age-Verification.md`.
 - **Test fixtures that eval real code**: an included fixture shares the includer's variable scope. Never
   use generic top-level names (`$root`, `$path`) in a fixture, and never let a test or simulation write
   under the repository (`videos/configuration.php` is real, gitignored, and holds the site secrets).

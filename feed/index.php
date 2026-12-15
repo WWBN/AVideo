@@ -63,6 +63,9 @@ if (!empty($_GET['channelName'])) {
 // anonymous requests never read rows built with admin privileges; scheduled ('h') rows exist only in the admin cache.
 // If re-reported, see the full triage in the advisory thread instead of re-patching.
 $cacheName = "feedCache" . md5(json_encode($_REQUEST));
+if (AgeVerification::isEnabled()) {
+    $cacheName .= AgeVerification::getCacheKeySuffix() . '_u' . User::getId();
+}
 $rows = ObjectYPT::getCache($cacheName, 0);
 $feedRowsFromCache = !empty($rows);
 if (empty($rows)) {
