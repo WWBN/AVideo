@@ -344,18 +344,25 @@ $(function () {
     function updateArrows() {
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(function () {
+            var $arrows = $previous.add($next);
             if (isScreeWidthCollapseSize()) {
-                $previous.add($next).prop('hidden', true);
+                $arrows.prop('hidden', true);
                 return;
             }
-            // Include arrow widths when deciding whether overflow has actually disappeared.
-            var arrowWidth = ($previous.is(':visible') ? $previous.outerWidth(true) : 0) +
-                ($next.is(':visible') ? $next.outerWidth(true) : 0);
-            var overflowing = strip.scrollWidth > strip.clientWidth + arrowWidth + 1;
-            $previous.add($next).prop('hidden', !overflowing);
-            $previous.prop('disabled', strip.scrollLeft <= 1);
-            $next.prop('disabled', strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1);
+            // Measure with the arrows hidden: they shrink the strip by less than their own width
+            // (the search box shrinks too), so estimating from the layout with arrows made them
+            // appear and disappear on every frame at some window widths.
+            var scrollLeft = strip.scrollLeft;
+            $arrows.prop('hidden', true);
+            var overflowing = strip.scrollWidth > strip.clientWidth + 1;
+            $arrows.prop('hidden', !overflowing);
+            if (overflowing && strip.scrollLeft !== scrollLeft) strip.scrollLeft = scrollLeft;
+            updateArrowStates();
         });
+    }
+    function updateArrowStates() {
+        $previous.prop('disabled', strip.scrollLeft <= 1);
+        $next.prop('disabled', strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1);
     }
     $previous.add($next).on('click', function () {
         closePopups();
@@ -410,7 +417,7 @@ $(function () {
             var anchor = $(this).data('navbarScrollAnchor');
             if (anchor) positionMenu($(this), anchor);
         });
-        updateArrows();
+        updateArrowStates();
     });
     // Select2's default dropdown parent may be inside the scroller, too.
     $strip.on('select2:open', 'select', function () {
