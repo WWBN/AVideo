@@ -75,7 +75,6 @@ $_page->setExtraStyles(['view/css/update.css']);
                 forbiddenPage('Invalid update file', true);
             }
             $obj = new stdClass();
-            $templine = '';
             $logfile = Video::getStoragePath() . "avideo.";
             if (file_exists($logfile . "log")) {
                 unlink($logfile . "log");
@@ -85,22 +84,17 @@ $_page->setExtraStyles(['view/css/update.css']);
                 unlink($logfile . "js.log");
                 _error_log("avideo.js.log deleted by update");
             }
-            $lines = file("{$global['systemRootPath']}updatedb/{$_POST['updateFile']}");
             $obj->error = '';
-            foreach ($lines as $line) {
-                if (substr($line, 0, 2) == '--' || $line == '') {
-                    continue;
-                }
-                $templine .= $line;
-                if (substr(trim($line), -1, 1) == ';') {
-                    if (!$global['mysqli']->query($templine)) {
-                        $obj->error = ('Error performing query \'<strong>' . $templine . '\': ' . $global['mysqli']->error . '<br /><br />');
-                        echo json_encode($obj);
-                    }
-                    $templine = '';
-                }
+            try {
+                executeAVideoDatabaseUpdate("{$global['systemRootPath']}updatedb/{$_POST['updateFile']}");
+            } catch (\Throwable $th) {
+                _error_log('Database update ' . $_POST['updateFile'] . ' failed: ' . $th->getMessage(), AVideoLog::$ERROR);
+                $obj->error = __('The database update failed. Check the server log before retrying.');
             }
 
+            if ($obj->error !== '') {
+                echo '<div class="alert alert-danger">' . htmlspecialchars($obj->error, ENT_QUOTES, 'UTF-8') . '</div>';
+            } else {
             // insert configuration if is version 1.0
             if ($config->currentVersionLowerThen('1.0')) {
                 $sql = "DELETE FROM configurations WHERE id = 1 ";
@@ -135,6 +129,7 @@ $_page->setExtraStyles(['view/css/update.css']);
                 <a class="btn btn-success" href="?done=1"> <i class="fa-solid fa-circle-check"></i> <?php echo __("Continue"); ?> </a>
             </div>
         <?php
+            }
         }
         ?>
     </div>

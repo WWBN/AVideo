@@ -1,6 +1,7 @@
 <?php
 //streamer config
 require_once '../videos/configuration.php';
+require_once $global['systemRootPath'] . 'objects/functionsUpdate.php';
 
 if (!isCommandLineInterface()) {
     return die('Command Line only');
@@ -39,27 +40,19 @@ if (empty($updateFiles)) {
     echo "Found ".count($updateFiles)." updaets" . PHP_EOL;
 }
 
+usort($updateFiles, function ($a, $b) {
+    return version_compare($a['version'], $b['version']);
+});
+
 foreach ($updateFiles as $value) {
     echo "Updating version " . $value['version'] . PHP_EOL;
 
-    $lines = file("{$updateDir}{$value['filename']}");
-    foreach ($lines as $line) {
-        if (substr($line, 0, 2) == '--' || $line == '') {
-            continue;
-        }
-        $templine .= $line;
-        if (substr(trim($line), -1, 1) == ';') {
-            try {
-                if (!$global['mysqli']->query($templine)) {
-                    echo('Error performing query ' . $templine . ': ' . $global['mysqli']->error . PHP_EOL);
-                    //exit;
-                }
-            } catch (Exception $exc) {
-                echo $exc->getTraceAsString(). PHP_EOL;
-            } 
-
-            $templine = '';
-        }
+    try {
+        executeAVideoDatabaseUpdate("{$updateDir}{$value['filename']}");
+    } catch (\Throwable $th) {
+        _error_log('Database update ' . $value['filename'] . ' failed: ' . $th->getMessage(), AVideoLog::$ERROR);
+        fwrite(STDERR, 'Database update failed for ' . $value['filename'] . '. Check videos/avideo.log before retrying.' . PHP_EOL);
+        exit(1);
     }
 }
 

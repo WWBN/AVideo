@@ -1,5 +1,89 @@
 <?php
 
+// Only a single ADD COLUMN can be skipped when the column already exists.
+// Do not mistake commas inside ENUM/DECIMAL/default strings for another ALTER action.
+function getAVideoUpdateConditionalColumn($statement)
+{
+    if (!preg_match('/\A(\s*ALTER\s+TABLE\s+(`[a-z0-9_]+`|[a-z0-9_]+)\s+ADD\s+(?:COLUMN\s+)?)IF\s+NOT\s+EXISTS\s+((`[a-z0-9_]+`|[a-z0-9_]+)\s+(.+?))\s*;\s*\z/is', $statement, $matches)) {
+        return null;
+    }
+    $definition = $matches[5];
+    $quote = '';
+    $depth = 0;
+    for ($i = 0, $length = strlen($definition); $i < $length; ++$i) {
+        $character = $definition[$i];
+        if ($quote !== '') {
+            if ($character === '\\') { ++$i; }
+            elseif ($character === $quote) {
+                if (($definition[$i + 1] ?? '') === $quote) { ++$i; }
+                else { $quote = ''; }
+            }
+        } elseif (in_array($character, ["'", '"', '`'], true)) {
+            $quote = $character;
+        } elseif ($character === '(') {
+            ++$depth;
+        } elseif ($character === ')') {
+            --$depth;
+            if ($depth < 0) { return null; }
+        } elseif ($character === ';' || ($character === ',' && $depth === 0) ||
+            $character === '#' || substr($definition, $i, 2) === '--' || substr($definition, $i, 2) === '/*') {
+            return null;
+        }
+    }
+    if ($quote !== '' || $depth !== 0) { return null; }
+    return ['table' => trim($matches[2], '`'), 'column' => trim($matches[4], '`'),
+        'sql' => $matches[1] . $matches[3] . ';'];
+}
+
+function avideoUpdateColumnExists($table, $column)
+{
+    // Refresh because this request can have already added the column.
+    $result = sqlDAL::readSql('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', 'ss', [$table, $column], true);
+    if ($result === false) { throw new RuntimeException('Cannot check the database column before updating.'); }
+    $exists = (bool) sqlDAL::fetchAssoc($result);
+    sqlDAL::close($result);
+    return $exists;
+}
+
+function executeAVideoUpdateStatement($statement)
+{
+    global $global;
+    $column = getAVideoUpdateConditionalColumn($statement);
+    if ($column) {
+        if (avideoUpdateColumnExists($column['table'], $column['column'])) { return; }
+        // MySQL does not support MariaDB's ADD COLUMN IF NOT EXISTS syntax.
+        $statement = $column['sql'];
+    }
+    try {
+        // Migrations also contain session SET/PREPARE/EXECUTE statements. Preserve
+        // their existing connection and query protocol instead of preparing the SQL.
+        if ($global['mysqli']->query($statement) === false) {
+            throw new RuntimeException($global['mysqli']->error, $global['mysqli']->errno);
+        }
+    } catch (\Throwable $th) {
+        // Another updater may have added this exact column after our lookup.
+        if (!$column || (int) $th->getCode() !== 1060 || !avideoUpdateColumnExists($column['table'], $column['column'])) {
+            throw $th;
+        }
+    }
+}
+
+function executeAVideoDatabaseUpdate($filename)
+{
+    $lines = file($filename);
+    if ($lines === false) { throw new RuntimeException('Cannot read the database update file.'); }
+    $statement = '';
+    foreach ($lines as $line) {
+        if (strpos(ltrim($line), '--') === 0 || trim($line) === '') { continue; }
+        $statement .= $line;
+        if (substr(rtrim($line), -1) === ';') {
+            executeAVideoUpdateStatement($statement);
+            $statement = '';
+        }
+    }
+    if (trim($statement) !== '') { throw new RuntimeException('Incomplete database update statement.'); }
+}
+
 // Shared update and health-check metadata; database migrations keep their own versioning.
 function getAVideoUpdateGitInfo($root)
 {

@@ -137,13 +137,20 @@ Migrations run automatically on plugin enable/upgrade. Version comparison uses `
 
 - Never modify an existing migration file — add a new versioned file
 - Use `IF NOT EXISTS` / `IF EXISTS` guards on all DDL
+- Verify migration syntax on both MySQL and MariaDB. MySQL does not support MariaDB's
+  `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` syntax. The Streamer web and CLI update runners
+  handle a single guarded column addition through `information_schema.COLUMNS` before issuing
+  portable `ADD COLUMN`; do not assume a raw SQL import or a plugin runner has that compatibility.
+  For other conditional DDL or multiple ALTER actions, use a portable metadata check and
+  `PREPARE`/`EXECUTE` pattern (see `updatedb/updateDb.v30.2.sql`). Test the real upgrade,
+  repeat execution and failure behavior; a MariaDB-only CI run does not establish MySQL support.
 - Add `DEFAULT NULL` or `DEFAULT 'value'` on new columns to preserve existing rows
 - Do not drop columns — mark as deprecated with a comment instead
 - Do not rename columns — add a new column and deprecate the old one
 - Do not change column types without verifying all code using that column
 
 ```sql
--- Safe column addition
+-- Guarded single column addition through the Streamer web/CLI update runner
 ALTER TABLE `videos` ADD COLUMN IF NOT EXISTS `new_field` VARCHAR(255) DEFAULT NULL;
 
 -- Safe table creation
