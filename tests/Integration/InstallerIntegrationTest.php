@@ -112,6 +112,19 @@ class InstallerIntegrationTest extends TestCase
         return (int) $this->connection->query('SELECT COUNT(*) FROM `' . $database . '`.users')->fetch_row()[0];
     }
 
+    private function latestMigrationVersion()
+    {
+        $versions = [];
+        foreach (glob(dirname(__DIR__, 2) . '/updatedb/updateDb.v*.sql') as $file) {
+            if (preg_match('/updateDb\.v([0-9.]+)\.sql$/', $file, $matches)) {
+                $versions[] = $matches[1];
+            }
+        }
+        $this->assertNotEmpty($versions);
+        usort($versions, 'version_compare');
+        return end($versions);
+    }
+
     private function createDatabase($name, $import = false)
     {
         $this->assertContains($name, $this->databases);
@@ -159,7 +172,7 @@ class InstallerIntegrationTest extends TestCase
         $this->assertFalse($this->request($data)['error']);
         $this->assertSame(1, $this->userCount($data['databaseName']));
         $this->assertSame(1, (int) $this->connection->query('SELECT COUNT(*) FROM `' . $data['databaseName'] . '`.plugins')->fetch_row()[0]);
-        $this->assertSame('30.3', $this->connection->query('SELECT version FROM `' . $data['databaseName'] . '`.configurations WHERE id = 1')->fetch_row()[0]);
+        $this->assertSame($this->latestMigrationVersion(), $this->connection->query('SELECT version FROM `' . $data['databaseName'] . '`.configurations WHERE id = 1')->fetch_row()[0]);
         $columns = $this->connection->query('SHOW COLUMNS FROM `' . $data['databaseName'] . '`.playback_access_rules')->fetch_all(MYSQLI_ASSOC);
         $this->assertSame(['scope', 'scope_id', 'mode', 'groups_json', 'modified'], array_column($columns, 'Field'));
         $path = $this->fixture->path('videos/configuration.php');
