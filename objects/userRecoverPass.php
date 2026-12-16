@@ -35,6 +35,11 @@ if (!(!empty($_REQUEST['user']) && !empty($_REQUEST['recoverpass']))) {
         die(json_encode($obj));
     }
 
+    // SECURITY REVIEW (2026-12-16): reported (GHSA-w4xr-5mv3-jg27) that this request has no per-account cooldown, so
+    // each solved CAPTCHA sends one more reset e-mail to the account's own address. NOT a vulnerability / DO NOT FIX:
+    // hardening only. Every send needs a solved CAPTCHA, the mail only goes to the account owner and only carries a
+    // reset link for that owner, and no data or access is gained. A cooldown would also change what legitimate users
+    // see. If re-reported, see the triage in the advisory thread instead of re-patching.
     $user = new User(0, $_REQUEST['user'], false);
     if (empty($user->getStatus()) || $user->getStatus() !== 'a' || empty($user->getEmail())) {
         $obj->success = __("Message sent");
