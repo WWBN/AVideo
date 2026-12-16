@@ -112,16 +112,22 @@ $_page->loadBasicCSSAndJS();
         </div>
     </div>
 </div>
+<?php
+// Use the share hash built above, never the request value: decryptString() ignores characters outside
+// the base64 alphabet, so a request hash with extra characters still opens this page.
+// It is deterministic, so for a share link it is the same value the link carries.
+$_viewsInfoHashJS = json_encode(empty($_REQUEST['hash']) ? '' : $hash, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+?>
 <script type="text/javascript">
     function getVideoViewsAjaxURL() {
-        var url = webSiteRootURL + "view/videoViewsInfo.json.php?videos_id=<?php echo $_videos_id; ?>&hash=<?php echo @$_REQUEST['hash']; ?>";
+        var url = webSiteRootURL + "view/videoViewsInfo.json.php?videos_id=<?php echo $_videos_id; ?>&hash=" + <?php echo $_viewsInfoHashJS; ?>;
         url = addGetParam(url, 'created_year', $('#year').val());
         url = addGetParam(url, 'created_month', $('#month').val());
         return url;
     }
 
     function getVideoViewsCSV() {
-        var url = webSiteRootURL + "view/videoViewsInfo.csv.php?videos_id=<?php echo $_videos_id; ?>&hash=<?php echo @$_REQUEST['hash']; ?>";
+        var url = webSiteRootURL + "view/videoViewsInfo.csv.php?videos_id=<?php echo $_videos_id; ?>&hash=" + <?php echo $_viewsInfoHashJS; ?>;
         url = addGetParam(url, 'created_year', $('#year').val());
         url = addGetParam(url, 'created_month', $('#month').val());
         document.location = url;
