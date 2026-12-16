@@ -8079,12 +8079,16 @@ function getMediaSessionPosters($imagePath)
 
     foreach ($sizes as $value) {
         $destination = str_replace('.jpg', "_{$value}.jpg", $imagePath);
-        $path = convertImageIfNotExists($imagePath, $destination, $value, $value);
-        if (!empty($path)) {
-            $convertedImage = convertImageIfNotExists($imagePath, $destination, $value, $value);
+        if ($destination === $imagePath) {
+            // Not a .jpg name: the resized copy would overwrite the source image
+            break;
+        }
+        $convertedImage = convertImageIfNotExists($imagePath, $destination, $value, $value);
+        // convertImageIfNotExists() returns the destination even when the conversion did not write it
+        if (!empty($convertedImage) && file_exists($convertedImage)) {
             $relativePath = str_replace($global['systemRootPath'], '', $convertedImage);
-            $url = getURL($relativePath);
-            $posters[$value] = ['path' => $path, 'relativePath' => $relativePath, 'url' => $url];
+            // URL only: the callers publish this list (media session artwork, feeds), never a filesystem path
+            $posters[$value] = ['url' => getURL($relativePath)];
         }
     }
     return $posters;

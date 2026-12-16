@@ -5977,16 +5977,40 @@ if (!class_exists('Video')) {
 
         public static function getMediaSessionPosters($videos_id)
         {
-            global $global;
+            global $videosPaths, $VideoGetSourceFile;
+            $video = new Video("", "", $videos_id);
+            $filename = $video->getFilename();
+            if (empty($filename)) {
+                return [];
+            }
+            // Age-restricted video this viewer has not confirmed (AgeVerification::blurRestrictedImages()): the blur is a page
+            // style, so the browser media controls or a feed would show the original image. No artwork in that case.
             $images = self::getImageFromID($videos_id);
-            $imagePath = $images->default['path'];
-            if (empty($imagePath) || empty(@filesize($imagePath))) {
-                if (AVideoPlugin::isEnabledByName('MP4ThumbsAndGif')) {
-                    MP4ThumbsAndGif::getImageIfNotExists($videos_id, 'jpg');
+            $defaultURL = (is_object($images) && !empty($images->default['url'])) ? $images->default['url'] : '';
+            if (strpos($defaultURL, AgeVerification::BLUR_PARAMETER . '=1') !== false) {
+                return [];
+            }
+            // getImageFromID() returns URLs only, so the poster file is looked up here (server side only),
+            // in the same orientation order getImageFromID() uses for its default image
+            $suffixes = defaultIsLandscape() ? ['.jpg', '_portrait.jpg'] : ['_portrait.jpg', '.jpg'];
+            for ($attempt = 0; $attempt < 2; $attempt++) {
+                foreach ($suffixes as $suffix) {
+                    $poster = self::getSourceFile($filename, $suffix, false, true);
+                    if (!empty($poster['path'])) {
+                        return getMediaSessionPosters($poster['path']);
+                    }
+                }
+                if ($attempt > 0 || !AVideoPlugin::isEnabledByName('MP4ThumbsAndGif')) {
+                    break;
+                }
+                MP4ThumbsAndGif::getImageIfNotExists($videos_id, 'jpg');
+                // The lookups above remembered the poster as missing for this request
+                foreach ($suffixes as $suffix) {
+                    unset($videosPaths[$filename][$suffix]);
+                    unset($VideoGetSourceFile[md5($filename . $suffix)], $VideoGetSourceFile[md5($filename . $suffix . '1')]);
                 }
             }
-
-            return getMediaSessionPosters($imagePath);
+            return [];
         }
 
         public static function getRokuImage($videos_id)
@@ -6542,6 +6566,8 @@ if (!class_exists('Video')) {
             $filePath = Video::getPathToFile($filename);
 
             deleteMediaSessionPosters($filePath . '.jpg');
+            // Video::getMediaSessionPosters() resizes the portrait poster when it is the default or the only poster
+            deleteMediaSessionPosters($filePath . '_portrait.jpg');
 
             // Streamlined for less coding space.
             $files = glob("{$filePath}*_thumbs*.jpg");
