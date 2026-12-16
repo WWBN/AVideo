@@ -90,6 +90,8 @@ class Video
     public function __construct($title, $filename, $id) {}
     public function getVideo_password() { return password_hash('fixture-password', PASSWORD_DEFAULT); }
     public static function verifyVideoPassword($password, $stored) { return password_verify($password, $stored); }
+    // the attempt limit itself is covered by tests/Security/VideoPasswordRateLimitTest.php
+    public static function verifyVideoPasswordAttempt($videos_id, $password, $stored) { return self::verifyVideoPassword($password, $stored); }
 }
 /** Age verification off: nothing is hidden or gated. */
 class AgeVerification

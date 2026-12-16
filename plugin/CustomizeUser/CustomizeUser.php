@@ -852,7 +852,13 @@ class CustomizeUser extends PluginAbstract
         if (!empty($_SESSION['video_password_token'][$videos_id]) && $_SESSION['video_password_token'][$videos_id] === $sessionToken) {
             return true;
         }
-        if (!empty($_REQUEST['video_password']) && Video::verifyVideoPassword($_REQUEST['video_password'], $storedHash)) {
+        if (empty($_REQUEST['video_password']) || !is_scalar($_REQUEST['video_password'])) {
+            return false;
+        }
+        // GHSA-m5w4-rq8j-3g49: the watch page is not a *.json.php, so autoRateLimitGuard() does not cover it; the per-video
+        // attempt limit shared with the plugin/API checks is in Video::verifyVideoPasswordAttempt(). Over the limit it
+        // answers false, as for a wrong password, without ending the request (this also runs for the autoplay video).
+        if (Video::verifyVideoPasswordAttempt($videos_id, (string) $_REQUEST['video_password'], $storedHash)) {
             _session_start();
             $_SESSION['video_password_token'][$videos_id] = $sessionToken;
             return true;

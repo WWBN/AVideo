@@ -180,8 +180,13 @@ eval('namespace ' . __NAMESPACE__ . '; class CustomizeUser {'
     . extractBlock($customizeUserSource, 'public function getEmbed($videos_id)', 'CustomizeUser.php') . ' '
     . extractBlock($customizeUserSource, 'public static function videoPasswordIsGood($videos_id)', 'CustomizeUser.php')
     . ' }');
+// videoPasswordIsGood() goes through the real Video::verifyVideoPasswordAttempt(); its attempt limit is covered by
+// VideoPasswordRateLimitTest (under the CLI isCommandLineInterface() of tests/bootstrap.php it counts nothing here).
 eval('namespace ' . __NAMESPACE__ . '; class Video extends VideoStub { '
-    . extractBlock(readSource('objects/video.php'), 'public static function verifyVideoPassword(', 'objects/video.php') . ' }');
+    . ' const VIDEO_PASSWORD_ATTEMPTS_LIMIT = 10, VIDEO_PASSWORD_ATTEMPTS_WINDOW = 300;'
+    . ' public static $videoPasswordFailedChecks = [];'
+    . extractBlock(readSource('objects/video.php'), 'public static function verifyVideoPassword(', 'objects/video.php') . ' '
+    . extractBlock(readSource('objects/video.php'), 'public static function verifyVideoPasswordAttempt(', 'objects/video.php') . ' }');
 
 // Run the real hook: its redirect and conversion dependencies are isolated from HTTP and FFmpeg.
 eval('namespace ' . __NAMESPACE__ . '; class CustomizeAdvanced {'
@@ -213,6 +218,7 @@ class VideoPasswordPlaybackSourcesTest extends TestCase
         $_REQUEST = [];
         $_POST = [];
         $_SESSION = [];
+        F\Video::$videoPasswordFailedChecks = [];
         F\State::$passwords = [self::PASSWORD_VIDEO => password_hash('secret', PASSWORD_BCRYPT)];
         F\State::$playbackRefused = [];
         F\State::$statusRefused = [];

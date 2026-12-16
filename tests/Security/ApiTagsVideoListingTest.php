@@ -152,6 +152,9 @@ eval('namespace ' . __NAMESPACE__ . '; class Video extends VideoDependencies {
         STATUS_UNLISTED = "u", STATUS_UNLISTED_BUT_SEARCHABLE = "s", STATUS_SCHEDULED_RELEASE_DATE = "h";
     ' . $apiTagsExtract('objects/video.php', 'public static function getViewableStatus(') . '
     ' . $apiTagsExtract('objects/video.php', 'public static function verifyVideoPassword(') . '
+    const VIDEO_PASSWORD_ATTEMPTS_LIMIT = 10, VIDEO_PASSWORD_ATTEMPTS_WINDOW = 300;
+    public static $videoPasswordFailedChecks = [];
+    ' . $apiTagsExtract('objects/video.php', 'public static function verifyVideoPasswordAttempt(') . '
 }');
 eval('namespace ' . __NAMESPACE__ . '; class PlayLists { ' . $apiTagsExtract('plugin/PlayLists/PlayLists.php', 'static function videosToPlaylist(') . ' }');
 eval('namespace ' . __NAMESPACE__ . '; use stdClass; class API {

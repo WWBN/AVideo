@@ -389,7 +389,7 @@ class API extends PluginAbstract
             }
             $video = new Video('', '', $parameters['videos_id']);
             $storedPassword = $video->getVideo_password();
-            if (!empty($storedPassword) && !Video::verifyVideoPassword((string)($parameters['video_password'] ?? ''), $storedPassword)) {
+            if (!empty($storedPassword) && (!is_scalar($parameters['video_password'] ?? '') || !Video::verifyVideoPasswordAttempt($parameters['videos_id'], (string)($parameters['video_password'] ?? ''), $storedPassword))) {
                 return new ApiObject("Video password required");
             }
             $users_id = Video::getOwner($parameters['videos_id']);
@@ -1081,7 +1081,7 @@ class API extends PluginAbstract
                 return new ApiObject("You cannot watch this video");
             }
             $storedPassword = $video->getVideo_password();
-            if (!empty($storedPassword) && !Video::verifyVideoPassword((string)($parameters['video_password'] ?? ''), $storedPassword)) {
+            if (!empty($storedPassword) && (!is_scalar($parameters['video_password'] ?? '') || !Video::verifyVideoPasswordAttempt($parameters['videos_id'], (string)($parameters['video_password'] ?? ''), $storedPassword))) {
                 return new ApiObject("Video password required");
             }
         }
@@ -1215,7 +1215,7 @@ class API extends PluginAbstract
             $video = new Video('', '', $obj->videos_id);
             $password = $video->getVideo_password();
             if (!empty($password)) {
-                $obj->passwordIsCorrect = Video::verifyVideoPassword((string)($parameters['video_password'] ?? ''), $password);
+                $obj->passwordIsCorrect = is_scalar($parameters['video_password'] ?? '') && Video::verifyVideoPassword((string)($parameters['video_password'] ?? ''), $password);
             }
         } else {
             $msg = 'Videos id is required';
@@ -2176,7 +2176,7 @@ class API extends PluginAbstract
         $canWatch = Video::canViewStatus($row['id']) && User::canWatchVideoWithAds($row['id']);
         if ($canWatch && !empty($row['video_password'])) {
             $video = new Video('', '', $row['id']);
-            $canWatch = Video::verifyVideoPassword((string)($parameters['video_password'] ?? ''), $video->getVideo_password());
+            $canWatch = is_scalar($parameters['video_password'] ?? '') && Video::verifyVideoPasswordAttempt($row['id'], (string)($parameters['video_password'] ?? ''), $video->getVideo_password());
         }
         if (!$canWatch) {
             $row['videos'] = new stdClass();
@@ -4219,7 +4219,7 @@ class API extends PluginAbstract
         }
         $video = new Video('', '', $parameters['videos_id']);
         $storedPassword = $video->getVideo_password();
-        if (!empty($storedPassword) && !Video::verifyVideoPassword((string)($parameters['video_password'] ?? ''), $storedPassword)) {
+        if (!empty($storedPassword) && (!is_scalar($parameters['video_password'] ?? '') || !Video::verifyVideoPasswordAttempt($parameters['videos_id'], (string)($parameters['video_password'] ?? ''), $storedPassword))) {
             return new ApiObject("Video password required");
         }
         return new ApiObject("", false, Like::getLikes($parameters['videos_id']));

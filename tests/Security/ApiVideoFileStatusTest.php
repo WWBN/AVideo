@@ -31,6 +31,8 @@ class VideoDependencies
     public static function getVideoLight($videos_id, $refreshCache = false) { return ['users_id' => 12, 'users_id_company' => 34]; }
     public static function getHigestResolution($filename) { return ['url' => 'private.mp4']; }
     public static function verifyVideoPassword($given, $stored) { return $given === $stored; }
+    // the attempt limit itself is covered by VideoPasswordRateLimitTest
+    public static function verifyVideoPasswordAttempt($videos_id, $given, $stored) { return $stored === '' || self::verifyVideoPassword($given, $stored); }
 }
 
 class User

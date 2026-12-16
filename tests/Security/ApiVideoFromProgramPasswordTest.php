@@ -225,6 +225,9 @@ eval('namespace ' . __NAMESPACE__ . '; class Video extends VideoDependencies {
     ' . $apiVideoFromProgramExtract('objects/video.php', 'public static function getViewableStatus(') . '
     ' . $apiVideoFromProgramExtract('objects/video.php', 'public static function getRelatedMovies(') . '
     ' . $apiVideoFromProgramExtract('objects/video.php', 'public static function verifyVideoPassword(') . '
+    const VIDEO_PASSWORD_ATTEMPTS_LIMIT = 10, VIDEO_PASSWORD_ATTEMPTS_WINDOW = 300;
+    public static $videoPasswordFailedChecks = [];
+    ' . $apiVideoFromProgramExtract('objects/video.php', 'public static function verifyVideoPasswordAttempt(') . '
 }');
 // Exercise the real catalog key and lookup, with an in-memory cache backend.
 $apiVideoFromProgramCacheSource = file_get_contents(dirname(__DIR__, 2) . '/objects/Object.php');

@@ -555,6 +555,56 @@ if (!class_exists('Video')) {
             return $entered === $stored;
         }
 
+        // same budget as API::get_api_video_password_is_correct(), counted per video and client IP
+        const VIDEO_PASSWORD_ATTEMPTS_LIMIT = 10;
+        const VIDEO_PASSWORD_ATTEMPTS_WINDOW = 300;
+
+        // checks of the current request (videos_id, stored password and submitted password): true = failed, false = passed
+        public static $videoPasswordFailedChecks = [];
+
+        /**
+         * GHSA-m5w4-rq8j-3g49: verifyVideoPassword() for a password submitted by a viewer (watch page through
+         * CustomizeUser::videoPasswordIsGood(), plugin/API methods). Each submitted password takes one attempt for the
+         * video and client IP, at most once per request for the same video and password (several callers check the same
+         * video), and a correct one gives it back, so resending it does not consume the failed-attempt budget.
+         * Over the limit the password is not compared and false is returned without ending the request. No
+         * attempt is taken when the video has no password, when nothing was submitted, or in the CLI. Lives here and not
+         * in CustomizeUser because the API checks the password even when that plugin is disabled.
+         */
+        public static function verifyVideoPasswordAttempt($videos_id, string $entered, string $stored): bool
+        {
+            if ($stored === '') {
+                return true;
+            }
+            if ($entered === '') {
+                return false;
+            }
+            $videos_id = intval($videos_id);
+            $checkKey = $videos_id . '_' . hash('sha256', $stored) . '_' . hash('sha256', $entered);
+            if (array_key_exists($checkKey, self::$videoPasswordFailedChecks)) {
+                return !self::$videoPasswordFailedChecks[$checkKey];
+            }
+            $rateLimitKey = '';
+            if (!isCommandLineInterface()) {
+                $rateLimitKey = 'ratelimit_video_password_' . $videos_id . '_' . getRealIpAddr();
+                $attempts = rateLimitIncrementAndGet($rateLimitKey, self::VIDEO_PASSWORD_ATTEMPTS_WINDOW);
+                if ($attempts > self::VIDEO_PASSWORD_ATTEMPTS_LIMIT) {
+                    _error_log("verifyVideoPasswordAttempt blocked videos_id={$videos_id} ip=" . getRealIpAddr() . " attempts={$attempts}", AVideoLog::$SECURITY);
+                    self::$videoPasswordFailedChecks[$checkKey] = true;
+                    return false;
+                }
+            }
+            if (self::verifyVideoPassword($entered, $stored)) {
+                if ($rateLimitKey !== '') {
+                    rateLimitDecrement($rateLimitKey, self::VIDEO_PASSWORD_ATTEMPTS_WINDOW);
+                }
+                self::$videoPasswordFailedChecks[$checkKey] = false;
+                return true;
+            }
+            self::$videoPasswordFailedChecks[$checkKey] = true;
+            return false;
+        }
+
         public function setVideo_password($video_password)
         {
             $video_password = trim($video_password);
