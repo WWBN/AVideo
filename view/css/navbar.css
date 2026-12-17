@@ -11,10 +11,11 @@
 #sidebar {
     display: none;
     width: 100px;
-    position: absolute;
-    top: 0;
+    position: fixed;
+    top: var(--navbar-height, 56px);
+    left: 0;
     height: 100vh;
-    margin-top: 50px;
+    margin-top: 0 !important; /* Theme files contain fixed, important sidebar offsets. */
     -webkit-transition: all 0.25s ease-in-out;
     -moz-transition: all 0.25s ease-in-out;
     transition: all 0.25s ease-in-out;
@@ -26,6 +27,10 @@ body.sidebarLayout #sidebar,
 body.sidebarLayout #sideBarContainer {
     transition: none;
     animation: none;
+}
+
+body.sidebarLayout:not(.fullscreen) {
+    padding-top: var(--navbar-height, 56px) !important;
 }
 
 body.sidebarLayout.sidebarAnimating {
@@ -48,9 +53,15 @@ body.sidebarLayout.sidebarAnimating #sidebar {
     display: none;
 }
 
-body.youtube .compressMenu,
 body.pwa #menuBackButton{
     display: inline-block;
+}
+
+/* The compressed (mini) menu exists only where the menu sits beside the content. */
+@media (min-width: 992px) {
+    body.youtube .compressMenu {
+        display: inline-block;
+    }
 }
 
 body.youtube #buttonMenu{
@@ -84,20 +95,23 @@ body.youtube.compressedMenu .compressMenu .compress{
 
 body.youtube #sidebar {
     display: block;
-    width: 300px;
-}
-body.youtube.compressedMenu #sidebar {
-    width: 100px;
+    width: 256px;
 }
 
-body.youtube.compressedMenu #sidebar .menuLabel,
-body.youtube.compressedMenu #sidebar .hideIfCompressed,
-body.youtube.compressedMenu #sidebar hr {
-    display: none;
-}
+@media (min-width: 992px) {
+    body.youtube.compressedMenu #sidebar {
+        width: 72px;
+    }
 
-body.youtube.compressedMenu #leftMenuUser {
-    padding-left: 5px;
+    body.youtube.compressedMenu #sidebar .menuLabel,
+    body.youtube.compressedMenu #sidebar .hideIfCompressed,
+    body.youtube.compressedMenu #sidebar hr {
+        display: none;
+    }
+
+    body.youtube.compressedMenu #leftMenuUser {
+        padding-left: 5px;
+    }
 }
 
 #leftMenuUser{
@@ -123,19 +137,7 @@ body.youtube.compressedMenu #leftMenuUser .leftMenuUserImg{
 	width: 100%;
 	padding: 10px;
 	padding-right: 12px;
-	overflow-y: scroll;
-	mask-image: linear-gradient(to top, transparent, black),
-	linear-gradient(to left, transparent 17px, black 17px);
-	mask-size: 100% 20000px;
-	mask-position: left bottom;
-	-webkit-mask-image: linear-gradient(to top, transparent, black),
-	linear-gradient(to left, transparent 17px, black 17px);
-	-webkit-mask-size: 100% 20000px;
-	-webkit-mask-position: left bottom;
-	transition: mask-position 0.3s, -webkit-mask-position 0.3s;
-}
-#sideBarContainer:hover {
-	-webkit-mask-position: left top;
+	overflow-y: auto;
 }
 #sideBarContainer {
   /* Non-Standard, But More Styling-Capable Properties */
@@ -177,8 +179,10 @@ body.youtube.compressedMenu #leftMenuUser .leftMenuUserImg{
     text-overflow: ellipsis;
 }
 
-body.youtube.compressedMenu #sideBarContainer li a{
-    text-align: center;
+@media (min-width: 992px) {
+    body.youtube.compressedMenu #sideBarContainer li a{
+        text-align: center;
+    }
 }
 
 #buttonMyNavbar {
@@ -444,7 +448,7 @@ li.navsub-toggle a+ul {
 @media screen and (min-width: 992px) {
 
     body.youtube {
-        margin-left: 300px;
+        margin-left: 256px;
     }
 
     body.youtube div.container-fluid .col-sm-10.col-sm-offset-1.list-group-item {
@@ -454,7 +458,7 @@ li.navsub-toggle a+ul {
     }
 
     body.youtube.compressedMenu {
-        margin-left: 100px;
+        margin-left: 72px;
     }
 }
 
@@ -478,8 +482,9 @@ li.navsub-toggle a+ul {
     background: transparent;
     overflow-x: auto;
     overflow-y: hidden;
-    scrollbar-width: thin;
+    scrollbar-width: none;
 }
+#mainNavBar #myNavbar::-webkit-scrollbar { display: none; }
 #mainNavBar #myNavbar > ul.right-menus {
     display: flex;
     flex-wrap: nowrap;
@@ -660,3 +665,951 @@ li.navsub-toggle a+ul {
 #mainNavBar .items-container .dropdown-menu-arrow::after { display: none; }
 
 #mainNavBar .items-container .dropdown-menu > li > button { width: 100%; text-align: left; }
+
+/* ==========================================================================
+   Guide-style sidebar. Plugins add entries as colored block buttons
+   (<li><div><a class="btn btn-*">) or plain links (<li><a>), with
+   <strong class="text-danger"> headers and <hr> separators: all of them
+   become flat rows; a colored button keeps its color on the icon.
+   Colors come from the theme (currentColor, --sidebar-* read by navbarLogged.js).
+   ========================================================================== */
+#sidebar {
+    --sidebar-hover: color-mix(in srgb, currentColor 8%, transparent);
+    --sidebar-pressed: color-mix(in srgb, currentColor 14%, transparent);
+    --sidebar-accent: color-mix(in srgb, var(--sidebar-primary, currentColor) 75%, currentColor);
+    --sidebar-current: color-mix(in srgb, var(--sidebar-accent) 15%, transparent);
+    --sidebar-line: color-mix(in srgb, currentColor 12%, transparent);
+    --sidebar-radius: 10px;
+    color: var(--sidebar-text, inherit);
+    z-index: 2;
+    height: calc(100vh - var(--navbar-height, 56px));
+    height: calc(100dvh - var(--navbar-height, 56px));
+    padding: 0;
+    border-width: 0 1px 0 0;
+    border-color: var(--sidebar-line);
+    border-radius: 0;
+}
+
+#sideBarContainer {
+    padding: 12px 8px 12px 10px;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+
+/* The display option stays reachable without taking another slot in the top bar. */
+.sidebarViewControls {
+    display: none;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 8px;
+    border-top: 1px solid var(--sidebar-line);
+    background: inherit;
+}
+.sidebarViewControls .compressMenu {
+    align-items: center;
+    justify-content: flex-start;
+    gap: 14px;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: var(--sidebar-radius);
+    background: transparent;
+    color: inherit;
+    text-align: left;
+}
+.sidebarViewControls .compressMenu:hover {
+    background: var(--sidebar-hover);
+}
+.sidebarViewControls .compressMenu > i {
+    flex: 0 0 22px;
+    width: 22px;
+    text-align: center;
+}
+.sidebarViewControls .compressMenu:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+.sidebarViewControls .compressMenu:focus:not(:focus-visible) {
+    outline: 0;
+}
+@media (min-width: 992px) {
+    #sideBarContainer {
+        height: calc(100% - 57px);
+    }
+    .sidebarViewControls {
+        display: block;
+    }
+    body.youtube .sidebarViewControls .compressMenu {
+        display: flex;
+    }
+    body.compressedMenu .sidebarViewControls .compressMenu {
+        justify-content: center;
+        gap: 0;
+        padding-right: 0;
+        padding-left: 0;
+    }
+}
+/* The scrollbar shows only while the pointer or the focus is in the menu */
+#sideBarContainer {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+}
+#sideBarContainer:hover,
+#sideBarContainer:focus-within {
+    scrollbar-color: color-mix(in srgb, currentColor 30%, transparent) transparent;
+}
+
+#sideBarContainer > ul.nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    margin: 0 0 24px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+#sideBarContainer > ul.nav > li {
+    float: none;
+    width: 100%;
+    margin: 0;
+}
+#sideBarContainer > ul.nav > li:not(#leftMenuUser) > div {
+    width: 100%;
+}
+
+/* Rows */
+#sideBarContainer li > a:not(.dropdown-menu a),
+#sideBarContainer li > .btn,
+#sideBarContainer li > div > .btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 40px;
+    margin: 0;
+    padding: 8px 12px;
+    border: 0 !important;
+    border-radius: var(--sidebar-radius) !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.3;
+    text-align: left;
+    text-decoration: none;
+    white-space: nowrap;
+    text-shadow: none;
+    transition: background-color .18s ease, transform .18s ease;
+}
+#sideBarContainer li > a:not(.dropdown-menu a):hover,
+#sideBarContainer li > .btn:hover,
+#sideBarContainer li > div > .btn:hover {
+    background: var(--sidebar-hover) !important;
+}
+#sideBarContainer li > a:not(.dropdown-menu a):active,
+#sideBarContainer li > .btn:active,
+#sideBarContainer li > div > .btn:active {
+    background: var(--sidebar-pressed) !important;
+    transform: scale(.98);
+}
+#sideBarContainer li > a:not(.dropdown-menu a):focus-visible,
+#sideBarContainer li > .btn:focus-visible,
+#sideBarContainer li > div > .btn:focus-visible {
+    outline: 2px solid var(--sidebar-accent);
+    outline-offset: -2px;
+}
+#sideBarContainer li > a:not(.dropdown-menu a):focus:not(:focus-visible),
+#sideBarContainer li > .btn:focus:not(:focus-visible),
+#sideBarContainer li > div > .btn:focus:not(:focus-visible) {
+    outline: 0;
+}
+#sideBarContainer li > .btn.disabled,
+#sideBarContainer li > div > .btn.disabled {
+    opacity: .55;
+}
+
+/* Icons: fixed column, a little bounce on hover */
+#sideBarContainer li > a:not(.dropdown-menu a) > [class*="fa-"],
+#sideBarContainer li > .btn > [class*="fa-"],
+#sideBarContainer li > div > .btn > [class*="fa-"],
+#sideBarContainer li > a:not(.dropdown-menu a) > svg,
+#sideBarContainer li > div > .btn > svg {
+    flex: 0 0 22px;
+    width: 22px;
+    margin: 0;
+    font-size: 17px;
+    text-align: center;
+    transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), color .18s ease;
+}
+#sideBarContainer li > a:not(.dropdown-menu a):hover > [class*="fa-"]:not(.text-muted),
+#sideBarContainer li > .btn:hover > [class*="fa-"]:not(.text-muted),
+#sideBarContainer li > div > .btn:hover > [class*="fa-"]:not(.text-muted) {
+    transform: scale(1.15);
+}
+/* One icon per entry keeps the labels aligned: a second decorative icon is dropped,
+   and a muted status icon (the sign out lock) moves to the end of the row. */
+#sideBarContainer li > div > .btn > [class*="fa-"]:not(.text-muted) + [class*="fa-"],
+#sideBarContainer li > .btn > [class*="fa-"]:not(.text-muted) + [class*="fa-"],
+#sideBarContainer li > a:not(.dropdown-menu a) > [class*="fa-"]:not(.text-muted) + [class*="fa-"] {
+    display: none;
+}
+#sideBarContainer li > div > .btn > .text-muted[class*="fa-"],
+#sideBarContainer li > .btn > .text-muted[class*="fa-"] {
+    order: 3;
+    margin-left: auto;
+    font-size: 13px;
+}
+/* Mixed with the text color so a dark button color still reads on a dark menu */
+#sideBarContainer .btn-primary > [class*="fa-"] { color: color-mix(in srgb, var(--sidebar-primary, currentColor) 70%, currentColor); }
+#sideBarContainer .btn-success > [class*="fa-"] { color: color-mix(in srgb, var(--sidebar-success, currentColor) 70%, currentColor); }
+#sideBarContainer .btn-info > [class*="fa-"] { color: color-mix(in srgb, var(--sidebar-info, currentColor) 70%, currentColor); }
+#sideBarContainer .btn-warning > [class*="fa-"] { color: color-mix(in srgb, var(--sidebar-warning, currentColor) 70%, currentColor); }
+#sideBarContainer .btn-danger > [class*="fa-"] { color: color-mix(in srgb, var(--sidebar-danger, currentColor) 70%, currentColor); }
+
+#sideBarContainer li > a:not(.dropdown-menu a) > .menuLabel,
+#sideBarContainer li > .btn > .menuLabel,
+#sideBarContainer li > div > .btn > .menuLabel {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#sideBarContainer .badge {
+    flex: 0 0 auto;
+    margin-left: auto;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    color: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    float: none;
+}
+#sideBarContainer .label {
+    border-radius: 999px;
+}
+
+/* Selected filter (server-side .active): accent icon and bold label */
+#sideBarContainer li.active > a:not(.dropdown-menu a),
+#sideBarContainer a.sidebarCurrent {
+    font-weight: 600;
+}
+#sideBarContainer li.active > a:not(.dropdown-menu a) > [class*="fa-"],
+#sideBarContainer a.sidebarCurrent > [class*="fa-"] {
+    color: var(--sidebar-accent);
+}
+/* Current page: soft accent background and an indicator that grows in */
+#sideBarContainer li > a.sidebarCurrent,
+#sideBarContainer li > div > a.sidebarCurrent {
+    background: var(--sidebar-current) !important;
+}
+#sideBarContainer a.sidebarCurrent::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 9px;
+    bottom: 9px;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--sidebar-accent);
+    animation: sidebarIndicator .35s ease-out both;
+}
+
+/* Section headers and separators */
+#sideBarContainer strong.text-danger,
+#sideBarContainer li > strong:has(> a.text-danger),
+#sideBarContainer strong > a.text-danger {
+    display: block;
+    padding: 4px 12px 6px;
+    color: inherit !important;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    opacity: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#sideBarContainer strong > a.text-danger {
+    padding: 0;
+    opacity: 1;
+}
+#sideBarContainer strong > a.text-danger:hover {
+    text-decoration: underline;
+}
+#sideBarContainer strong.text-danger > [class*="fa-"] {
+    margin-right: 4px;
+}
+#sideBarContainer hr {
+    margin: 10px 6px;
+    border: 0;
+    border-top: 1px solid var(--sidebar-line);
+}
+/* Plugins often add their own separator right after another one */
+#sideBarContainer > ul > li:has(> hr:only-child) + li > hr:first-child,
+#sideBarContainer > ul > li:has(> hr:only-child) + li:has(> hr:only-child) {
+    display: none;
+}
+
+/* Nested lists (admin menu, subcategories, ratings) */
+#sideBarContainer li ul:not(.dropdown-menu),
+#sideBarContainer li ul.nav.navbar {
+    min-height: 0;
+    margin: 2px 0 6px !important;
+    padding-left: 0 !important;
+    border: 0;
+    background: transparent;
+    list-style: none;
+}
+#sideBarContainer li.navsub-toggle ul,
+#sideBarContainer li strong + ul:not(.nav) {
+    margin-left: 14px !important;
+    padding-left: 8px !important;
+    border-left: 1px solid var(--sidebar-line);
+}
+#sideBarContainer li ul:not(.dropdown-menu) > li {
+    float: none;
+}
+#sideBarContainer li > .dropdown-menu {
+    border-radius: 12px;
+}
+#sideBarContainer .openThemeOptionsUL > li > a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+    padding: 8px 12px;
+}
+#sideBarContainer .openThemeOptionsUL {
+    position: static;
+    width: 100%;
+    max-height: min(360px, calc(100dvh - var(--navbar-height, 56px) - 32px));
+    margin: 0 0 8px;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+#sideBarContainer .openThemeOptionsUL > li > a > i {
+    flex: 0 0 22px;
+    width: 22px;
+    text-align: center;
+}
+
+/* Signed-in user card */
+#sideBarContainer #leftMenuUser {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 0;
+    margin: 2px 0 6px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--sidebar-accent) 8%, transparent);
+}
+#sideBarContainer #leftMenuUser .leftMenuUserImg {
+    float: none !important;
+    flex: 0 0 auto;
+    margin: 0;
+}
+#sideBarContainer #leftMenuUser img {
+    width: 40px;
+    height: 40px;
+    max-width: none !important;
+    padding: 0;
+    object-fit: cover;
+    border: 2px solid var(--sidebar-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--sidebar-accent) 18%, transparent);
+}
+#sideBarContainer #leftMenuUser .menuLabel {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    line-height: 1.3;
+}
+#sideBarContainer #leftMenuUser strong,
+#sideBarContainer #leftMenuUser small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#sideBarContainer #leftMenuUser strong {
+    padding: 0;
+    color: inherit !important;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    opacity: 1;
+}
+#sideBarContainer #leftMenuUser small {
+    opacity: .7;
+}
+
+/* Switch rows (dark mode, kids) */
+#sideBarContainer li > .clearfix:has(> .material-switch),
+#sideBarContainer label.row-label:has(> .material-switch) {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 40px;
+    margin: 0;
+    padding: 1px 12px !important;
+    border-radius: var(--sidebar-radius);
+    font-weight: 400;
+    cursor: pointer;
+    transition: background-color .18s ease;
+}
+#sideBarContainer li > .clearfix:has(> .material-switch)::before,
+#sideBarContainer li > .clearfix:has(> .material-switch)::after {
+    display: none;
+}
+#sideBarContainer li > .clearfix:has(> .material-switch):hover,
+#sideBarContainer label.row-label:has(> .material-switch):hover {
+    background: var(--sidebar-hover);
+}
+#sideBarContainer li > .clearfix:has(> .material-switch) > label {
+    float: none !important;
+    margin: 0;
+    font-weight: 400;
+    cursor: pointer;
+}
+#sideBarContainer li > .clearfix:has(> .material-switch) > label > [class*="fa-"] {
+    width: 22px;
+    margin-right: 10px;
+    text-align: center;
+}
+#sideBarContainer .material-switch {
+    float: none !important;
+    flex: 0 0 auto;
+    position: relative;
+    width: 40px;
+    height: 38px;
+}
+#sideBarContainer .material-switch > input[type="checkbox"] {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    clip-path: inset(50%);
+    overflow: hidden;
+}
+#sideBarContainer .material-switch > label {
+    display: block;
+    height: 38px;
+    margin: 0;
+    background: transparent;
+}
+#sideBarContainer .material-switch > label::before {
+    top: 50%;
+}
+#sideBarContainer .material-switch > label::after {
+    top: calc(50% - 4px);
+}
+#sideBarContainer .material-switch > input:checked + label::before,
+#sideBarContainer .material-switch > input:checked + label::after {
+    background: var(--sidebar-success, currentColor);
+}
+#sideBarContainer .material-switch > input:focus-visible + label::before {
+    outline: 2px solid currentColor;
+    outline-offset: 5px;
+}
+#sideBarContainer li > div.clearfix:has(> label.row-label) {
+    padding: 0;
+}
+
+/* Mini menu (desktop) */
+@media (min-width: 992px) {
+    body.youtube.compressedMenu #sideBarContainer {
+        padding: 10px 4px 10px 6px;
+    }
+    body.youtube.compressedMenu #sideBarContainer li > a:not(.dropdown-menu a),
+    body.youtube.compressedMenu #sideBarContainer li > .btn,
+    body.youtube.compressedMenu #sideBarContainer li > div > .btn {
+        justify-content: center;
+        gap: 0;
+        min-height: 44px;
+        padding: 10px 0;
+    }
+    body.youtube.compressedMenu #sideBarContainer .btn > .text-muted,
+    body.youtube.compressedMenu #sideBarContainer strong,
+    body.youtube.compressedMenu #sideBarContainer .badge {
+        display: none;
+    }
+    body.youtube.compressedMenu #sideBarContainer #leftMenuUser {
+        justify-content: center;
+        padding: 8px 0;
+        background: transparent;
+    }
+    body.youtube.compressedMenu #sideBarContainer li ul:not(.dropdown-menu) {
+        margin-left: 0 !important;
+        padding-left: 0 !important;
+        border-left: 0;
+    }
+    body.youtube.compressedMenu #sideBarContainer li > .clearfix:has(> .material-switch) {
+        justify-content: center;
+        padding: 6px 0 !important;
+    }
+    body.youtube.compressedMenu #sideBarContainer a.sidebarCurrent::before {
+        top: 12px;
+        bottom: 12px;
+    }
+}
+
+/* Opening motion: the panel glides in and the entries follow in order */
+body.sidebarLayout.sidebarOpening #sidebar {
+    animation: sidebarSlideIn .32s cubic-bezier(.2, .8, .2, 1) both;
+}
+body.sidebarOpening #sideBarContainer > ul > li {
+    animation: sidebarItemIn .4s cubic-bezier(.2, .8, .2, 1) both;
+    animation-delay: calc(var(--sidebar-i, 0) * 20ms + 40ms);
+}
+
+/* Drawer below 992px: the menu covers the content, with a dimmed backdrop */
+#sidebarBackdrop {
+    display: none;
+}
+@media (max-width: 991px) {
+    body.youtube #sidebar,
+    body.sidebarClosing #sidebar {
+        width: min(280px, 86vw);
+        box-shadow: 8px 0 32px rgba(0, 0, 0, .28);
+    }
+    body.youtube #sidebarBackdrop,
+    body.sidebarClosing #sidebarBackdrop {
+        display: block;
+        position: fixed;
+        top: var(--navbar-height, 56px);
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 1;
+        background: rgba(0, 0, 0, .45);
+        animation: sidebarFade .25s ease-out both;
+    }
+    body.sidebarLayout.sidebarOpening #sidebar {
+        animation-name: sidebarDrawerIn;
+    }
+    body.sidebarLayout.sidebarClosing #sidebar {
+        display: block;
+        animation: sidebarDrawerIn .18s ease-in reverse both;
+    }
+    body.sidebarClosing #sidebarBackdrop {
+        animation: sidebarFade .18s ease-in reverse both;
+    }
+}
+
+@keyframes sidebarSlideIn {
+    from { opacity: 0; transform: translateX(-14px); }
+    to { opacity: 1; transform: none; }
+}
+@keyframes sidebarDrawerIn {
+    from { transform: translateX(-100%); }
+    to { transform: none; }
+}
+@keyframes sidebarItemIn {
+    from { opacity: 0; transform: translateX(-10px); }
+    to { opacity: 1; transform: none; }
+}
+@keyframes sidebarIndicator {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+}
+@keyframes sidebarFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* ==========================================================================
+   Top bar: rounded controls, a centered pill search, animated menus and a
+   shadow once the page scrolls. Button colors stay the theme's own.
+   ========================================================================== */
+#mainNavBar {
+    min-height: 56px;
+    transition: box-shadow .25s ease;
+}
+#mainNavBar .btn:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+#mainNavBar .btn:focus:not(:focus-visible) {
+    outline: 0;
+}
+#mainNavBar > .items-container {
+    min-height: 56px;
+    gap: 12px;
+}
+#mainNavBar .left-side {
+    height: 56px;
+    min-height: 56px;
+    gap: 12px;
+    padding-left: 14px;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+#mainNavBar .left-side > li {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0 !important; /* Themes otherwise pad individual logo/menu slots differently. */
+    height: 56px;
+    min-height: 56px;
+}
+#mainNavBar #lastItemOnMenu {
+    align-items: center;
+    gap: 6px;
+}
+#mainNavBar #lastItemOnMenu > div {
+    flex: 0 0 auto;
+    float: none !important;
+}
+#mainNavBar #lastItemOnMenu > #myNavbar {
+    flex: 0 1 auto;
+}
+#mainNavBar #myNavbar > ul.right-menus > li {
+    display: flex;
+    align-items: center;
+}
+#mainNavBar #myNavbar .navbar-btn,
+#mainNavBar #navbarRightProfile .navbar-btn {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+#mainNavBar #navbarRightProfile > ul {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+}
+#mainNavBar #rightProfileBtnGroup {
+    display: flex;
+    align-items: center;
+}
+#mainNavBar #navbarRightProfile #rightLoginButton,
+#mainNavBar #rightProfileButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 38px;
+    min-height: 38px;
+    margin: 0;
+}
+#mainNavBar #navbarRightProfile #rightLoginButton {
+    height: 38px;
+    padding: 0 12px !important;
+}
+#mainNavBar #rightProfileButton img {
+    width: 32px !important;
+    height: 32px !important;
+    max-width: 32px !important;
+    max-height: 32px !important;
+}
+#mainNavBar.navbarScrolled {
+    box-shadow: 0 6px 24px rgba(0, 0, 0, .14);
+}
+
+/* Left controls: back and menu as round icons, logo beside them */
+#mainNavBar .left-side > li:first-child {
+    max-width: none !important;
+    max-height: none !important;
+}
+#mainNavBar .left-side .btn-group.justified {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+#mainNavBar .left-side .btn-group.justified > .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    float: none;
+    width: 38px;
+    height: 38px;
+    margin: 0;
+    padding: 0;
+    border-color: color-mix(in srgb, currentColor 14%, transparent);
+    border-radius: 50% !important;
+    line-height: 36px;
+    text-align: center;
+    transition: background-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+#mainNavBar .left-side .btn-group.justified > .btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .12);
+}
+#mainNavBar .left-side .btn-group.justified > .btn:active {
+    transform: scale(.94);
+}
+#mainNavBar .left-side .btn-group.justified > .btn svg {
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    pointer-events: none;
+}
+#mainNavBar #menuBackButton {
+    display: none;
+}
+body.pwa #mainNavBar #menuBackButton {
+    display: inline-flex;
+}
+/* Small screens: the search and actions toggles match the round menu button */
+@media (max-width: 767px) {
+    #mainNavBar #buttonMyNavbar,
+    #mainNavBar #rightLoginButton,
+    #mainNavBar #searchNavItem .navbar-toggle {
+        width: 38px;
+        height: 38px;
+        margin-top: 6px;
+        margin-bottom: 6px;
+        padding: 0 !important;
+        border-color: color-mix(in srgb, currentColor 14%, transparent);
+        border-radius: 50%;
+        line-height: 36px;
+        text-align: center;
+    }
+}
+#mainNavBar .left-side > li:nth-child(2) {
+    width: auto !important;
+    text-align: left !important;
+}
+#mainNavBar #mainNavbarLogo {
+    display: flex;
+    align-items: center;
+    width: auto !important;
+    height: 56px;
+    margin: 0 !important;
+    padding: 8px 0;
+    transition: transform .25s ease, opacity .25s ease;
+}
+#mainNavBar #mainNavbarLogo img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 180px;
+    max-height: 36px;
+    object-fit: contain;
+}
+#mainNavBar #mainNavbarLogo:hover {
+    transform: scale(1.03);
+}
+
+/* Search: one pill with the filter, field and search parts */
+#mainNavBar #searchForm {
+    border-radius: 999px;
+    transition: box-shadow .2s ease;
+}
+#mainNavBar #searchForm:focus-within {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--navbar-primary, #3b82f6) 35%, transparent);
+}
+#mainNavBar #searchForm > .input-group-prepend > .btn {
+    border-radius: 999px 0 0 999px;
+    padding-left: 14px;
+}
+#mainNavBar #searchForm > .input-group-append > .btn {
+    border-radius: 0 999px 999px 0;
+    padding-left: 16px;
+    padding-right: 18px;
+}
+#mainNavBar #searchForm > span > .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 0;
+    margin-bottom: 0;
+}
+#mainNavBar #searchFormInput:focus {
+    box-shadow: none;
+}
+#mainNavBar #searchFormInput {
+    color: var(--navbar-input-text, inherit);
+}
+#mainNavBar #searchFormInput::placeholder {
+    color: inherit;
+    opacity: .85;
+}
+#mainNavBar #searchForm:focus-within > span > .btn,
+#mainNavBar #searchForm:focus-within > #searchFormInput {
+    border-color: color-mix(in srgb, var(--navbar-primary, #66afe9) 60%, transparent);
+}
+#mainNavBar #searchForm .btn > [class*="fa-"] {
+    transition: transform .2s ease;
+}
+#mainNavBar #searchForm .btn:hover > [class*="fa-"] {
+    transform: scale(1.12);
+}
+#mainNavBar #filterButton.active {
+    color: var(--navbar-primary, inherit);
+}
+
+@media (min-width: 768px) {
+    #mainNavBar #searchNavItem {
+        flex: 1 1 480px;
+        max-width: 640px;
+        margin: 0 16px;
+    }
+    /* Bootstrap floats .navbar-header and pads .navbar-form: let the pill fill the slot */
+    #mainNavBar #searchNavItem .navbar-header,
+    #mainNavBar #mysearch {
+        float: none;
+        display: block;
+        width: 100%;
+    }
+    #mainNavBar #searchForm {
+        width: 100%;
+        margin: 0;
+        padding: 0;
+    }
+    #mainNavBar #searchForm > span > .btn,
+    #mainNavBar #searchFormInput {
+        height: 38px;
+    }
+
+    /* Plugin action buttons: pill shaped, lifted on hover; split buttons stay joined */
+    #mainNavBar #myNavbar .btn:not(.dropdown-menu .btn),
+    #mainNavBar #lastItemOnMenu > .navbarScrollArrow,
+    #mainNavBar #rightLoginButton {
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 38px;
+        line-height: 1.35;
+        border-color: color-mix(in srgb, currentColor 14%, transparent);
+        border-radius: 18px;
+        transition: background-color .18s ease, transform .18s ease, box-shadow .18s ease;
+    }
+    #mainNavBar #myNavbar .btn-group > .btn:not(:first-child):not(.dropdown-menu .btn) {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+    }
+    #mainNavBar #myNavbar .btn-group > .btn:has(+ .btn):not(.dropdown-menu .btn) {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+    #mainNavBar #myNavbar .btn:not(.dropdown-menu .btn):not(.disabled):hover,
+    #mainNavBar #rightLoginButton:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, .12);
+    }
+    #mainNavBar #myNavbar .btn:not(.dropdown-menu .btn):active {
+        transform: scale(.96);
+    }
+}
+
+@media (min-width: 768px) {
+    #mainNavBar #myNavbar .btn:not(.dropdown-menu .btn) {
+        height: 38px;
+        padding-top: 0;
+        padding-bottom: 0;
+        line-height: 36px;
+    }
+    #mainNavBar #myNavbar .btn:not(.dropdown-menu .btn):not(.hideWhenHasNothingToShow) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+    }
+}
+
+@media (max-width: 767px) {
+    #mainNavBar #searchNavItem .navbar-toggle {
+        color: var(--navbar-toggle-text, inherit);
+    }
+    #mainNavBar > .items-container {
+        gap: 8px;
+    }
+    #mainNavBar #mainNavbarLogo img {
+        max-width: 95px;
+        max-height: 32px;
+    }
+    #mainNavBar #searchForm:focus-within {
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--navbar-primary, currentColor) 35%, transparent);
+    }
+}
+@media (max-width: 400px) {
+    #mainNavBar #mainNavbarLogo {
+        max-width: min(95px, 25vw);
+    }
+    #mainNavBar #mainNavbarLogo img {
+        max-width: min(95px, 25vw);
+    }
+}
+
+/* Avatar: accent ring on hover and while its menu is open */
+#mainNavBar #rightProfileButton img {
+    transition: box-shadow .2s ease, transform .2s ease;
+}
+#mainNavBar #rightProfileButton:hover img,
+#mainNavBar #rightProfileBtnGroup.open #rightProfileButton img {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--navbar-primary, currentColor) 45%, transparent);
+}
+#mainNavBar #rightProfileButton:active img {
+    transform: scale(.94);
+}
+
+/* Profile menu: same entry rules as the sidebar, sign out set apart at the end */
+#rightProfileBtnGroup > .dropdown-menu > li:first-child strong.text-danger {
+    color: inherit;
+}
+#rightProfileBtnGroup > .dropdown-menu > li > a > [class*="fa-"]:not(.text-muted) + [class*="fa-"] {
+    display: none;
+}
+#rightProfileBtnGroup > .dropdown-menu > li > a > .text-muted[class*="fa-"] {
+    order: 3;
+    margin-left: auto;
+    font-size: 13px;
+}
+#rightProfileBtnGroup > .dropdown-menu > li.profileSignOut {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* Menus open with a short drop; the profile menu keeps its own animation */
+#mainNavBar .open > .dropdown-menu:not([class*="animate__"]) {
+    transform-origin: top center;
+    animation: navbarMenuIn .18s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes navbarMenuIn {
+    from { opacity: 0; transform: translateY(-6px) scale(.98); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #sidebar *,
+    #sidebar *::before,
+    #sidebar *::after,
+    body.sidebarLayout.sidebarOpening #sidebar,
+    body.sidebarLayout.sidebarClosing #sidebar,
+    body.sidebarOpening #sideBarContainer > ul > li,
+    #sidebarBackdrop,
+    #mainNavBar,
+    #mainNavBar .btn,
+    #mainNavBar .ham,
+    #mainNavBar .ham .line,
+    #mainNavBar .btn > [class*="fa-"],
+    #mainNavBar #mainNavbarLogo,
+    #mainNavBar #rightProfileButton img,
+    #mainNavBar .open > .dropdown-menu {
+        animation: none !important;
+        transition: none !important;
+    }
+    #sideBarContainer li > a:hover > [class*="fa-"],
+    #sideBarContainer li .btn:hover > [class*="fa-"],
+    #mainNavBar .btn:hover,
+    #mainNavBar #mainNavbarLogo:hover {
+        transform: none !important;
+    }
+}

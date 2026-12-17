@@ -133,7 +133,8 @@ if (!User::isLogged() && !empty($advancedCustomUser->userMustBeLoggedIn) && !emp
             var iframeParameter = new URL(window.location.href).searchParams.get('avideoIframe');
             var embedded = !mainFrame && (window.self !== window.top || (iframeParameter && iframeParameter !== '0'));
             // Read current preferences even when this HTML came from the page cache.
-            var menuOpen = /(?:^|;\s*)menuOpen=true(?:;|$)/.test(document.cookie);
+            // Below 992px the menu is a drawer over the content, so it starts closed.
+            var menuOpen = /(?:^|;\s*)menuOpen=true(?:;|$)/.test(document.cookie) && window.innerWidth >= 992;
             var menuCompressed = /(?:^|;\s*)menuCompressed=true(?:;|$)/.test(document.cookie);
             document.body.classList.add('sidebarLayout');
             document.body.classList.remove('sidebarAnimating');

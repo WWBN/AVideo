@@ -66,6 +66,9 @@ $(document).ready(function () {
         event.stopPropagation();
         YPTSidebarBeginInteraction();
         YPTSidebarToggle();
+        if (event.originalEvent && event.originalEvent.detail === 0 && YPTSidebarIsOverlay() && YPTSidebarIsOpen()) {
+            $('#sideBarContainer a, #sideBarContainer button').filter(':visible').first().trigger('focus');
+        }
     });
     $("#sidebar").on("click", function (event) {
         event.stopPropagation();
@@ -244,16 +247,40 @@ function YPTSidebarBeginInteraction() {
     }, 250);
 }
 
+// Below 992px the menu covers the content (drawer), so it never changes the desktop preference.
+function YPTSidebarIsOverlay() {
+    return window.matchMedia('(max-width: 991px)').matches;
+}
+
+var sidebarOpeningTimeout;
+var sidebarClosingTimeout;
+
+function YPTSidebarSyncControls() {
+    var compressed = YPTSidebarIsCompressed();
+    $('.sidebarViewControls .compressMenu').each(function () {
+        var label = this.getAttribute(compressed ? 'data-expand-label' : 'data-compress-label');
+        $(this).attr({'aria-pressed': String(compressed), 'aria-label': label, 'data-original-title': label});
+    });
+}
+
 async function YPTSidebarOpen() {
     var selector = '#buttonMenu svg';
     $(selector).addClass('active');
     $('#buttonMenu').attr('aria-expanded', 'true');
-    $('body').addClass('youtube');
+    clearTimeout(sidebarOpeningTimeout);
+    clearTimeout(sidebarClosingTimeout);
+    $('body').removeClass('sidebarClosing').addClass('youtube sidebarOpening');
+    sidebarOpeningTimeout = setTimeout(function () {
+        $('body').removeClass('sidebarOpening');
+    }, 700);
     $("#sidebar").removeClass('animate__animated animate__bounceInLeft animate__bounceOutLeft');
     $("#sidebar").show();
-    Cookies.set("menuOpen", true, avideoCookieOptions(365));
+    if (!YPTSidebarIsOverlay()) {
+        Cookies.set("menuOpen", true, avideoCookieOptions(365));
+    }
     flickityReload();
     youTubeMenuIsOpened = true;
+    YPTSidebarSyncControls();
 }
 
 async function flickityReload() {
@@ -265,28 +292,44 @@ async function flickityReload() {
 }
 
 async function YPTSidebarClose() {
+    var animateDrawer = YPTSidebarIsOverlay() && YPTSidebarIsOpen() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     $('#buttonMenu').attr('aria-expanded', 'false');
     $('#buttonMenu svg').removeClass('active');
     $("#sidebar").removeClass('animate__animated animate__bounceInLeft animate__bounceOutLeft');
-    Cookies.set("menuOpen", false, avideoCookieOptions(365));
-    $('body').removeClass('youtube');
-    $("#sidebar").hide();
-    YPTSidebarUncompress();
+    clearTimeout(sidebarOpeningTimeout);
+    clearTimeout(sidebarClosingTimeout);
+    $('body').removeClass('youtube sidebarOpening');
+    $('body').toggleClass('sidebarClosing', animateDrawer);
+    if (animateDrawer) {
+        sidebarClosingTimeout = setTimeout(function () {
+            $('body').removeClass('sidebarClosing');
+            if (!YPTSidebarIsOpen()) $('#sidebar').hide();
+        }, 180);
+    } else {
+        $('#sidebar').hide();
+    }
+    if (!YPTSidebarIsOverlay()) {
+        Cookies.set("menuOpen", false, avideoCookieOptions(365));
+        YPTSidebarUncompress();
+    }
     youTubeMenuIsOpened = false;
 }
 
 
 async function YPTSidebarCompress() {
+    if (YPTSidebarIsOverlay()) return;
     Cookies.set("menuCompressed", true, avideoCookieOptions(365));
     $('body').addClass('compressedMenu');
     flickityReload();
     youTubeMenuIsCompressed = true;
+    YPTSidebarSyncControls();
 }
 async function YPTSidebarUncompress() {
     Cookies.set("menuCompressed", false, avideoCookieOptions(365));
     $('body').removeClass('compressedMenu');
     flickityReload();
     youTubeMenuIsCompressed = false;
+    YPTSidebarSyncControls();
 }
 
 function YPTSidebarIsCompressed() {
@@ -318,7 +361,7 @@ async function YPTHidenavbar() {
 $(document).ready(function () {
     // Initialization must not animate, schedule a close, or overwrite preferences.
     var restored = $('body').hasClass('sidebarLayout');
-    youTubeMenuIsOpened = restored ? YPTSidebarIsOpen() : Cookies.get("menuOpen") === "true" && !inIframe();
+    youTubeMenuIsOpened = restored ? YPTSidebarIsOpen() : Cookies.get("menuOpen") === "true" && !inIframe() && !YPTSidebarIsOverlay();
     youTubeMenuIsCompressed = youTubeMenuIsOpened && (restored ? YPTSidebarIsCompressed() : Cookies.get("menuCompressed") === "true");
     $('body').addClass('sidebarLayout').removeClass('sidebarAnimating');
     $('#sidebar').removeClass('animate__animated animate__bounceInLeft animate__bounceOutLeft');
@@ -327,6 +370,7 @@ $(document).ready(function () {
     $('#sidebar').toggle(youTubeMenuIsOpened);
     $('#buttonMenu svg').toggleClass('active', youTubeMenuIsOpened);
     $('#buttonMenu').attr('aria-expanded', String(youTubeMenuIsOpened));
+    YPTSidebarSyncControls();
 
     setTimeout(function () {
         flickityReload();
@@ -536,4 +580,172 @@ $(function () {
         var observer = new ResizeObserver(positionFilters);
         observer.observe(document.getElementById('mainNavBar'));
     }
+});
+
+// Sidebar look: theme colors, current page, opening order and the small-screen drawer.
+$(function () {
+    var sidebar = document.getElementById('sidebar');
+    var navbar = document.getElementById('mainNavBar');
+    if (!sidebar || !navbar) return;
+
+    // Theme fonts and controls can change the bar's height. All attached surfaces share its edge.
+    var wasOverlay = YPTSidebarIsOverlay();
+    function syncLayout() {
+        var height = navbar.getBoundingClientRect().height;
+        if (height) document.documentElement.style.setProperty('--navbar-height', height + 'px');
+        var overlay = YPTSidebarIsOverlay();
+        if (overlay !== wasOverlay) {
+            clearTimeout(sidebarOpeningTimeout);
+            clearTimeout(sidebarClosingTimeout);
+            $('body').removeClass('sidebarOpening sidebarClosing');
+            var open = !overlay && Cookies.get('menuOpen') === 'true';
+            var compressed = open && Cookies.get('menuCompressed') === 'true';
+            $('body').toggleClass('youtube', open).toggleClass('compressedMenu', compressed);
+            $('#sidebar').toggle(open);
+            $('#buttonMenu').attr('aria-expanded', String(open)).find('svg').toggleClass('active', open);
+            youTubeMenuIsOpened = open;
+            youTubeMenuIsCompressed = compressed;
+            YPTSidebarSyncControls();
+            wasOverlay = overlay;
+        }
+    }
+    syncLayout();
+    $(window).on('resize.sidebarLayout load.sidebarLayout', syncLayout);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncLayout).observe(navbar);
+
+    // Plugin buttons keep their meaning as a tinted icon; read the theme's button colors.
+    function probeColor(className, property) {
+        var probe = document.createElement('span');
+        probe.className = className;
+        probe.setAttribute('aria-hidden', 'true');
+        probe.style.cssText = 'position:absolute;left:-9999px;top:-9999px;visibility:hidden;';
+        document.body.appendChild(probe);
+        var color = getComputedStyle(probe)[property || 'backgroundColor'];
+        probe.remove();
+        return color && color !== 'transparent' && color !== 'rgba(0, 0, 0, 0)' ? color : '';
+    }
+    function applyThemeColors() {
+        ['primary', 'success', 'info', 'warning', 'danger'].forEach(function (name) {
+            var color = probeColor('btn btn-' + name);
+            if (color) {
+                sidebar.style.setProperty('--sidebar-' + name, color);
+                navbar.style.setProperty('--navbar-' + name, color);
+            }
+        });
+        // Keep dark menus readable using the theme's own contrasting button text.
+        function brightness(color) {
+            var values = (color || '').match(/[\d.]+/g);
+            return values && values.length >= 3 ? values[0] * .299 + values[1] * .587 + values[2] * .114 : 255;
+        }
+        var foreground = probeColor('btn btn-primary', 'color');
+        var bodyColor = getComputedStyle(document.body).color;
+        var background = getComputedStyle(sidebar).backgroundColor;
+        sidebar.style.setProperty('--sidebar-text', brightness(background) < 128 && brightness(foreground) > brightness(bodyColor) ? foreground : bodyColor);
+        var navbarBackground = getComputedStyle(navbar).backgroundColor;
+        navbar.style.setProperty('--navbar-toggle-text', brightness(navbarBackground) < 128 && brightness(foreground) > brightness(bodyColor) ? foreground : bodyColor);
+        var inputColor = probeColor('form-control', 'color');
+        var inputBackground = probeColor('form-control');
+        navbar.style.setProperty('--navbar-input-text', brightness(inputBackground) < 128 && brightness(foreground) > brightness(inputColor) ? foreground : inputColor);
+    }
+    function syncThemeOverlay() {
+        var toggle = document.getElementById('themeMode');
+        if (!toggle) return;
+        var overlay = document.getElementById('darkThemeCSS');
+        if (toggle.checked) {
+            // Page rendering extracts literal link markup from inline plugin scripts.
+            // DOM creation here also works when that script's append became empty.
+            if (!overlay) {
+                overlay = document.createElement('link');
+                overlay.id = 'darkThemeCSS';
+                overlay.rel = 'stylesheet';
+                document.head.appendChild(overlay);
+            }
+            var href = webSiteRootURL + 'view/css/dark.css';
+            if (overlay.href !== href) overlay.href = href;
+        } else if (overlay) {
+            overlay.removeAttribute('href');
+        }
+    }
+    $(document).on('change.navbarTheme', '#themeMode', syncThemeOverlay);
+    syncThemeOverlay();
+    applyThemeColors();
+    $(window).on('load', applyThemeColors);
+    // The dark mode switch and the theme switcher replace the theme stylesheet in place.
+    document.addEventListener('load', function (event) {
+        if (event.target && /^(customCSS|darkThemeCSS)$/.test(event.target.id || '')) applyThemeColors();
+    }, true);
+
+    $('#sideBarContainer > ul > li').each(function (index) {
+        this.style.setProperty('--sidebar-i', Math.min(index, 16));
+    });
+    $('#sideBarContainer .openThemeOptions, #sideBarContainer .openThemeOptionsSub').attr('tabindex', '0');
+    $('#sideBarContainer').on('click', '.openThemeOptions', function () {
+        if (!YPTSidebarIsOverlay() && YPTSidebarIsCompressed()) {
+            YPTSidebarBeginInteraction();
+            YPTSidebarUncompress();
+        }
+    });
+
+    // Mark the entry of the page being viewed (server-side .active items keep their state).
+    function normalize(url) {
+        try {
+            var parsed = new URL(url, window.location.href);
+            return parsed.origin + parsed.pathname.replace(/\/+$/, '') + parsed.search;
+        } catch (e) {
+            return '';
+        }
+    }
+    var here = normalize(window.location.href);
+    $('#sideBarContainer a[href]').each(function () {
+        var href = this.getAttribute('href');
+        if (!href || href.charAt(0) === '#' || /^javascript:/i.test(href)) return;
+        if (normalize(this.href) === here) {
+            $(this).addClass('sidebarCurrent').attr('aria-current', 'page');
+        }
+    });
+
+    function isDrawerOpen() {
+        return YPTSidebarIsOverlay() && YPTSidebarIsOpen();
+    }
+    $('#sidebarBackdrop').on('click', function () {
+        closeLeftMenu();
+    });
+    $(document).on('keydown.sidebarDrawer', function (event) {
+        if (!isDrawerOpen() || $('.modal.in, .swal-overlay--show-modal').length) return;
+        if (event.key === 'Escape') {
+            closeLeftMenu();
+            $('#buttonMenu').trigger('focus');
+        } else if (event.key === 'Tab') {
+            var $targets = $('#buttonMenu').add($('#sidebar').find('a[href], button, input:not([type="hidden"]), [tabindex="0"]').filter(':visible'));
+            var index = $targets.index(document.activeElement);
+            if ($targets.length) {
+                event.preventDefault();
+                var next = index < 0 ? (event.shiftKey ? $targets.length - 1 : 0) :
+                    (index + (event.shiftKey ? -1 : 1) + $targets.length) % $targets.length;
+                $targets.get(next).focus();
+            }
+        }
+    });
+    // Choosing an entry in the drawer closes it; toggles and submenus keep it open.
+    $('#sidebar').on('click', 'a', function () {
+        var $link = $(this);
+        if (!isDrawerOpen() || $link.is('.openThemeOptions, .disabled') || $link.closest('.dropdown-menu').length ||
+            ($link.closest('li.navsub-toggle').length && $link.next('ul').length)) {
+            return;
+        }
+        setTimeout(function () {
+            if (isDrawerOpen()) closeLeftMenu();
+        }, 0);
+    });
+
+    // A soft shadow appears once the page scrolls under the navbar.
+    var scrolledFrame;
+    function updateScrolled() {
+        cancelAnimationFrame(scrolledFrame);
+        scrolledFrame = requestAnimationFrame(function () {
+            navbar.classList.toggle('navbarScrolled', window.scrollY > 4);
+        });
+    }
+    window.addEventListener('scroll', updateScrolled, {passive: true});
+    updateScrolled();
 });

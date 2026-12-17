@@ -117,36 +117,9 @@ $tToleranceSide = 0.2;
                     <li>
                         <hr>
                     </li>
-                    <li>
-                        <?php
-                        if (!$advancedCustomUser->disableSignOutButton) {
-                        ?>
-                            <div>
-                                <a href="#" onclick="avideoLogoff(true);" class="btn btn-default btn-block">
-                                    <?php
-                                    $userCookie = User::getUserCookieCredentials();
-                                    if ((!empty($userCookie))) {
-                                    ?>
-                                        <i class="fas fa-lock text-muted" style="opacity: 0.2;"></i>
-                                    <?php
-                                    } else {
-                                    ?>
-                                        <i class="fas fa-lock-open text-muted" style="opacity: 0.2;"></i>
-                                    <?php }
-                                    ?>
-                                    <i class="fas fa-sign-out-alt"></i>
-                                    <span class="menuLabel">
-                                        <?php echo __("Sign out"); ?>
-                                    </span>
-                                </a>
-                            </div>
-                        <?php }
-                        ?>
-
-                    </li>
                     <li id="leftMenuUser">
-                        <div class="pull-left" class="leftMenuUserImg">
-                            <img src="<?php echo User::getPhoto(); ?>" style="max-width: 55px;" class="img img-thumbnail img-responsive img-circle" />
+                        <div class="pull-left leftMenuUserImg">
+                            <img src="<?php echo User::getPhoto(); ?>" style="max-width: 55px;" class="img img-thumbnail img-responsive img-circle" alt="" />
                         </div>
                         <div class="menuLabel">
                             <strong class="text-danger hideIfCompressed"><?php echo User::getName(); ?></strong>
@@ -276,6 +249,32 @@ $tToleranceSide = 0.2;
                             </div>
                         </li>
                     <?php } ?>
+                    <?php
+                    if (!$advancedCustomUser->disableSignOutButton) {
+                    ?>
+                        <li class="sidebarSignOut">
+                            <div>
+                                <a href="#" onclick="avideoLogoff(true);" class="btn btn-default btn-block">
+                                    <?php
+                                    $userCookie = User::getUserCookieCredentials();
+                                    if ((!empty($userCookie))) {
+                                    ?>
+                                        <i class="fas fa-lock text-muted" style="opacity: 0.2;"></i>
+                                    <?php
+                                    } else {
+                                    ?>
+                                        <i class="fas fa-lock-open text-muted" style="opacity: 0.2;"></i>
+                                    <?php }
+                                    ?>
+                                    <i class="fas fa-sign-out-alt"></i>
+                                    <span class="menuLabel">
+                                        <?php echo __("Sign out"); ?>
+                                    </span>
+                                </a>
+                            </div>
+                        </li>
+                    <?php }
+                    ?>
                 <?php
                 } else {
                 ?>
@@ -748,27 +747,23 @@ $tToleranceSide = 0.2;
             ?>
         </ul>
     </div>
-    <!--
-    <div style="position: absolute; top: 55px; right:-19px;" onclick="YPTSidebarCompressToggle();">
-        <button class="btn btn-default btn-lg compressMenu" style="
-                                                                padding: 6px 3px;
-                                                                border-radius: 0 20px 20px 0;
-                                                                border-left: none;
-                                                                border-left-width: initial;
-                                                                border-left-style: none;
-                                                            ">
-            <i class="fa-solid fa-chevron-right expand" data-toggle="tooltip" title="<?php echo __('Expand Menu'); ?>" data-placement="right"></i>
-            <i class="fa-solid fa-chevron-left compress" data-toggle="tooltip" title="<?php echo __('Compress Menu'); ?>" data-placement="right"></i>
+    <div class="sidebarViewControls">
+        <button type="button" class="btn btn-default compressMenu" onclick="YPTSidebarCompressToggle();" aria-controls="sideBarContainer" aria-pressed="false" aria-label="<?php echo __('Compress Menu'); ?>" data-compress-label="<?php echo __('Compress Menu'); ?>" data-expand-label="<?php echo __('Expand Menu'); ?>" data-toggle="tooltip" title="<?php echo __('Compress Menu'); ?>" data-placement="right">
+            <i class="fa-solid fa-angles-left compress" aria-hidden="true"></i>
+            <i class="fa-solid fa-angles-right expand" aria-hidden="true"></i>
+            <span class="menuLabel compress"><?php echo __('Compress Menu'); ?></span>
+            <span class="menuLabel expand"><?php echo __('Expand Menu'); ?></span>
         </button>
     </div>
-            -->
 </div>
+<div id="sidebarBackdrop" aria-hidden="true"></div>
 <script>
     $(document).ready(function() {
         // Loop through each li in the sidebar that directly contains a .menuLabel
         $('#sideBarContainer ul.nav li').has('.menuLabel').each(function() {
             // Since the .menuLabel might not be a direct child, let's adjust the selector to find it correctly
-            var menuLabelText = $(this).find('.menuLabel').first().text().trim();
+            var $label = $(this).find('.menuLabel').first();
+            var menuLabelText = $label.text().trim();
 
             // Set the title attribute of the li to the menuLabel text
             $(this).attr('title', menuLabelText);
@@ -778,6 +773,14 @@ $tToleranceSide = 0.2;
                 container: 'body',
                 html: true,
                 placement: 'right' // Adjust the placement as needed
+            });
+            // The full menu shows the label already: hint only when it is compressed or truncated.
+            $(this).on('show.bs.tooltip', function(event) {
+                var label = $label.get(0);
+                var truncated = label && label.scrollWidth > label.clientWidth + 1;
+                if (!$('body').hasClass('compressedMenu') && !truncated) {
+                    event.preventDefault();
+                }
             });
         });
     });

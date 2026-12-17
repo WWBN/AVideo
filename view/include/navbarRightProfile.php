@@ -53,28 +53,6 @@ if (empty($advancedCustomUser->doNotShowRightProfile) && (User::isLogged() || em
 
                                 </div>
                             </li>
-                            <?php
-                            if (!$advancedCustomUser->disableSignOutButton) {
-                                ?>
-                                <li>
-                                    <a href="#" onclick="avideoLogoff(true);" >
-                                        <?php
-                                        $userCookie = User::getUserCookieCredentials();
-                                        if ((!empty($userCookie))) {
-                                            ?>
-                                            <i class="fas fa-lock text-muted" style="opacity: 0.2;"></i>
-                                            <?php
-                                        } else {
-                                            ?>
-                                            <i class="fas fa-lock-open text-muted" style="opacity: 0.2;"></i>
-                                        <?php }
-                                        ?>
-                                        <i class="fas fa-sign-out-alt"></i> <?php echo __("Sign out"); ?>
-                                    </a>
-                                </li>
-                            <?php }
-                            ?>
-
                             <li>
                                 <a href="#" onclick="avideoModalIframeFull(webSiteRootURL + 'user');return false;" style="border-radius: 4px 4px 0 0;">
                                     <span class="fa fa-user-circle"></span>
@@ -149,6 +127,27 @@ if (empty($advancedCustomUser->doNotShowRightProfile) && (User::isLogged() || em
                                     </a>
                                 </li>
                             <?php } ?>
+                            <?php
+                            if (!$advancedCustomUser->disableSignOutButton) {
+                                ?>
+                                <li class="profileSignOut">
+                                    <a href="#" onclick="avideoLogoff(true);" >
+                                        <?php
+                                        $userCookie = User::getUserCookieCredentials();
+                                        if ((!empty($userCookie))) {
+                                            ?>
+                                            <i class="fas fa-lock text-muted" style="opacity: 0.2;"></i>
+                                            <?php
+                                        } else {
+                                            ?>
+                                            <i class="fas fa-lock-open text-muted" style="opacity: 0.2;"></i>
+                                        <?php }
+                                        ?>
+                                        <i class="fas fa-sign-out-alt"></i> <?php echo __("Sign out"); ?>
+                                    </a>
+                                </li>
+                            <?php }
+                            ?>
 
                         </ul>
                         <?php

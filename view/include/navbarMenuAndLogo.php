@@ -1,17 +1,13 @@
 <li>
     <ul class="left-side">
-        <li style="max-width: 80px; max-height: 35px;">
+        <li>
             <div class="btn-group justified">
                 <button type="button" id="menuBackButton" class="btn btn-default" onclick="window.history.back();" data-toggle="tooltip" title="<?php echo __('Back'); ?>" data-placement="bottom">
                     <i class="fa-solid fa-chevron-left"></i>
                 </button>
                 <?php
-                echo getHamburgerButton('buttonMenu', 'x', 'class="btn btn-default pull-left hamburger"  data-toggle="tooltip"  title="' . __("Main Menu") . '" data-placement="bottom"');
+                echo getHamburgerButton('buttonMenu', 4, 'class="btn btn-default pull-left hamburger" aria-controls="sidebar" aria-expanded="false" aria-label="' . __("Main Menu") . '" data-toggle="tooltip" title="' . __("Main Menu") . '" data-placement="bottom"');
                 ?>
-                <button type="button" class="btn btn-default compressMenu" onclick="YPTSidebarCompressToggle();">
-                    <i class="fa-solid fa-compress compress" data-toggle="tooltip" title="<?php echo __('Compress Menu'); ?>" data-placement="bottom"></i>
-                    <i class="fa-solid fa-expand expand" data-toggle="tooltip" title="<?php echo __('Expand Menu'); ?>" data-placement="bottom"></i>
-                </button>
                 <?php
                 if ($advancedCustom->disableNavBarInsideIframe) {
                 ?>
