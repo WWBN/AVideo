@@ -1564,22 +1564,177 @@ body.pwa #mainNavBar #menuBackButton {
     transform: scale(.94);
 }
 
-/* Profile menu: same entry rules as the sidebar, sign out set apart at the end */
-#rightProfileBtnGroup > .dropdown-menu > li:first-child strong.text-danger {
-    color: inherit;
+/* Profile menu: identity card, icon tiles, entries entering one after the other
+   (--profile-i set by navbarRightProfile.php), sign out set apart at the end.
+   Plugins add plain <li><a><i></i> Label</a></li> entries, so only that shape is styled. */
+#mainNavBar #rightProfileBtnGroup > .profileMenu {
+    color: var(--navbar-menu-text, inherit);
+    max-height: calc(100dvh - var(--navbar-height, 56px) - 16px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transform-origin: top right;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, .18), 0 2px 8px rgba(0, 0, 0, .08);
 }
-#rightProfileBtnGroup > .dropdown-menu > li > a > [class*="fa-"]:not(.text-muted) + [class*="fa-"] {
+#mainNavBar #rightProfileBtnGroup .openThemeOptionsUL {
+    position: static;
+    float: none;
+    width: 100%;
+    max-width: none;
+    max-height: 280px;
+    margin: 4px 0 8px;
+    overflow: auto;
+    color: inherit;
+    box-shadow: none;
+}
+body:has(#rightProfileBtnGroup.open) #showThemeIframeDiv {
+    width: min(400px, calc(100% - 16px));
+    margin-left: 0;
+    transform: translateX(-50%);
+}
+@media (max-width: 991px) {
+    body:has(#rightProfileBtnGroup.open) #showThemeIframeDiv {
+        display: none !important; /* The plugin's inline preview otherwise covers the profile controls. */
+    }
+}
+#mainNavBar #rightProfileBtnGroup.open > .profileMenu {
+    animation: profileMenuIn .28s cubic-bezier(.2, .9, .3, 1.15) both;
+}
+#mainNavBar #rightProfileBtnGroup.profileMenuClosing > .profileMenu {
+    animation: profileMenuOut .18s ease-in both;
+}
+#mainNavBar #rightProfileBtnGroup.open:not(.profileMenuClosing) > .profileMenu > li {
+    animation: profileItemIn .32s cubic-bezier(.2, .8, .2, 1) both;
+    animation-delay: calc(var(--profile-i, 0) * 22ms + 40ms);
+}
+@keyframes profileMenuIn {
+    from { opacity: 0; transform: translateY(-8px) scale(.94); }
+    to { opacity: 1; transform: none; }
+}
+@keyframes profileMenuOut {
+    to { opacity: 0; transform: translateY(-6px) scale(.96); }
+}
+@keyframes profileItemIn {
+    from { opacity: 0; transform: translateX(10px); }
+    to { opacity: 1; transform: none; }
+}
+
+#mainNavBar #rightProfileBtnGroup .profileMenuHeader {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 6px;
+    padding: 14px 12px;
+    overflow: hidden;
+    border-radius: 10px;
+    background: linear-gradient(135deg,
+        color-mix(in srgb, var(--navbar-primary, currentColor) 18%, transparent),
+        color-mix(in srgb, var(--navbar-primary, currentColor) 4%, transparent));
+}
+/* A light sweep across the card each time the menu opens */
+#mainNavBar #rightProfileBtnGroup .profileMenuHeader::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .28) 50%, transparent 65%);
+    transform: translateX(-100%);
+    pointer-events: none;
+}
+#mainNavBar #rightProfileBtnGroup.open:not(.profileMenuClosing) .profileMenuHeader::after {
+    animation: profileHeaderSweep .9s ease .25s both;
+}
+@keyframes profileHeaderSweep {
+    to { transform: translateX(100%); }
+}
+#mainNavBar #rightProfileBtnGroup .profileMenuAvatar {
+    flex: 0 0 48px;
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--navbar-primary, currentColor) 45%, transparent), 0 4px 12px rgba(0, 0, 0, .18);
+}
+#mainNavBar #rightProfileBtnGroup .profileMenuIdentity {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.3;
+}
+#mainNavBar #rightProfileBtnGroup .profileMenuName,
+#mainNavBar #rightProfileBtnGroup .profileMenuEmail {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+#mainNavBar #rightProfileBtnGroup .profileMenuName {
+    font-size: 15px;
+    font-weight: 600;
+}
+#mainNavBar #rightProfileBtnGroup .profileMenuEmail {
+    font-size: 12px;
+    opacity: .72;
+}
+#mainNavBar #rightProfileBtnGroup .profileMenuEmail:empty {
     display: none;
 }
-#rightProfileBtnGroup > .dropdown-menu > li > a > .text-muted[class*="fa-"] {
+
+#mainNavBar #rightProfileBtnGroup > .profileMenu li > a {
+    padding: 7px 10px;
+    min-height: 38px;
+    color: inherit;
+    transition: background-color .15s ease, color .15s ease;
+}
+#mainNavBar #rightProfileBtnGroup > .profileMenu li > a:is(:hover, :focus),
+#mainNavBar #rightProfileBtnGroup .openThemeOptionsUL > li.active > a {
+    color: inherit;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+}
+#mainNavBar #rightProfileBtnGroup > .profileMenu > li > a > :is(i, svg, .fa, .fas, .far, .fa-solid, .fa-regular):not(.text-muted) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    font-size: 15px;
+    border-radius: 9px;
+    background: color-mix(in srgb, currentColor 7%, transparent);
+    transition: background-color .18s ease, color .18s ease, transform .18s ease;
+}
+/* Keep the icon and label together on the menu's contrasting foreground. */
+#mainNavBar #rightProfileBtnGroup > .profileMenu > li > a:is(:hover, :focus-visible) > :is(i, svg, .fa, .fas, .far, .fa-solid, .fa-regular):not(.text-muted) {
+    background: color-mix(in srgb, currentColor 15%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--navbar-primary, currentColor) 50%, transparent);
+    transform: scale(1.08) rotate(-6deg);
+}
+/* Entries with two icons (My videos) keep only the first one */
+#mainNavBar #rightProfileBtnGroup > .profileMenu > li > a > [class*="fa-"]:not(.text-muted) + [class*="fa-"] {
+    display: none;
+}
+#mainNavBar #rightProfileBtnGroup > .profileMenu > li > a > .text-muted[class*="fa-"] {
     order: 3;
     margin-left: auto;
     font-size: 13px;
 }
-#rightProfileBtnGroup > .dropdown-menu > li.profileSignOut {
+#mainNavBar #rightProfileBtnGroup > .profileMenu > li.profileSignOut {
     margin-top: 6px;
     padding-top: 6px;
     border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+#mainNavBar #rightProfileBtnGroup > .profileMenu > li.profileSignOut > a {
+    color: inherit;
+}
+#mainNavBar #rightProfileBtnGroup > .profileMenu > li.profileSignOut > a:is(:hover, :focus-visible) {
+    color: inherit;
+    background: color-mix(in srgb, var(--navbar-danger, currentColor) 10%, transparent);
+}
+#mainNavBar #rightProfileBtnGroup > .profileMenu > li.profileSignOut > a > :is(i, .fas):not(.text-muted) {
+    background: color-mix(in srgb, var(--navbar-danger, currentColor) 12%, transparent);
+}
+#mainNavBar #rightProfileBtnGroup > .profileMenu > li.profileSignOut > a:is(:hover, :focus-visible) > :is(i, .fas):not(.text-muted) {
+    color: inherit;
+    background: color-mix(in srgb, var(--navbar-danger, currentColor) 20%, transparent);
+    transform: translateX(3px);
 }
 
 /* Menus open with a short drop; the profile menu keeps its own animation */
@@ -1607,9 +1762,15 @@ body.pwa #mainNavBar #menuBackButton {
     #mainNavBar .btn > [class*="fa-"],
     #mainNavBar #mainNavbarLogo,
     #mainNavBar #rightProfileButton img,
-    #mainNavBar .open > .dropdown-menu {
+    #mainNavBar .open > .dropdown-menu,
+    #mainNavBar #rightProfileBtnGroup .profileMenu,
+    #mainNavBar #rightProfileBtnGroup .profileMenu *,
+    #mainNavBar #rightProfileBtnGroup .profileMenuHeader::after {
         animation: none !important;
         transition: none !important;
+    }
+    #mainNavBar #rightProfileBtnGroup .profileMenu > li > a > * {
+        transform: none !important;
     }
     #sideBarContainer li > a:hover > [class*="fa-"],
     #sideBarContainer li .btn:hover > [class*="fa-"],

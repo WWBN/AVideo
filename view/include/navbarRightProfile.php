@@ -15,42 +15,76 @@ if (empty($advancedCustomUser->doNotShowRightProfile) && (User::isLogged() || em
                     <?php
                     if (User::isLogged()) {
                         ?>
-                        <button type="button" class="btn btn-default dropdown-toggle navbar-btn pull-left btn-circle"  id="rightProfileButton" style="padding:0;" onclick="toogleRightProfile();">
+                        <button type="button" class="btn btn-default dropdown-toggle navbar-btn pull-left btn-circle"  id="rightProfileButton" style="padding:0;" aria-haspopup="true" aria-expanded="false" onclick="toogleRightProfile();">
                             <img src="<?php echo User::getPhoto(); ?>"
                                  style="width: 32px; height: 32px; max-width: 32px;"
                                  class="img img-responsive img-circle" alt="User Photo"
                                  />
                         </button>
                         <script>
-                            function toogleRightProfile() {
-                                if ($('#rightProfileBtnGroup').hasClass('open')) {
-                                    $('#rightProfileButton').removeClass('glowBox');
-
-                                    $('#rightProfileBtnGroup .dropdown-menu').removeClass('animate__bounceInRight');
-                                    $('#rightProfileBtnGroup .dropdown-menu').addClass('animate__bounceOutRight');
-                                    setTimeout(function () {
-                                        $('#rightProfileBtnGroup').removeClass('open');
-                                        $('#rightProfileButton').attr('aria-expanded', false);
-                                    }, 500);
+                            var rightProfileCloseTimer;
+                            function toogleRightProfile(forceClose) {
+                                var $group = $('#rightProfileBtnGroup');
+                                if ((!$group.hasClass('open') || $group.hasClass('profileMenuClosing')) && forceClose !== true) {
+                                    clearTimeout(rightProfileCloseTimer);
+                                    $group.find('.openThemeOptionsUL').hide();
+                                    $('#showThemeIframeDiv').stop(true, true).hide();
+                                    // Entries enter one after the other (navbar.css .profileMenu)
+                                    $group.find('.profileMenu > li').each(function (index) {
+                                        this.style.setProperty('--profile-i', Math.min(index, 15));
+                                    });
+                                    $group.removeClass('profileMenuClosing').addClass('open');
+                                    $('#rightProfileButton').attr('aria-expanded', 'true').focus();
+                                    return;
+                                }
+                                if (!$group.hasClass('open') || $group.hasClass('profileMenuClosing')) {
+                                    return;
+                                }
+                                $group.addClass('profileMenuClosing');
+                                $('#rightProfileButton').attr('aria-expanded', 'false');
+                                var finishClose = function () {
+                                    $group.removeClass('open profileMenuClosing');
+                                    $group.find('.openThemeOptionsUL').hide();
+                                    $('#showThemeIframeDiv').stop(true, true).hide();
+                                };
+                                if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                                    finishClose();
                                 } else {
-                                    $('#rightProfileButton').addClass('glowBox');
-                                    $('#rightProfileBtnGroup .dropdown-menu').removeClass('animate__bounceOutRight');
-                                    $('#rightProfileBtnGroup .dropdown-menu').addClass('animate__bounceInRight');
-                                    $('#rightProfileBtnGroup').addClass('open');
-                                    $('#rightProfileButton').attr('aria-expanded', true).focus();
+                                    rightProfileCloseTimer = setTimeout(finishClose, 180);
                                 }
                             }
+                            $(function () {
+                                var $menu = $('#rightProfileBtnGroup > .profileMenu');
+                                $menu.find('.openThemeOptions, .openThemeOptionsSub').attr('tabindex', '0');
+                                // Theme entries stop propagation in the plugin; handle their selection here too.
+                                $menu.find('.openThemeOptionsSub').on('click.rightProfile', function () {
+                                    toogleRightProfile(true);
+                                }).on('mouseover.rightProfile', function () {
+                                    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                                        $('#showThemeIframeDiv').stop(true, true);
+                                    }
+                                });
+                            });
+                            $(document).on('click.rightProfile', function (event) {
+                                var $target = $(event.target);
+                                if (!$target.closest('#rightProfileBtnGroup').length || $target.closest('#rightProfileBtnGroup .profileMenu a').length) {
+                                    toogleRightProfile(true);
+                                }
+                            });
+                            $(document).on('keydown.rightProfile', function (event) {
+                                if (event.key === 'Escape' && $('#rightProfileBtnGroup').hasClass('open')) {
+                                    toogleRightProfile(true);
+                                    $('#rightProfileButton').focus();
+                                }
+                            });
                         </script>
                         <?php echo '<!-- navbar line ' . __LINE__ . '-->'; ?>
-                        <ul class="dropdown-menu dropdown-menu-right <?php echo getCSSAnimationClassAndStyle('animate__bounceInRight', 'rightProfileButton', 0); ?> overflow:visible;" >
-                            <li style="padding: 10px 10px 0 10px; min-height: 60px;" class="clearfix">
-                                <img src="<?php echo User::getPhoto(); ?>" style="max-width: 50px; max-height: 50px; margin: 0 5px 0 0;"  class="img img-responsive img-circle pull-left" alt="User Photo"/>
-                                <div  class="pull-left"  >
-                                    <strong class="text-danger"><?php echo User::getNameIdentification(); ?></strong>
-                                    <div style="white-space: nowrap;
-                                         overflow: hidden;
-                                         text-overflow: ellipsis; margin: 0 5px;"><small><?php echo User::getMail(); ?></small></div>
-
+                        <ul class="dropdown-menu dropdown-menu-right profileMenu">
+                            <li class="profileMenuHeader">
+                                <img src="<?php echo User::getPhoto(); ?>" class="img img-circle profileMenuAvatar" alt="User Photo"/>
+                                <div class="profileMenuIdentity">
+                                    <strong class="profileMenuName"><?php echo User::getNameIdentification(); ?></strong>
+                                    <small class="profileMenuEmail"><?php echo User::getMail(); ?></small>
                                 </div>
                             </li>
                             <li>

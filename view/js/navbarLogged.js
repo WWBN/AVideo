@@ -639,6 +639,9 @@ $(function () {
         }
         var foreground = probeColor('btn btn-primary', 'color');
         var bodyColor = getComputedStyle(document.body).color;
+        var menuColor = probeColor('dropdown-menu', 'color');
+        var menuBackground = probeColor('dropdown-menu');
+        navbar.style.setProperty('--navbar-menu-text', brightness(menuBackground) < 128 && brightness(foreground) > brightness(menuColor) ? foreground : menuColor);
         var background = getComputedStyle(sidebar).backgroundColor;
         sidebar.style.setProperty('--sidebar-text', brightness(background) < 128 && brightness(foreground) > brightness(bodyColor) ? foreground : bodyColor);
         var navbarBackground = getComputedStyle(navbar).backgroundColor;
