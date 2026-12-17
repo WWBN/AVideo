@@ -88,6 +88,7 @@
 
     function setBusy($card, busy) {
         $card.find('.avideoAgeGate-btn-primary').prop('disabled', !!busy);
+        $card.find('[data-age-gate-didit]').prop('disabled', !!busy);
         if (typeof modal === 'undefined') {
             return;
         }
@@ -106,15 +107,33 @@
             data: data,
             dataType: 'json'
         }).done(function (response) {
-            if (response && response.status === 'verified') {
+            if (response && response.error) {
+                showError($card, response.msg || $card.data('msg-error'));
+            } else if (response && response.status === 'verified') {
                 verified($card);
+                if ($card.data('method') === 'didit') {
+                    location.reload();
+                }
+            } else if ($card.data('method') === 'didit' && response && response.status === 'denied') {
+                // The ID showed an age below the minimum: the notice says when a new check is possible.
+                $card.find('.avideoAgeGate-denied-notice').text(response.msg || '');
+                showDenied($card);
+            } else if ($card.data('method') === 'didit') {
+                $card.find('.avideoAgeGate-progress').text((response && response.msg) || '');
+                if (data.action === 'start' && response && response.url) {
+                    // The server returns only the hosted Didit origin. Keep the same tab to avoid popup blockers.
+                    var target = new URL(response.url);
+                    if (target.origin === 'https://verify.didit.me' && !target.username && !target.password) {
+                        window.location.assign(target.href);
+                    }
+                }
             } else if (response && response.status === 'denied') {
                 showDenied($card);
             } else {
                 showError($card, (response && response.msg) ? response.msg : $card.data('msg-error'));
             }
-        }).fail(function () {
-            showError($card, $card.data('msg-error'));
+        }).fail(function (xhr) {
+            showError($card, (xhr.responseJSON && xhr.responseJSON.msg) || $card.data('msg-error'));
         }).always(function () {
             setBusy($card, false);
         });
@@ -173,6 +192,13 @@
     $(document).on('click', '[data-age-gate-confirm]', function (event) {
         event.preventDefault();
         send($(this).closest('.avideoAgeGate-card'), {confirm: 1});
+    });
+
+    $(document).on('click', '[data-age-gate-didit]', function (event) {
+        event.preventDefault();
+        var $card = $(this).closest('.avideoAgeGate-card');
+        showError($card, '');
+        send($card, {action: $(this).attr('data-age-gate-didit'), globalToken: $card.attr('data-token'), returnTo: window.location.pathname + window.location.search});
     });
 
     $(document).on('click', '[data-age-gate-cancel]', function (event) {

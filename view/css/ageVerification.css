@@ -423,3 +423,6 @@ img[src*="ageGate=1"] {
     left: 12px;
     transform: none;
 }
+/* Shared step list for hosted age checks; inherits the card's light/dark palette. */
+.avideoAgeGate-steps { text-align: left; padding-inline-start: 1.5em; line-height: 1.6; }
+.avideoAgeGate-progress { min-height: 1.5em; }

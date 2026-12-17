@@ -21,7 +21,7 @@ function getDangerousPluginSettings()
         'Cache' => ['cacheDir'],
         'CDN' => ['storage_hostname'],
         'CloneSite' => ['cloneSiteURL', 'cloneSiteSSHIP', 'cloneSiteSSHUser', 'cloneSiteSSHPort'],
-        'CustomizeAdvanced' => ['ffmpegParameters', 'encoderNetwork'],
+        'CustomizeAdvanced' => ['ffmpegParameters', 'encoderNetwork', 'ageVerificationDiditLiveWebhookURL'],
         'DiscordNotify' => ['webhook_url'],
         'FTP_Storage' => ['hostname', 'path', 'endpoint'],
         'Live' => ['server', 'playerServer', 'stats', 'controlURL', 'controlServer', 'restreamerURL', 'restreamStandAloneFFMPEG', 'hls_path'],

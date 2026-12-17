@@ -49,7 +49,7 @@ try {
         }
     }
     $pluginDO = applyAdminPluginValues($pluginDO, $_POST, $fields, $pluginDB['name'] ?? $pluginName);
-    $json = json_encode($pluginDO, JSON_THROW_ON_ERROR);
+    $json = Plugin::encryptIfNeed(json_encode($pluginDO, JSON_THROW_ON_ERROR));
     $p = new Plugin($pluginDB['id']);
     $p->setObject_data(addcslashes($json, '\\'));
     $obj->save = $p->save();

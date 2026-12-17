@@ -27,6 +27,7 @@ class AgeVerification
     const METHOD_BIRTHDATE = 'birthdate';
     const METHOD_CONFIRM = 'confirm';
     const METHOD_LOGIN = 'login';
+    const METHOD_DIDIT = 'didit';
 
     const STATUS_VERIFIED = 'verified';
     const STATUS_REQUIRED = 'required';
@@ -115,6 +116,7 @@ class AgeVerification
         $settings->rememberDays = self::DEFAULT_REMEMBER_DAYS;
         $settings->message = '';
         $settings->exitURL = '';
+        $settings->diditEnabled = false;
         return $settings;
     }
 
@@ -137,9 +139,16 @@ class AgeVerification
         if (in_array($method, [self::METHOD_BIRTHDATE, self::METHOD_CONFIRM, self::METHOD_LOGIN], true)) {
             $settings->method = $method;
         }
+        if (!empty($obj->ageVerificationDiditEnabled)) {
+            $settings->method = self::METHOD_DIDIT;
+            $settings->diditEnabled = true;
+        }
         $minimumAge = intval(self::getSettingValue($obj, 'ageVerificationMinimumAge'));
         if ($minimumAge > 0 && $minimumAge < self::MAXIMUM_AGE_IN_YEARS) {
             $settings->minimumAge = $minimumAge;
+        }
+        if ($settings->method === self::METHOD_DIDIT) {
+            $settings->minimumAge = max(18, $settings->minimumAge);
         }
         $rememberDays = self::getSettingValue($obj, 'ageVerificationRememberDays');
         if (is_numeric($rememberDays) && intval($rememberDays) >= 0) {
@@ -242,6 +251,11 @@ class AgeVerification
         }
         if (User::isAdmin()) {
             return self::STATUS_VERIFIED;
+        }
+        if ($settings->method === self::METHOD_DIDIT) {
+            global $global;
+            require_once $global['systemRootPath'] . 'plugin/CustomizeAdvanced/AgeVerificationDidit.php';
+            return AgeVerificationDidit::getStatus();
         }
         if (User::isLogged()) {
             $age = self::calculateAge(User::getBirthIfIsSet());
@@ -468,6 +482,9 @@ class AgeVerification
         $settings = self::getSettings();
         $context = [$settings->mode, $settings->method, $settings->minimumAge, $settings->rememberDays,
             $settings->message, $settings->exitURL, self::getRestrictedCategoriesIds()];
+        if ($settings->method === self::METHOD_DIDIT) {
+            $context[] = !empty(AVideoPlugin::getDataObjectIfEnabled('CustomizeAdvanced')->ageVerificationDiditSandbox);
+        }
         return '_av' . self::getStatus() . '_' . md5(json_encode($context))
             . (self::$includeRestrictedInListings ? 'i' : '')
             . (self::$blurThumbnailsInJson ? 'b' : '')
@@ -672,7 +689,11 @@ class AgeVerification
             'status' => $status,
             'clientOnly' => $clientOnly,
             'askBirthDate' => $askBirthDate,
-            'needsLogin' => $method === self::METHOD_LOGIN && !$isLogged,
+            'needsLogin' => in_array($method, [self::METHOD_LOGIN, self::METHOD_DIDIT], true) && !$isLogged,
+            'didit' => $method === self::METHOD_DIDIT,
+            'diditSandbox' => $method === self::METHOD_DIDIT && !empty(AVideoPlugin::getDataObjectIfEnabled('CustomizeAdvanced')->ageVerificationDiditSandbox),
+            // The default lifetime includes cacheExpirationTime(), so cached cards keep a usable token.
+            'token' => $method === self::METHOD_DIDIT ? getToken() : '',
             'isLogged' => $isLogged,
             'subtitle' => '',
             'message' => '',
@@ -693,6 +714,17 @@ class AgeVerification
             $data['message'] = $settings->message;
         } else {
             $data['message'] = self::getDefaultMessage($context, $minimumAge);
+        }
+        if ($method === self::METHOD_DIDIT) {
+            global $global;
+            $data['endpoint'] = $global['webSiteRootURL'] . 'plugin/CustomizeAdvanced/didit.json.php';
+            if (empty($settings->message)) {
+                $data['message'] = sprintf(__('You must be %d or older to view this content. Sign in, verify your age with a secure ID check, and return here to continue. Your verification result is saved to your account.'), $minimumAge);
+            }
+            if ($status === self::STATUS_DENIED && $isLogged) {
+                require_once $global['systemRootPath'] . 'plugin/CustomizeAdvanced/AgeVerificationDidit.php';
+                $data['deniedNotice'] = AgeVerificationDidit::getDeniedNotice();
+            }
         }
         if (isset($options['minimumAge'])) {
             $data['minimumAge'] = intval($options['minimumAge']);
@@ -914,7 +946,7 @@ class AgeVerification
             return true;
         }
         $script = isset($_SERVER['SCRIPT_FILENAME']) ? basename($_SERVER['SCRIPT_FILENAME']) : '';
-        $pages = ['user.php', 'signUp.php', 'userSignUp.php', 'userRecoverPass.php', 'recoverPass.php', 'userConfirmEmail.php', 'userVerifyEmail.php', 'help.php', 'about.php'];
+        $pages = ['user.php', 'signUp.php', 'userSignUp.php', 'userRecoverPass.php', 'recoverPass.php', 'userConfirmEmail.php', 'userVerifyEmail.php', 'help.php', 'about.php', 'diditReturn.php'];
         return in_array($script, $pages, true);
     }
 
@@ -957,6 +989,10 @@ class AgeVerification
             return $response;
         }
         $settings = self::getSettings();
+        if ($settings->method === self::METHOD_DIDIT) {
+            $response['msg'] = __('Please use the secure ID check to verify your age.');
+            return $response;
+        }
         $isLogged = User::isLogged();
         if ($settings->method === self::METHOD_LOGIN && !$isLogged) {
             $response['msg'] = __('Sign in to confirm your age.');

@@ -21,6 +21,7 @@ $_ageGateCancelable = $ageGate['context'] === AgeVerification::CONTEXT_KIDS || !
      data-minimum-age="<?php echo intval($ageGate['minimumAge']); ?>"
      data-client-only="<?php echo empty($ageGate['clientOnly']) ? '0' : '1'; ?>"
      data-endpoint="<?php echo $_ageGateEsc($ageGate['endpoint']); ?>"
+     data-token="<?php echo $_ageGateEsc($ageGate['token'] ?? ''); ?>"
      data-msg-invalid="<?php echo $_ageGateEsc(__('Please enter a valid date of birth.')); ?>"
      data-msg-error="<?php echo $_ageGateEsc(__('Something went wrong. Please try again.')); ?>">
 
@@ -51,6 +52,30 @@ $_ageGateCancelable = $ageGate['context'] === AgeVerification::CONTEXT_KIDS || !
                 <?php echo __("Don't have an account?"); ?>
                 <a href="<?php echo $_ageGateEsc($ageGate['signUpURL']); ?>"><?php echo __('Sign up'); ?></a>
             </p>
+        <?php } elseif (!empty($ageGate['didit'])) { ?>
+            <?php if (!empty($ageGate['diditSandbox'])) { ?>
+                <p class="avideoAgeGate-hint"><?php echo __('Test environment — no real age verification is performed.'); ?></p>
+            <?php } ?>
+            <ol class="avideoAgeGate-steps">
+                <li><?php echo __('Have a government-issued photo ID ready.'); ?></li>
+                <li><?php echo __('Continue to the secure ID check and follow the steps.'); ?></li>
+                <li><?php echo __('Return here and check the result to unlock this account.'); ?></li>
+            </ol>
+            <div class="avideoAgeGate-error" role="alert" aria-live="assertive" hidden></div>
+            <p class="avideoAgeGate-progress" role="status" aria-live="polite"></p>
+            <div class="avideoAgeGate-actions">
+                <button type="button" class="avideoAgeGate-btn avideoAgeGate-btn-primary" data-age-gate-didit="start">
+                    <i class="fas fa-shield-alt" aria-hidden="true"></i> <?php echo __('Verify my age'); ?>
+                </button>
+                <button type="button" class="avideoAgeGate-btn avideoAgeGate-btn-secondary" data-age-gate-didit="status">
+                    <?php echo __('I have finished — check my result'); ?>
+                </button>
+                <?php if ($_ageGateCancelable) { ?>
+                    <button type="button" class="avideoAgeGate-btn avideoAgeGate-btn-secondary" data-age-gate-cancel><?php echo __('Cancel'); ?></button>
+                <?php } else { ?>
+                    <a href="<?php echo $_ageGateEsc($ageGate['exitURL']); ?>" class="avideoAgeGate-btn avideoAgeGate-btn-secondary"><?php echo __('Leave'); ?></a>
+                <?php } ?>
+            </div>
         <?php } elseif (!empty($ageGate['askBirthDate'])) { ?>
             <form class="avideoAgeGate-form" novalidate>
                 <fieldset>
@@ -122,7 +147,9 @@ $_ageGateCancelable = $ageGate['context'] === AgeVerification::CONTEXT_KIDS || !
         <p class="avideoAgeGate-legal">
             <i class="fas fa-shield-alt" aria-hidden="true"></i>
             <?php
-            if (!empty($ageGate['clientOnly'])) {
+            if (!empty($ageGate['didit'])) {
+                echo __('A verification partner checks your ID. This site saves only the result, never your document or selfie. Access remains locked while the check is incomplete or in review.');
+            } elseif (!empty($ageGate['clientOnly'])) {
                 echo __('Your date of birth is used only on this device to check your age.');
             } elseif (!empty($ageGate['isLogged']) && !empty($ageGate['askBirthDate'])) {
                 echo __('Your date of birth is saved in your profile so we do not ask again.');
@@ -147,6 +174,9 @@ $_ageGateCancelable = $ageGate['context'] === AgeVerification::CONTEXT_KIDS || !
             }
             ?>
         </p>
+        <?php if (!empty($ageGate['didit'])) { ?>
+            <p class="avideoAgeGate-hint avideoAgeGate-denied-notice" role="status" aria-live="polite"><?php echo $_ageGateEsc($ageGate['deniedNotice'] ?? ''); ?></p>
+        <?php } ?>
         <div class="avideoAgeGate-actions">
             <?php if ($_ageGateCancelable) { ?>
                 <button type="button" class="avideoAgeGate-btn avideoAgeGate-btn-primary" data-age-gate-cancel>

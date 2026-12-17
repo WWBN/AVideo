@@ -31,12 +31,16 @@ class CustomizeAdvanced extends PluginAbstract {
         return "CustomizeAdvanced";
     }
 
+    public function getPluginMenu() {
+        return '<button onclick="avideoModalIframeLarge(webSiteRootURL+\'plugin/CustomizeAdvanced/diditConfiguration.php\')" class="btn btn-default btn-sm btn-xs btn-block"><i class="fas fa-id-card"></i> ' . __('Didit age verification setup') . '</button>';
+    }
+
     public function getUUID() {
         return "55a4fa56-8a30-48d4-a0fb-8aa6b3f69033";
     }
 
     public function getPluginVersion() {
-        return "1.0";
+        return "1.2";
     }
 
     public static function getDataObjectDeprecated() {
@@ -390,11 +394,30 @@ class CustomizeAdvanced extends PluginAbstract {
         $obj->ageVerificationMethod = $o;
         self::addDataObjectHelper('ageVerificationMethod', 'Age verification method', 'Date of birth: the viewer selects day, month and year. Confirmation button: the viewer clicks "I am 18 or older". Sign in: the viewer must sign in and have a birth date in the profile. A signed-in viewer with a birth date in the profile is always checked with that date. These are self-declarations; some countries require a real identity check for adult content.');
 
+        $obj->ageVerificationDiditEnabled = false;
+        self::addDataObjectHelper('ageVerificationDiditEnabled', 'Use Didit age verification', 'Replaces the native age check. Viewers must sign in, then verify a government-issued ID with Didit. Profile birth dates and old browser confirmations do not unlock Didit mode. Configure the API key and workflow before enabling. Age verification must also be set to Whole site or restricted categories.');
+        $obj->ageVerificationDiditAPIKey = (object) ['type' => 'encrypted', 'value' => ''];
+        self::addDataObjectHelper('ageVerificationDiditAPIKey', 'Sandbox API key', 'Keep this Sandbox key saved for testing. Required: Sessions Write and Decisions Read. Optional Webhooks Write enables automatic webhook setup. Never use Sandbox approvals to admit real visitors.');
+        $obj->ageVerificationDiditWorkflow = '';
+        self::addDataObjectHelper('ageVerificationDiditWorkflow', 'Sandbox workflow ID', 'Copy the Sandbox workflow UUID. Require ID verification and minimum age 18 or your higher site minimum. Return the date of birth; withhold unnecessary identity fields.');
+        $obj->ageVerificationDiditWebhookSecret = (object) ['type' => 'encrypted', 'value' => ''];
+        self::addDataObjectHelper('ageVerificationDiditWebhookSecret', 'Sandbox webhook signing secret', 'Use the Sandbox destination signing secret, not the API key. Automatic setup saves it encrypted.');
+        $obj->ageVerificationDiditLiveAPIKey = (object) ['type' => 'encrypted', 'value' => ''];
+        self::addDataObjectHelper('ageVerificationDiditLiveAPIKey', 'Live API key', 'Stored separately from Sandbox. Required: Sessions Write and Decisions Read. Add Webhooks Write only if you want automatic webhook setup. This key is never sent to viewers.');
+        $obj->ageVerificationDiditLiveWorkflow = '';
+        self::addDataObjectHelper('ageVerificationDiditLiveWorkflow', 'Live workflow ID', 'Use a published Live document-verification workflow with the same age policy. A Sandbox workflow cannot be used with a Live key.');
+        $obj->ageVerificationDiditLiveWebhookSecret = (object) ['type' => 'encrypted', 'value' => ''];
+        self::addDataObjectHelper('ageVerificationDiditLiveWebhookSecret', 'Live webhook signing secret', 'Secret for the Live destination. Automatic setup saves a full returned secret encrypted. Sandbox and Live secrets are independent.');
+        $obj->ageVerificationDiditLiveWebhookURL = '';
+        self::addDataObjectHelper('ageVerificationDiditLiveWebhookURL', 'Live webhook URL', 'Public HTTPS address of the site that will process Live results, ending in /plugin/CustomizeAdvanced/diditWebhook.php. Leave blank to use this site. Save before automatic setup.');
+        $obj->ageVerificationDiditSandbox = true;
+        self::addDataObjectHelper('ageVerificationDiditSandbox', 'Use Sandbox for age checks', 'On: use the saved Sandbox credentials. Off: use the separately saved Live credentials. Switching never deletes either key. Keep On during local tests; complete the deployment review before using Live.');
+
         $obj->ageVerificationMinimumAge = AgeVerification::DEFAULT_MINIMUM_AGE;
         self::addDataObjectHelper('ageVerificationMinimumAge', 'Age verification minimum age', 'Minimum age, in years, to view the age-restricted content');
 
         $obj->ageVerificationRememberDays = AgeVerification::DEFAULT_REMEMBER_DAYS;
-        self::addDataObjectHelper('ageVerificationRememberDays', 'Remember the age verification for (days)', 'How many days the browser remembers the answer. 0 asks again every time the browser is opened');
+        self::addDataObjectHelper('ageVerificationRememberDays', 'Remember the age verification for (days)', 'Native mode remembers the browser answer for this many days; 0 uses a browser-session cookie. Completed Didit approvals are saved permanently to the user account and work across browsers and devices without periodic paid checks. This duration still applies when a Didit check shows an age below the minimum (at least one day; afterwards the viewer can check again, for example after a birthday). An unreadable or invalid ID can be retried after one minute, with at most three checks per account in 24 hours. The duration remains part of the existing verification policy. Documents and selfies are never stored by AVideo.');
 
         $o = new stdClass();
         $o->type = "textarea";

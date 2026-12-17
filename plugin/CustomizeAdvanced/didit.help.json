@@ -1,0 +1,7 @@
+[
+  {"element":"#didit-connection","intro":"Enter the API key and enable Didit. Keep Test mode (Sandbox) on while testing. The eye button reveals a saved key only when you request it."},
+  {"element":"#didit-advanced > summary","intro":"Open Connection and optional settings for the workflow ID, webhooks, minimum age and where to ask. An existing workflow is kept; first-time setup requires its ID."},
+  {"element":".didit-save","intro":"Save applies both environments together. Approvals stay on the user account permanently, across browsers and devices, without a periodic paid recheck. An administrator or a changed policy can require a new check."},
+  {"element":"#didit-account-admin > summary","intro":"Open this section to inspect an account or require a new check, approve manually or block it. Each change records the administrator, reason and time."},
+  {"element":"#didit-setup-help > summary","intro":"Find setup steps and the full guide here. Review privacy, provider-session retention and deployment requirements before using Live."}
+]

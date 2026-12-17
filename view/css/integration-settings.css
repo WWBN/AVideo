@@ -1,0 +1,209 @@
+/* Integration settings: Bootstrap supplies surfaces, accent and text colors in every theme. */
+.integration-workspace {
+    --integration-border: rgba(128, 128, 128, .2);
+    --integration-tint: rgba(128, 128, 128, .045);
+    --integration-shadow: 0 12px 40px -18px rgb(0 0 0 / 22%);
+    max-width: 1180px;
+    padding: 30px 24px 48px;
+    position: relative;
+}
+.integration-ambient {
+    position: absolute;
+    inset: 0 5% auto auto;
+    width: 280px;
+    height: 280px;
+    border-radius: 50%;
+    opacity: .075;
+    filter: blur(65px);
+    pointer-events: none;
+}
+.integration-header,
+.integration-brand,
+.integration-panel-heading,
+.integration-footer {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+.integration-header, .integration-layout { position: relative; }
+.integration-header { justify-content: space-between; margin-bottom: 30px; gap: 24px; }
+.integration-brand { min-width: 0; }
+.integration-brand-icon {
+    width: 66px;
+    height: 66px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 19px;
+    font-size: 32px;
+    box-shadow: 0 10px 22px -9px rgb(0 0 0 / 30%);
+    transform: rotate(-4deg);
+}
+.integration-eyebrow { font-size: 10px; letter-spacing: .14em; font-weight: 700; text-transform: uppercase; margin: 0 0 7px; }
+.integration-header h1 { font-size: 34px; letter-spacing: -.04em; font-weight: 750; margin: 0 0 7px; line-height: 1.1; }
+.integration-header h1 span { font-size: 19px; font-weight: 400; letter-spacing: -.02em; }
+.integration-header p:last-child { margin-bottom: 0; font-size: 13px; }
+.integration-header-actions { flex-shrink: 0; }
+.integration-header-actions .btn { border-radius: 10px; padding: 9px 14px; }
+.integration-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, .42fr); gap: 24px; align-items: start; }
+.integration-main { min-width: 0; }
+.integration-panel { border-radius: 18px; box-shadow: var(--integration-shadow); overflow: hidden; }
+.integration-panel-heading { padding: 25px 26px; }
+.integration-panel-heading h2 { font-size: 18px; font-weight: 650; margin: 0 0 5px; letter-spacing: -.02em; }
+.integration-panel-heading p { margin: 0; font-size: 12px; }
+.integration-section-icon { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: 11px; background: var(--integration-tint); font-size: 16px; }
+.integration-form-body { padding: 0 26px 24px; }
+.integration-workspace .adminOptionsForm { margin-bottom: 0; }
+.integration-fields,
+.integration-fields > tbody { display: block; width: 100%; }
+.integration-fields { margin: 0 0 18px; border: 0; border-collapse: separate; }
+.integration-fields > tbody > tr { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--integration-border); }
+.integration-fields > tbody > tr > td { display: block; width: auto; min-width: 0; max-width: 100%; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+.integration-fields .input-group { width: 100%; }
+.integration-workspace .admin-setting-key { display: none; }
+.integration-workspace .admin-setting-name { display: block; margin: 0 0 5px; font-weight: 600; font-size: 13px; }
+.integration-workspace .form-text { display: block; font-size: 12px; font-weight: 400; line-height: 1.55; margin-top: 4px; }
+.integration-workspace .form-control { border-radius: 9px; min-height: 42px; }
+.integration-workspace textarea.form-control { height: auto; }
+.integration-workspace .help-block { font-size: 12px; line-height: 1.6; }
+.integration-environment { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 600; margin: 0 0 13px; border: 1px solid var(--integration-border); border-radius: 6px; padding: 5px 9px; }
+.integration-environment > .fa-circle { font-size: 6px; }
+.integration-credential .integration-fields { margin-bottom: 0; }
+.integration-credential .integration-fields > tbody > tr { grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 0; border: 0; }
+.integration-credential .admin-setting-name { margin-bottom: 0; }
+.integration-credential .form-control { height: 50px; font-size: 14px; padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.integration-credential .input-group > .form-control { border-radius: 9px 0 0 9px; }
+.integration-workspace .didit-secret-reveal { height: 42px; min-width: 46px; border-radius: 0 9px 9px 0; }
+.integration-credential .didit-secret-reveal { height: 50px; }
+.integration-workspace [hidden] { display: none !important; }
+.integration-switches .integration-fields { margin: 22px 0; }
+.integration-switches .integration-fields > tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.integration-switches .integration-fields > tbody > tr { grid-template-columns: minmax(0, 1fr) 44px; align-items: start; gap: 12px; border: 1px solid var(--integration-border); border-radius: 11px; padding: 17px 15px; background: var(--integration-tint); }
+.integration-switches .admin-setting-control { margin-top: 2px; justify-self: end; }
+.integration-switches .admin-setting-name { line-height: 1.4; }
+.integration-switches .form-text { font-size: 11px; }
+/* Keep the existing native checkbox and associated labels keyboard-accessible. */
+.integration-switches .material-switch { position: relative; width: 44px; height: 24px; }
+.integration-switches .material-switch > input[type="checkbox"] { display: block; position: absolute; inset: 0; width: 44px; height: 24px; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.integration-switches .material-switch > label { display: block; width: 44px; height: 0; margin: 0; }
+.integration-switches .material-switch > label::before { width: 44px; height: 24px; top: 0; left: 0; margin: 0; border-radius: 20px; background: currentColor; opacity: .18; box-shadow: none; }
+.integration-switches .material-switch > label::after { width: 18px; height: 18px; top: 3px; left: 3px; margin: 0; background: Canvas; box-shadow: 0 1px 4px rgb(0 0 0 / 20%); }
+.integration-switches .material-switch > input:checked + label::before { background: inherit; opacity: 1; }
+.integration-switches .material-switch > input:checked + label::after { left: 23px; background: Canvas; }
+.integration-switches .material-switch > input:focus-visible + label::before { outline: 2px solid currentColor; outline-offset: 4px; }
+.integration-switches .material-switch > input:disabled + label { opacity: .5; }
+.integration-disclosure { border: 1px solid var(--integration-border); border-radius: 11px; }
+.integration-disclosure > summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; font-size: 13px; font-weight: 600; cursor: pointer; list-style: none; border-radius: inherit; }
+.integration-disclosure > summary::-webkit-details-marker { display: none; }
+.integration-disclosure > summary:hover { background: var(--integration-tint); }
+.integration-disclosure > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.integration-disclosure > summary .integration-section-icon { width: 30px; height: 30px; font-size: 13px; border-radius: 8px; }
+.integration-chevron { margin-left: auto; flex-shrink: 0; font-size: 10px; opacity: .6; transition: transform .2s ease; }
+.integration-disclosure[open] > summary .integration-chevron { transform: rotate(180deg); }
+.integration-disclosure[open] > summary { border-bottom: 1px solid var(--integration-border); border-radius: 11px 11px 0 0; }
+.integration-disclosure-body { padding: 18px 16px; overflow-wrap: anywhere; }
+.integration-disclosure-body .integration-fields:last-child { margin-bottom: 0; }
+.integration-footer { justify-content: space-between; padding: 20px 26px; border-top: 1px solid var(--integration-border); background: var(--integration-tint); }
+.integration-security-note { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; }
+.integration-footer .didit-save { margin: 0; flex-shrink: 0; }
+.integration-footer .btn-primary { border-radius: 10px; padding: 12px 22px; font-size: 13px; font-weight: 600; box-shadow: 0 4px 10px -5px rgb(0 0 0 / 35%); }
+.integration-footer .btn-primary > i { margin-right: 5px; }
+.integration-feedback:has(:not(:empty)) { padding: 0 26px 18px; }
+.integration-feedback > :not(:empty) { margin-top: 12px; }
+.integration-tool { margin-bottom: 12px; border-radius: 12px; box-shadow: 0 4px 16px -12px rgb(0 0 0 / 24%); }
+.integration-tool > summary { padding: 18px 26px; gap: 16px; }
+.integration-tool > summary .integration-section-icon { width: 38px; height: 38px; font-size: 16px; border-radius: 11px; }
+.integration-assurance { padding: 30px 26px 24px; position: sticky; top: 20px; text-align: left; }
+.integration-assurance-art { width: 128px; height: 128px; position: relative; margin: 0 auto 24px; }
+.integration-assurance-ring { position: absolute; inset: 0; border: 1px dashed var(--integration-border); border-radius: 50%; transform: rotate(-15deg); }
+.integration-assurance-ring::after { content: ''; position: absolute; inset: 12px; border: 1px solid var(--integration-border); border-radius: 50%; }
+.integration-assurance-shield { position: absolute; inset: 26px; display: grid; place-items: center; font-size: 32px; border-radius: 23px; transform: rotate(-7deg); box-shadow: 0 14px 24px -14px rgb(0 0 0 / 45%); }
+.integration-assurance-check { position: absolute; right: 16px; bottom: 19px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 11px; box-shadow: 0 3px 8px rgb(0 0 0 / 10%); }
+.integration-assurance h2 { font-size: 29px; font-weight: 700; letter-spacing: -.04em; line-height: 1.15; margin: 0 0 16px; }
+.integration-assurance > .text-muted { font-size: 12px; line-height: 1.7; }
+.integration-benefits { margin: 22px 0; padding: 0; list-style: none; display: grid; gap: 15px; font-size: 12px; }
+.integration-benefits li { display: flex; align-items: center; gap: 10px; }
+.integration-benefits i { width: 17px; text-align: center; }
+.integration-assurance .integration-policy-note { font-size: 10px; line-height: 1.7; padding-top: 18px; border-top: 1px solid var(--integration-border); margin-bottom: 17px; }
+.integration-guide-link { font-size: 11px; font-weight: 600; }
+.integration-guide-link i { margin-left: 4px; font-size: 9px; }
+.integration-workspace code { overflow-wrap: anywhere; word-break: break-word; }
+.integration-workspace .didit-webhook-button { margin: 5px 0 10px; white-space: normal; border-radius: 8px; }
+@media (max-width: 991px) {
+    .integration-layout { grid-template-columns: minmax(0, 1fr); }
+    .integration-assurance { position: static; }
+    .integration-assurance-art { float: right; margin: 0 0 16px 22px; }
+    .integration-assurance::after { content: ''; display: table; clear: both; }
+}
+@media (max-width: 767px) {
+    .integration-workspace { padding: 20px 15px 32px; }
+    .integration-header { flex-wrap: wrap; gap: 18px; margin-bottom: 22px; }
+    .integration-brand-icon { width: 50px; height: 50px; border-radius: 14px; font-size: 25px; }
+    .integration-header h1 { font-size: 29px; }
+    .integration-header h1 span { display: block; font-size: 17px; margin-top: 4px; }
+    .integration-header p:last-child { font-size: 12px; }
+    .integration-panel-heading { padding: 22px 20px; }
+    .integration-form-body { padding: 0 20px 20px; }
+    .integration-fields > tbody > tr { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .integration-switches .integration-fields > tbody { grid-template-columns: minmax(0, 1fr); }
+    .integration-switches .integration-fields > tbody > tr { grid-template-columns: minmax(0, 1fr) 44px; }
+    .integration-disclosure > summary { padding: 13px 12px; gap: 9px; }
+    .integration-tool > summary { padding: 16px 20px; gap: 16px; }
+    .integration-footer { padding: 18px 20px; flex-wrap: wrap; }
+    .integration-footer .didit-save { order: -1; width: 100%; }
+    .integration-footer .btn-primary { width: 100%; }
+    .integration-feedback:has(:not(:empty)) { padding: 0 20px 16px; }
+    .integration-assurance { padding: 25px 22px; }
+    .integration-assurance h2 { font-size: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .integration-workspace *, .integration-workspace *::before, .integration-workspace *::after { transition: none; }
+}
+
+/* Center the workspace on wide screens */
+.integration-workspace {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+/* Plugin dependency lists inside integration pages */
+.integration-workspace .pluginDependencyWarning,
+.integration-workspace .pluginDependencyRequiredList,
+.integration-workspace .pluginDependencyOptionalList {
+    margin: 0 26px 18px;
+}
+
+.integration-workspace .pluginDependencyRequiredList,
+.integration-workspace .pluginDependencyOptionalList {
+    padding: 10px 14px;
+    border: 1px solid var(--integration-border);
+    border-radius: 11px;
+    background: var(--integration-tint);
+    line-height: 1.6;
+}
+
+.integration-workspace .pluginDependencyRequiredList small,
+.integration-workspace .pluginDependencyOptionalList small {
+    display: block;
+    font-size: 12px;
+}
+
+.integration-workspace .pluginDependencyRequiredList .fas,
+.integration-workspace .pluginDependencyOptionalList .fas,
+.integration-workspace .pluginDependencyOptionalList .far {
+    margin-right: 3px;
+}
+
+.integration-workspace .pluginDependencyRequiredList small > span:first-child,
+.integration-workspace .pluginDependencyOptionalList small > span:first-child {
+    margin-right: 4px;
+}
+
+@media (max-width: 767px) {
+    .integration-workspace .pluginDependencyWarning,
+    .integration-workspace .pluginDependencyRequiredList,
+    .integration-workspace .pluginDependencyOptionalList {
+        margin-left: 18px;
+        margin-right: 18px;
+    }
+}
