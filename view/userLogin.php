@@ -58,208 +58,202 @@ if (empty($_COOKIE) && get_browser_name() !== 'Other (Unknown)') {
     return false;
 }
 ?>
-<div class="row loginPage">
-    <div class="hidden-xs col-sm-2 col-md-3 "></div>
-    <div class="col-xs-12 col-sm-8  col-md-6">
+<link href="<?php echo getURL('view/css/auth.css'); ?>" rel="stylesheet" type="text/css" />
+<script src="<?php echo getURL('view/js/auth.js'); ?>"></script>
+<?php
+$login = AVideoPlugin::getLogin();
+$loginIncludes = [];
+$socialLogins = [];
+foreach ($login as $value) {
+    if (is_string($value) && file_exists($value)) { // it is a include path for a form
+        $loginIncludes[] = $value;
+    } elseif (is_array($value)) {
+        $socialLogins[] = $value;
+    }
+}
+$authUserLabel = !empty($advancedCustomUser->forceLoginToBeTheEmail) ? __("E-mail") : __("User");
+$authStaticClass = isAVideoMobileApp() ? 'authStatic' : '';
 
+$authRenderHeader = function ($showCloseButton) use ($advancedCustomUser, $config) {
+    if (emptyHTML($advancedCustomUser->messageReplaceWelcomeBackLoginBox->value)) {
+    ?>
+        <img src="<?php echo getURL($config->getLogo()); ?>" alt="<?php echo htmlspecialchars($config->getWebSiteTitle(), ENT_QUOTES, 'UTF-8'); ?>" class="authLogo">
+        <h2 class="authTitle"><?php echo __('Welcome back!'); ?></h2>
+        <p class="authSubtitle"><?php echo __('Sign in to continue'); ?></p>
+    <?php
+    } else {
+        echo $advancedCustomUser->messageReplaceWelcomeBackLoginBox->value;
+    }
+    if ($showCloseButton && !empty($advancedCustomUser->userMustBeLoggedInCloseButtonURL)) {
+    ?>
+        <div class="authClose">
+            <a id="loginCloseButton" class="btn btn-default" href="<?php echo $advancedCustomUser->userMustBeLoggedInCloseButtonURL; ?>" aria-label="<?php echo __('Close'); ?>">
+                <i class="fas fa-times"></i>
+            </a>
+        </div>
+    <?php
+    }
+};
+
+$authRenderSocialLogins = function () use ($socialLogins, $global) {
+    if (empty($socialLogins)) {
+        return;
+    }
+    ?>
+    <div class="authSocial">
         <?php
-        if (empty($advancedCustomUser->disableNativeSignIn)) {
+        foreach ($socialLogins as $value) {
+            $uid = uniqid();
+            $oauthURL = "{$global['webSiteRootURL']}login?type={$value['parameters']->type}&redirectUri=" . ($_GET['redirectUri'] ?? "");
+            $loginBtnLabel = "<span class=\"{$value['parameters']->icon}\"></span> {$value['parameters']->type}";
+            if (!empty($value['dataObject']->buttonLabel)) {
+                $loginBtnLabel = $value['dataObject']->buttonLabel;
+            }
         ?>
-            <div class="panel panel-default <?php
-                                            echo getCSSAnimationClassAndStyle();
-                                            getCSSAnimationClassAndStyleAddWait(0.5);
-                                            ?>">
-                <div class="panel-heading">
-                    <?php
-                    //var_dump($_GET['redirectUri'], getRedirectUri());
-                    if (emptyHTML($advancedCustomUser->messageReplaceWelcomeBackLoginBox->value)) {
-                    ?>
-                        <h2 class="<?php echo getCSSAnimationClassAndStyle(); ?>">
-                            <?php echo __('Welcome back!'); ?>
-                        </h2>
-                        <div class="">
-                            <?php
-                            if (!empty($advancedCustomUser->userMustBeLoggedInCloseButtonURL)) {
-                            ?>
-                                <div class="pull-right">
-                                    <a id="buttonMyNavbar" class=" btn btn-default navbar-btn" style="padding: 6px 12px; margin-right: 40px;" href="<?php echo $advancedCustomUser->userMustBeLoggedInCloseButtonURL; ?>">
-                                        <i class="fas fa-times"></i>
-                                    </a>
-                                </div>
-                            <?php
-                            }
-                            ?>
-                        </div>
-                    <?php
-                    } else {
-                        echo $advancedCustomUser->messageReplaceWelcomeBackLoginBox->value;
-                    }
-                    ?>
-                </div>
-                <div class="panel-body">
-                    <form class="form-horizontal" id="loginForm">
-                        <input type="hidden" name="redirectUri" value="" />
-                        <div class="form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                            <label class="col-sm-4 control-label"><?php echo !empty($advancedCustomUser->forceLoginToBeTheEmail) ? __("E-mail") : __("User"); ?></label>
-                            <div class="col-sm-8 inputGroupContainer">
-                                <div class="input-group">
-                                    <span class="input-group-addon"><i class="glyphicon glyphicon-user"></i></span>
-                                    <input id="inputUser" placeholder="<?php echo !empty($advancedCustomUser->forceLoginToBeTheEmail) ? "me@example.com" : __("User"); ?>" class="form-control" type="text" value="" required>
-                                </div>
-                            </div>
-                        </div>
-
-
-                        <div class="form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                            <label class="col-sm-4 control-label"><?php echo __("Password"); ?></label>
-                            <div class="col-sm-8 inputGroupContainer">
-                                <?php getInputPassword("inputPassword"); ?>
-                            </div>
-                        </div>
-
-                        <?php $captcha = User::getCaptchaForm(); ?>
-                        <div class="form-group captcha" style="<?php echo User::isCaptchaNeed() ? "" : "display: none;" ?>" id="captchaForm">
-                            <?php echo $captcha['content']; ?>
-                        </div>
-                        <?php
-                        if (empty($hideRememberMe)) {
-                        ?>
-                            <div class="form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                                <div class="col-xs-4 text-right">
-                                    <label for="inputRememberMe"><?php echo __("Remember me"); ?></label>
-                                </div>
-                                <div class="col-xs-8">
-                                    <div class="material-switch" data-toggle="tooltip" title="<?php echo __("Check this to stay signed in"); ?>">
-                                        <input id="inputRememberMe" class="form-control" type="checkbox">
-                                        <label for="inputRememberMe" class="label-success"></label>
-                                    </div>
-                                </div>
-                            </div>
-                        <?php
-                        }
-                        ?>
-                        <!-- Button -->
-                        <div class="form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                            <div class="col-md-12">
-                                <button type="submit" class="btn btn-success  btn-block <?php echo getCSSAnimationClassAndStyle(); ?>" id="mainButton"><span class="fas fa-sign-in-alt"></span> <?php echo __("Sign in"); ?></button>
-                            </div>
-                        </div>
-                        <div class="form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                            <div class="col-xs-12 inputGroupContainer text-center">
-                                <button type="button" class="btn btn-default btn-xs <?php echo getCSSAnimationClassAndStyle(); ?>" id="forgotPassword" data-toggle="tooltip" title="<?php echo __("Use this to recover your password"); ?>">
-                                    <i class="fas fa-redo-alt"></i> <?php echo __("I forgot my password"); ?>
-                                </button>
-                            </div>
-                        </div>
-
-                    </form>
-                </div>
-                <div class="panel-footer">
-                    <?php
-                    if (empty($advancedCustomUser->disableNativeSignUp)) {
-                    ?>
-                        <div class="row <?php echo getCSSAnimationClassAndStyle(); ?>" data-toggle="tooltip" title="<?php echo __("Are you new here?"); ?>">
-                            <div class="col-md-12">
-                                <a href="<?php echo $signUpURL; ?>" class="btn btn-primary btn-block"><i class="fas fa-plus"></i> <?php echo __("Sign up"); ?></a>
-                            </div>
-                        </div>
-                    <?php
-                    }
-                    if (!empty($_REQUEST['cancelUri']) && isSafeRedirectURL($_REQUEST['cancelUri'])) {
-                    ?>
-                        <div class="row <?php echo getCSSAnimationClassAndStyle(); ?>">
-                            <div class="col-md-12">
-                                <a href="<?php echo htmlspecialchars($_REQUEST['cancelUri'], ENT_QUOTES | ENT_HTML5); ?>" class="btn btn-link btn-block"><i class="fas fa-arrow-left"></i> <?php echo __("Cancel"); ?></a>
-                            </div>
-                        </div>
-                    <?php
-                    }
-                    ?>
-                </div>
+            <div class="authSocialItem authAnimate">
+                <button type="button" id="login<?php echo $uid; ?>" class="<?php echo $value['parameters']->class; ?>"><?php echo $loginBtnLabel; ?></button>
             </div>
-        <?php
-        }
-        ?>
-        <?php
-        $login = AVideoPlugin::getLogin();
-        $totalLogins = 0;
-        foreach ($login as $value) {
-            if (is_string($value) && file_exists($value)) { // it is a include path for a form
-                include $value;
-            } elseif (is_array($value)) {
-                $totalLogins++;
-            }
-        }
-
-        //var_dump($totalLogins, $login);exit;
-        $columSize = 12;
-        if ($totalLogins > 1) {
-            switch ($totalLogins) {
-                case 2:
-                case 4:
-                case 5:
-                case 7:
-                case 8:
-                case 10:
-                case 11:
-                    $columSize = 6;
-                    break;
-                case 3:
-                case 6:
-                case 9:
-                case 12:
-                    $columSize = 4;
-                    break;
-            }
-        }
-        $loginCount = 0;
-        foreach ($login as $value) {
-            if (is_string($value) && file_exists($value)) {
-                //include $value;
-            } elseif (is_array($value)) {
-                $loginCount++;
-                $uid = uniqid();
-                $oauthURL = "{$global['webSiteRootURL']}login?type={$value['parameters']->type}&redirectUri=" . ($_GET['redirectUri'] ?? "");
-                $loginBtnLabel = "<span class=\"{$value['parameters']->icon}\"></span> {$value['parameters']->type}";
-                if (!empty($value['dataObject']->buttonLabel)) {
-                    $loginBtnLabel = $value['dataObject']->buttonLabel;
-                }
-        ?>
-                <div class="col-md-<?php echo $columSize; ?> <?php echo getCSSAnimationClassAndStyle('animate__fadeInUp'); ?>">
-                    <button id="login<?php echo $uid; ?>" class="<?php echo $value['parameters']->class; ?>"><?php echo $loginBtnLabel; ?></button>
-                </div>
-                <script>
-                    $(document).ready(function() {
-                        $('#login<?php echo $uid; ?>').click(function() {
-                            modal.showPleaseWait();
-                            if (typeof inIframe !== 'undefined' && inIframe()) {
-                                var popup = window.open('<?php echo $oauthURL; ?>', 'loginYPT');
-                                var popupTick = setInterval(function() {
-                                    if (popup.closed) {
-                                        clearInterval(popupTick);
-                                        console.log('window closed!');
-                                        location.reload();
-                                    }
-                                }, 500);
-                            } else {
-                                document.location = "<?php echo $oauthURL; ?>";
-                            }
-                        });
+            <script>
+                $(document).ready(function() {
+                    $('#login<?php echo $uid; ?>').click(function() {
+                        modal.showPleaseWait();
+                        if (typeof inIframe !== 'undefined' && inIframe()) {
+                            var popup = window.open('<?php echo $oauthURL; ?>', 'loginYPT');
+                            var popupTick = setInterval(function() {
+                                if (popup.closed) {
+                                    clearInterval(popupTick);
+                                    console.log('window closed!');
+                                    location.reload();
+                                }
+                            }, 500);
+                        } else {
+                            document.location = "<?php echo $oauthURL; ?>";
+                        }
                     });
-                </script>
+                });
+            </script>
         <?php
-            }
-        }
-        ?>
-        <?php
-        if (!empty($advancedCustomUser->messageToAppearBelowLoginBox->value)) {
-            echo "<div class='alert alert-info'> <i class=\"fas fa-info-circle\"></i> ";
-            echo $advancedCustomUser->messageToAppearBelowLoginBox->value;
-            echo "</div>";
         }
         ?>
     </div>
-    <div class="hidden-xs col-sm-2 col-md-3"></div>
+<?php
+};
+?>
+<div class="loginPage authPage <?php echo $authStaticClass; ?>">
+    <div class="authAurora" aria-hidden="true"></div>
+    <?php
+    if (empty($advancedCustomUser->disableNativeSignIn)) {
+    ?>
+        <div class="panel panel-default authCard" id="loginCard">
+            <div class="panel-heading">
+                <?php $authRenderHeader(true); ?>
+            </div>
+            <div class="panel-body">
+                <form id="loginForm">
+                    <input type="hidden" name="redirectUri" value="" />
+                    <div class="form-group authField authAnimate">
+                        <label class="control-label" for="inputUser"><?php echo $authUserLabel; ?></label>
+                        <div class="input-group">
+                            <span class="input-group-addon"><i class="fas fa-user"></i></span>
+                            <input id="inputUser" placeholder="<?php echo !empty($advancedCustomUser->forceLoginToBeTheEmail) ? "me@example.com" : __("User"); ?>" class="form-control" type="text" value="" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group authField authAnimate">
+                        <label class="control-label" for="inputPassword"><?php echo __("Password"); ?></label>
+                        <?php getInputPassword("inputPassword", 'class="form-control" autocomplete="current-password"'); ?>
+                    </div>
+
+                    <?php $captcha = User::getCaptchaForm(); ?>
+                    <div class="form-group captcha authField authCaptcha" style="<?php echo User::isCaptchaNeed() ? "" : "display: none;" ?>" id="captchaForm">
+                        <?php echo $captcha['content']; ?>
+                    </div>
+
+                    <div class="authOptions authAnimate">
+                        <?php
+                        if (empty($hideRememberMe) && !isAVideoMobileApp()) {
+                        ?>
+                            <div class="authRemember">
+                                <div class="material-switch" data-toggle="tooltip" title="<?php echo __("Check this to stay signed in"); ?>">
+                                    <input id="inputRememberMe" class="form-control sr-only" type="checkbox">
+                                    <label for="inputRememberMe" class="label-success"></label>
+                                </div>
+                                <label for="inputRememberMe"><?php echo __("Remember me"); ?></label>
+                            </div>
+                        <?php
+                        } else {
+                            echo '<span></span>';
+                        }
+                        ?>
+                        <button type="button" class="btn btn-link authLink" id="forgotPassword" data-toggle="tooltip" title="<?php echo __("Use this to recover your password"); ?>">
+                            <?php echo __("I forgot my password"); ?>
+                        </button>
+                    </div>
+
+                    <div class="authAnimate">
+                        <button type="submit" class="btn btn-primary btn-block authSubmit" id="mainButton"><i class="fas fa-sign-in-alt"></i> <?php echo __("Sign in"); ?></button>
+                    </div>
+                </form>
+                <?php
+                if (!empty($socialLogins)) {
+                ?>
+                    <div class="authDivider authAnimate"><?php echo __('Or continue with'); ?></div>
+                <?php
+                    $authRenderSocialLogins();
+                }
+                ?>
+            </div>
+            <div class="panel-footer">
+                <?php
+                if (empty($advancedCustomUser->disableNativeSignUp)) {
+                ?>
+                    <div class="authAlt authAnimate">
+                        <span><?php echo __("Are you new here?"); ?></span>
+                        <a href="<?php echo $signUpURL; ?>" class="btn btn-default btn-sm" id="signUpLink"><i class="fas fa-user-plus"></i> <?php echo __("Sign up"); ?></a>
+                    </div>
+                <?php
+                }
+                if (!empty($_REQUEST['cancelUri']) && isSafeRedirectURL($_REQUEST['cancelUri'])) {
+                ?>
+                    <div class="authCancel authAnimate">
+                        <a href="<?php echo htmlspecialchars($_REQUEST['cancelUri'], ENT_QUOTES | ENT_HTML5); ?>" class="btn btn-link btn-sm"><i class="fas fa-arrow-left"></i> <?php echo __("Cancel"); ?></a>
+                    </div>
+                <?php
+                }
+                ?>
+            </div>
+        </div>
+    <?php
+    }
+    foreach ($loginIncludes as $value) {
+        echo '<div class="authPluginForm">';
+        include $value;
+        echo '</div>';
+    }
+    if (!empty($advancedCustomUser->disableNativeSignIn) && !empty($socialLogins)) {
+    ?>
+        <div class="panel panel-default authCard" id="socialLoginCard">
+            <?php
+            if (empty($loginIncludes)) {
+            ?>
+                <div class="panel-heading">
+                    <?php $authRenderHeader(true); ?>
+                </div>
+            <?php
+            }
+            ?>
+            <div class="panel-body">
+                <?php $authRenderSocialLogins(); ?>
+            </div>
+        </div>
+    <?php
+    }
+    if (!empty($advancedCustomUser->messageToAppearBelowLoginBox->value)) {
+        echo "<div class='alert alert-info'> <i class=\"fas fa-info-circle\"></i> ";
+        echo $advancedCustomUser->messageToAppearBelowLoginBox->value;
+        echo "</div>";
+    }
+    ?>
 </div>
 <script>
     function loginFormActive() {
@@ -315,6 +309,9 @@ if (empty($_COOKIE) && get_browser_name() !== 'Other (Unknown)') {
                 success: async function(response) {
                     if (!response.isLogged) {
                         modal.hidePleaseWait();
+                        if (typeof authShake === 'function') {
+                            authShake('#loginCard');
+                        }
                         if (response.error) {
                             avideoAlert("<?php echo __("Sorry!"); ?>", response.error, "error");
                         } else {

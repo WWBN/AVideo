@@ -1,0 +1,924 @@
+/*
+ * Sign in / Sign up screens (view/userLogin.php, view/userSignUpBody.php).
+ * Colors come from the active theme: the card keeps .panel-default, text uses currentColor and
+ * view/js/auth.js copies the theme's .btn-primary color into --auth-accent and the theme's input
+ * colors into --auth-input-bg / --auth-input-color, so the screens follow every view/css/custom theme.
+ */
+.authPage {
+    --auth-radius: 20px;
+    --auth-field-radius: 12px;
+    --auth-accent-soft: color-mix(in srgb, var(--auth-accent, currentColor) 16%, transparent);
+    --auth-accent-text: color-mix(in srgb, var(--auth-accent, currentColor) 30%, currentColor);
+    --auth-line: color-mix(in srgb, currentColor 14%, transparent);
+    --auth-danger: #e5484d;
+    --auth-warning: #f5a524;
+    --auth-success: #30a46c;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 28px 12px 40px;
+    isolation: isolate;
+}
+
+.authPage.authPageWide {
+    max-width: 680px;
+}
+
+/* Soft moving light behind the card: fixed and clipped to the viewport, so it never adds a scrollbar */
+.authAurora {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.authAurora::before,
+.authAurora::after {
+    content: "";
+    position: absolute;
+    width: 340px;
+    height: 340px;
+    border-radius: 50%;
+    background: var(--auth-accent, currentColor);
+    opacity: .18;
+    filter: blur(70px);
+    animation: authFloat 14s ease-in-out infinite alternate;
+}
+
+.authAurora::before {
+    top: 12%;
+    left: calc(50% - 460px);
+}
+
+.authAurora::after {
+    bottom: 8%;
+    right: calc(50% - 460px);
+    opacity: .12;
+    animation-duration: 18s;
+    animation-direction: alternate-reverse;
+}
+
+/* Card */
+.authCard.panel {
+    position: relative;
+    width: 100%;
+    margin: 0 0 18px;
+    border: 1px solid var(--auth-line);
+    border-radius: var(--auth-radius);
+    color: var(--auth-text, inherit);
+    overflow: hidden;
+    box-shadow: 0 24px 60px -24px color-mix(in srgb, var(--auth-accent, #000) 45%, transparent), 0 8px 24px -12px rgba(0, 0, 0, .35);
+    animation: authRise .6s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+    .authCard.panel.authGlass {
+        background-color: color-mix(in srgb, var(--auth-surface, #fff) 88%, transparent);
+        backdrop-filter: blur(16px) saturate(1.2);
+        -webkit-backdrop-filter: blur(16px) saturate(1.2);
+    }
+}
+
+/* Animated accent bar on top of the card */
+.authCard.panel::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    z-index: 2;
+    background: linear-gradient(90deg,
+            var(--auth-accent, currentColor),
+            color-mix(in srgb, var(--auth-accent, currentColor) 35%, #fff),
+            var(--auth-accent, currentColor));
+    background-size: 200% 100%;
+    animation: authShimmer 4s linear infinite;
+}
+
+/* Light that follows the pointer */
+.authCard.panel::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .3s ease;
+    background: radial-gradient(420px circle at var(--auth-mx, 50%) var(--auth-my, 0%), var(--auth-accent-soft), transparent 60%);
+}
+
+.authCard.panel.authHover::after {
+    opacity: 1;
+}
+
+.authCard > .panel-heading,
+.authCard > .panel-body,
+.authCard > .panel-footer {
+    position: relative;
+    z-index: 1;
+    border: 0;
+    background: transparent;
+}
+
+.authCard > .panel-heading {
+    padding: 30px 28px 6px;
+    text-align: center;
+    color: inherit;
+}
+
+.authCard > .panel-body {
+    padding: 18px 28px 8px;
+}
+
+.authCard > .panel-footer {
+    padding: 8px 28px 26px;
+}
+
+.authLogo {
+    display: block;
+    max-width: 180px;
+    max-height: 52px;
+    width: auto;
+    height: auto;
+    margin: 0 auto 16px;
+    animation: authPop .7s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.authCard.panel > .panel-heading > .authTitle,
+.authTitle {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -.01em;
+}
+
+.authSubtitle {
+    margin: 6px 0 0;
+    opacity: .85;
+    font-size: 15px;
+}
+
+.authClose {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 3;
+}
+
+.authCard .authClose > .btn {
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    border-radius: 50%;
+    line-height: 40px;
+    transition: transform .25s ease;
+}
+
+.authCard .authClose > .btn:hover {
+    transform: rotate(90deg);
+}
+
+/* Fields */
+.authCard form {
+    margin: 0;
+}
+
+.authField.form-group {
+    margin: 0 0 16px;
+}
+
+.authField > .control-label,
+.authField label.control-label {
+    display: block;
+    float: none;
+    width: auto;
+    margin: 0 0 6px;
+    padding: 0;
+    text-align: left;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: .85;
+}
+
+.authField > .inputGroupContainer {
+    float: none;
+    width: auto;
+    padding: 0;
+}
+
+.authCard .authField .input-group {
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    border: 1px solid var(--auth-line);
+    border-radius: var(--auth-field-radius);
+    background: var(--auth-input-bg, transparent);
+    color: var(--auth-input-color, inherit);
+    transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+
+.authCard .authField .input-group:focus-within {
+    border-color: var(--auth-accent, currentColor);
+    box-shadow: 0 0 0 4px var(--auth-accent-soft);
+}
+
+.authCard .authField .input-group > .input-group-addon,
+.authCard .authField .input-group > .form-control {
+    display: flex;
+    align-items: center;
+    float: none;
+    width: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    color: inherit;
+}
+
+.authCard .authField .input-group > .input-group-addon {
+    flex: 0 0 auto;
+    justify-content: center;
+    min-width: 44px;
+    padding: 0 12px;
+    opacity: .6;
+    transition: opacity .2s ease, color .2s ease;
+}
+
+.authCard .authField .input-group:focus-within > .input-group-addon:first-child {
+    opacity: 1;
+    color: var(--auth-accent, currentColor);
+}
+
+.authCard .authField .input-group > .form-control {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 46px;
+    padding: 0 12px 0 0;
+    font-size: 15px;
+}
+
+.authCard .authField .input-group > .form-control:first-child {
+    padding-left: 14px;
+}
+
+.authCard .authField .input-group > .form-control:focus {
+    box-shadow: none;
+    outline: 0;
+}
+
+.authCard .authField .form-control::placeholder {
+    color: inherit;
+    opacity: .85;
+}
+
+/* Inputs without .input-group (extra fields added by the site) */
+.authCard .authField .inputGroupContainer > .form-control {
+    height: 46px;
+    padding: 0 14px;
+    border: 1px solid var(--auth-line);
+    border-radius: var(--auth-field-radius);
+    font-size: 15px;
+    box-shadow: none;
+    transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.authCard .authField .inputGroupContainer > textarea.form-control {
+    height: auto;
+    padding: 10px 14px;
+}
+
+.authCard .authField .inputGroupContainer > .form-control:focus {
+    border-color: var(--auth-accent, currentColor);
+    box-shadow: 0 0 0 4px var(--auth-accent-soft);
+}
+
+/* Validation states set by script.js and the sign up checks */
+.authCard .authField .input-group.has-error,
+.authCard .authField .has-error .input-group,
+.authCard .authField.has-error .inputGroupContainer > .form-control {
+    border-color: var(--auth-danger);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--auth-danger) 18%, transparent);
+}
+
+.authCard .authField .input-group.has-warning {
+    border-color: var(--auth-warning);
+}
+
+.authCard .authField .input-group.has-success {
+    border-color: var(--auth-success);
+}
+
+/* Captcha */
+.authCard .authCaptcha .input-group > .input-group-addon {
+    padding: 6px;
+    opacity: 1;
+}
+
+.authCard .authCaptcha .input-group > .input-group-addon img {
+    display: block;
+}
+
+.authCard .authCaptcha .input-group > .input-group-addon .btn {
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: 10px;
+    transition: transform .4s ease;
+}
+
+.authCard .authCaptcha .input-group > .input-group-addon .btn:hover {
+    transform: rotate(180deg);
+}
+
+.authCard .authCaptcha .input-group > .form-control {
+    padding-left: 8px;
+}
+
+.authCard .authCaptcha .input-group > .form-control:not(:placeholder-shown) {
+    letter-spacing: .25em;
+    font-weight: 600;
+}
+
+.authCard .captcha.form-group {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+/* Remember me + forgot password */
+.authOptions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin: 0 0 18px;
+}
+
+.authRemember {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+}
+
+.authRemember > label {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    margin: 0;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.authRemember .material-switch {
+    margin-left: 4px;
+    line-height: 1;
+}
+
+.authRemember .material-switch > input[type="checkbox"] {
+    display: block;
+}
+
+.authRemember .material-switch > label {
+    display: block;
+    height: 40px;
+    margin: 0;
+    background: transparent;
+}
+
+.authRemember .material-switch > label::before {
+    top: 50%;
+}
+
+.authRemember .material-switch > label::after {
+    top: calc(50% - 4px);
+}
+
+.authRemember .material-switch > input:checked + label::before,
+.authRemember .material-switch > input:checked + label::after {
+    background: var(--auth-accent, currentColor);
+}
+
+.authRemember .material-switch > input:focus-visible + label {
+    outline: 2px solid var(--auth-accent, currentColor);
+    outline-offset: 3px;
+    border-radius: 20px;
+}
+
+.authCard .authLink.btn {
+    min-height: 40px;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    color: var(--auth-accent-text, inherit);
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: none;
+}
+
+.authCard .authLink.btn:hover,
+.authCard .authLink.btn:focus {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* Main button */
+.authCard .authSubmit.btn {
+    position: relative;
+    overflow: hidden;
+    height: 50px;
+    border: 0;
+    border-radius: 14px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: .01em;
+    background-image: linear-gradient(135deg, transparent, color-mix(in srgb, #fff 18%, transparent));
+    box-shadow: 0 10px 24px -10px var(--auth-accent, rgba(0, 0, 0, .5));
+    transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+
+.authCard .authSubmit.btn::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -60%;
+    width: 40%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .35), transparent);
+    transform: skewX(-20deg);
+    transition: left .6s ease;
+}
+
+.authCard .authSubmit.btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 30px -12px var(--auth-accent, rgba(0, 0, 0, .5));
+    filter: brightness(1.05);
+}
+
+.authCard .authSubmit.btn:hover::after {
+    left: 120%;
+}
+
+.authCard .authSubmit.btn:active {
+    transform: translateY(0) scale(.99);
+}
+
+/* Divider */
+.authDivider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 22px 0 16px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    opacity: .6;
+}
+
+.authDivider::before,
+.authDivider::after {
+    content: "";
+    flex: 1 1 auto;
+    height: 1px;
+    background: currentColor;
+    opacity: .35;
+}
+
+/* Social / OAuth buttons */
+.authSocial {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin: 0 0 8px;
+}
+
+.authSocial > .authSocialItem {
+    min-width: 0;
+}
+
+.authSocial .btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    height: 46px;
+    margin: 0;
+    border-radius: 12px;
+    font-weight: 600;
+    white-space: normal;
+    line-height: 1.2;
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.authSocial .btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 20px -10px rgba(0, 0, 0, .45);
+}
+
+.authSocial .btn > span,
+.authSocial .btn > i {
+    font-size: 18px;
+}
+
+/* Footer actions */
+.authAlt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 10px;
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--auth-line);
+    text-align: center;
+}
+
+.authAlt > span {
+    opacity: .75;
+}
+
+.authCard .authAlt .btn-primary,
+.authCard .authAlt .btn-default {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    border-radius: 999px;
+    padding: 6px 18px;
+    font-weight: 600;
+    transition: transform .2s ease;
+}
+
+.authCard .authAlt .btn:hover {
+    transform: translateY(-1px);
+}
+
+.authCancel {
+    margin-top: 10px;
+    text-align: center;
+}
+
+.authCard .authCancel .btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    opacity: .7;
+}
+
+/* Forms added by login plugins (LDAP, WordPress, Passkey...) */
+.authPluginForm {
+    width: 100%;
+    margin: 0 0 18px;
+    animation: authRise .6s cubic-bezier(.2, .8, .2, 1) both;
+    animation-delay: .15s;
+}
+
+.authPluginForm > .panel {
+    border-radius: var(--auth-radius);
+    overflow: hidden;
+}
+
+.authPluginForm > .btn {
+    height: 46px;
+    border-radius: 12px;
+    font-weight: 600;
+}
+
+.authPage > .alert {
+    width: 100%;
+    border-radius: 14px;
+}
+
+/* Sign up */
+.authSegmented.nav {
+    display: inline-flex;
+    gap: 4px;
+    margin: 18px auto 0;
+    padding: 4px;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.authSegmented.nav::before,
+.authSegmented.nav::after {
+    display: none;
+}
+
+.authSegmented.nav > li {
+    float: none;
+    margin: 0;
+}
+
+.authSegmented.nav > li > a {
+    min-height: 40px;
+    margin: 0;
+    padding: 8px 18px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font-weight: 600;
+    opacity: .7;
+    transition: background-color .25s ease, color .25s ease, opacity .25s ease, box-shadow .25s ease;
+}
+
+.authSegmented.nav > li > a:hover,
+.authSegmented.nav > li > a:focus {
+    border: 0;
+    outline: 0;
+    background: transparent;
+    opacity: 1;
+}
+
+.authSegmented.nav > li.active > a,
+.authSegmented.nav > li.active > a:hover,
+.authSegmented.nav > li.active > a:focus {
+    border: 0;
+    background: var(--auth-accent, currentColor);
+    color: var(--auth-accent-contrast, #fff);
+    opacity: 1;
+    box-shadow: 0 6px 16px -8px var(--auth-accent, rgba(0, 0, 0, .5));
+}
+
+.authGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+}
+
+.authGrid > * {
+    min-width: 0;
+}
+
+.authGrid > .authFull,
+.authGrid > .companyField,
+.authGrid > .authAgreement,
+.authGrid > .authMessage,
+.authGrid > input[type="hidden"] {
+    grid-column: 1 / -1;
+}
+
+.authMessage {
+    margin: 0 0 16px;
+}
+
+/* Password strength meter */
+.authStrength {
+    display: flex;
+    gap: 4px;
+    height: 4px;
+    margin-top: 8px;
+}
+
+.authStrength > span {
+    flex: 1 1 0;
+    border-radius: 4px;
+    background: var(--auth-line);
+    transition: background-color .3s ease, transform .3s ease;
+    transform-origin: left center;
+}
+
+.authStrength[data-level="1"] > span:nth-child(-n+1),
+.authStrength[data-level="2"] > span:nth-child(-n+2) {
+    background: var(--auth-danger);
+}
+
+.authStrength[data-level="3"] > span:nth-child(-n+3),
+.authStrength[data-level="4"] > span:nth-child(-n+4) {
+    background: var(--auth-warning);
+}
+
+.authStrength[data-level="5"] > span {
+    background: var(--auth-success);
+}
+
+.authStrength:not([data-level="0"]) > span {
+    animation: authGrow .35s ease both;
+}
+
+/* Agreement checkboxes added by the SignUpAgreement plugin */
+.authAgreement .form-group {
+    margin: 0 0 14px;
+}
+
+.authAgreement .form-group > [class*="col-"] {
+    float: none;
+    width: auto;
+    padding: 0;
+}
+
+.authAgreement .form-group > .control-label {
+    display: block;
+    margin: 0 0 6px;
+    text-align: left;
+}
+
+.authAgreement .form-group:has(input[type="checkbox"]) {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+}
+
+.authAgreement .form-group:has(input[type="checkbox"]) > .control-label {
+    margin: 0;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.authAgreement .input-group {
+    display: block;
+    width: auto;
+}
+
+.authAgreement input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--auth-accent, currentColor);
+}
+
+.authAgreement .input-group.has-error input[type="checkbox"] {
+    outline: 2px solid var(--auth-danger);
+    outline-offset: 2px;
+}
+
+.authAgreement .form-control[readonly] {
+    border-radius: var(--auth-field-radius);
+}
+
+/* Stagger: view/js/auth.js sets --auth-i on every .authAnimate */
+.authAnimate {
+    animation: authFadeUp .5s cubic-bezier(.2, .8, .2, 1) both;
+    animation-delay: calc(.12s + var(--auth-i, 0) * .06s);
+}
+
+/* Error feedback */
+.authCard.panel.authShake {
+    animation: authShake .45s cubic-bezier(.36, .07, .19, .97) both;
+}
+
+/* Click ripple */
+.authRipple {
+    position: absolute;
+    z-index: 0;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: .25;
+    transform: scale(0);
+    pointer-events: none;
+    animation: authRipple .6s ease-out forwards;
+}
+
+.authCard .btn:focus-visible,
+.authCard .input-group-addon[role="button"]:focus-visible,
+.authSegmented.nav > li > a:focus-visible,
+.authCard a:focus-visible {
+    outline: 2px solid var(--auth-accent, currentColor);
+    outline-offset: 3px;
+}
+
+@keyframes authRise {
+    from {
+        opacity: 0;
+        transform: translateY(28px) scale(.97);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes authFadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes authPop {
+    0% {
+        opacity: 0;
+        transform: scale(.6);
+    }
+    70% {
+        transform: scale(1.06);
+    }
+    100% {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes authShimmer {
+    to {
+        background-position: -200% 0;
+    }
+}
+
+@keyframes authFloat {
+    from {
+        transform: translate(0, 0) scale(1);
+    }
+    to {
+        transform: translate(60px, 40px) scale(1.15);
+    }
+}
+
+@keyframes authShake {
+    10%, 90% {
+        transform: translateX(-2px);
+    }
+    20%, 80% {
+        transform: translateX(4px);
+    }
+    30%, 50%, 70% {
+        transform: translateX(-8px);
+    }
+    40%, 60% {
+        transform: translateX(8px);
+    }
+}
+
+@keyframes authGrow {
+    from {
+        transform: scaleX(.3);
+    }
+    to {
+        transform: none;
+    }
+}
+
+@keyframes authRipple {
+    to {
+        transform: scale(2.6);
+        opacity: 0;
+    }
+}
+
+@media (max-width: 600px) {
+    .authPage {
+        padding: 16px 8px 28px;
+    }
+
+    .authCard > .panel-heading {
+        padding: 26px 18px 4px;
+    }
+
+    .authCard > .panel-body {
+        padding: 14px 18px 4px;
+    }
+
+    .authCard > .panel-footer {
+        padding: 6px 18px 20px;
+    }
+
+    .authCard.panel > .panel-heading > .authTitle,
+    .authTitle {
+        font-size: 22px;
+    }
+
+    .authGrid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .authSegmented.nav > li > a {
+        padding: 8px 14px;
+    }
+
+    .authAurora::before,
+    .authAurora::after {
+        width: 220px;
+        height: 220px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .authPage *,
+    .authPage *::before,
+    .authPage *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+.authPage.authStatic *,
+.authPage.authStatic *::before,
+.authPage.authStatic *::after {
+    animation: none !important;
+}

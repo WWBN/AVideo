@@ -24,183 +24,185 @@ if (!empty($advancedCustomUser->afterSignUpGoToURL) && isSafeRedirectURL($advanc
 }
 $siteRedirectUri = addQueryStringParameter($siteRedirectUri, 'success', _($advancedCustomUser->signupWelcomeAlert));
 ?>
-<div class="panel panel-default <?php
-                                echo getCSSAnimationClassAndStyle();
-                                getCSSAnimationClassAndStyleAddWait(0.5);
-                                ?>">
-    <div class="panel-heading tabbable-line">
-        <ul class="nav nav-tabs" id="signupNavTabs">
-            <li class="nav-item active" id="sinupBasic">
-                <a class="nav-link " href="#" data-toggle="tab" onclick="showCompanyFields(false)">
-                    <i class="fas fa-user"></i>
-                    <?php echo __("Sign Up"); ?>
-                </a>
-            </li>
+<link href="<?php echo getURL('view/css/auth.css'); ?>" rel="stylesheet" type="text/css" />
+<script src="<?php echo getURL('view/js/auth.js'); ?>"></script>
+<?php
+// Name, User, E-mail and Phone fill rows of two; when they are odd the last one spans the row,
+// so the two password fields always share a row.
+$authShowEmail = empty($advancedCustomUser->forceLoginToBeTheEmail);
+$authShowPhone = empty($advancedCustomUser->doNotShowPhoneOnSignup);
+$authOddFields = ((2 + ($authShowEmail ? 1 : 0) + ($authShowPhone ? 1 : 0)) % 2) === 1;
+$authLastIdentityField = $authShowPhone ? 'phone' : ($authShowEmail ? 'email' : 'user');
+$authFullClass = function ($field) use ($authOddFields, $authLastIdentityField) {
+    return ($authOddFields && $field === $authLastIdentityField) ? 'authFull' : '';
+};
+$authSignInURL = '';
+if (!isAVideoMobileApp() && empty($global['isIframe'])) {
+    $authSignInURL = "{$global['webSiteRootURL']}user";
+    if (!empty($redirectUri) && $redirectUri !== $global['webSiteRootURL']) {
+        $authSignInURL = addQueryStringParameter($authSignInURL, 'redirectUri', $redirectUri);
+    }
+}
+?>
+<div class="authPage authPageWide <?php echo isAVideoMobileApp() ? 'authStatic' : ''; ?>">
+    <div class="authAurora" aria-hidden="true"></div>
+    <div class="panel panel-default authCard" id="signUpCard">
+        <div class="panel-heading">
+            <img src="<?php echo getURL($config->getLogo()); ?>" alt="<?php echo htmlspecialchars($config->getWebSiteTitle(), ENT_QUOTES, 'UTF-8'); ?>" class="authLogo">
+            <h2 class="authTitle"><?php echo __("Create your account"); ?></h2>
             <?php
             if (empty($advancedCustomUser->disableCompanySignUp)) {
             ?>
-                <li class="nav-item" id="sinupCompany">
-                    <a class="nav-link " href="#" data-toggle="tab" onclick="showCompanyFields(true)">
-                        <i class="fas fa-building"></i>
-                        <?php echo __("Company Sign Up"); ?>
-                    </a>
-                </li>
+                <ul class="nav nav-pills authSegmented" id="signupNavTabs" role="tablist">
+                    <li class="nav-item active" id="sinupBasic" role="presentation">
+                        <a class="nav-link" href="#" role="tab" onclick="showCompanyFields(false); return false;">
+                            <i class="fas fa-user"></i>
+                            <?php echo __("Sign Up"); ?>
+                        </a>
+                    </li>
+                    <li class="nav-item" id="sinupCompany" role="presentation">
+                        <a class="nav-link" href="#" role="tab" onclick="showCompanyFields(true); return false;">
+                            <i class="fas fa-building"></i>
+                            <?php echo __("Company Sign Up"); ?>
+                        </a>
+                    </li>
+                </ul>
             <?php
             }
             ?>
-        </ul>
-    </div>
-    <div class="panel-body">
-
-        <div class="tab-content" id="signupTabContent">
-            <div class="tab-pane active" id="signupRegular">
-
-                <form id="updateUserForm" onsubmit="">
-                    <div class="form-group">
-                        <div class="col-md-12 inputGroupContainer">
-                            <div class="input-group">
-                                <?php
-                                if (!empty($advancedCustomUser->messageToAppearAboveSignUpBox->value)) {
-                                    echo $advancedCustomUser->messageToAppearAboveSignUpBox->value;
-                                }
-                                ?>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="row form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                        <label class="col-sm-4 control-label hidden-xs" for="inputName"><?php echo __("Name"); ?></label>
-                        <div class="col-sm-8 inputGroupContainer">
-                            <div class="input-group">
-                                <span class="input-group-addon"><i class="glyphicon glyphicon-pencil"></i></span>
-                                <input id="inputName" placeholder="<?php echo __("Name"); ?>" name="name" class="form-control" type="text" value="" required>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="row form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                        <label class="col-sm-4 control-label hidden-xs" for="inputUser"><?php echo !empty($advancedCustomUser->forceLoginToBeTheEmail) ? __("E-mail") : __("User"); ?></label>
-                        <div class="col-sm-8 inputGroupContainer">
-                            <div class="input-group">
-                                <span class="input-group-addon"><i class="glyphicon glyphicon-user"></i></span>
-                                <input id="inputUser" placeholder="<?php echo !empty($advancedCustomUser->forceLoginToBeTheEmail) ? "me@example.com" : __("User"); ?>" class="form-control" type="<?php echo empty($advancedCustomUser->forceLoginToBeTheEmail) ? "text" : "email"; ?>" value="" name="user" required>
-                            </div>
-                        </div>
-                    </div>
-                    <?php
-                    if (empty($advancedCustomUser->forceLoginToBeTheEmail)) {
-                    ?>
-                        <div class="row form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                            <label class="col-sm-4 control-label hidden-xs" for="inputEmail"><?php echo __("E-mail"); ?></label>
-                            <div class="col-sm-8 inputGroupContainer">
-                                <div class="input-group">
-                                    <span class="input-group-addon"><i class="glyphicon glyphicon-envelope"></i></span>
-                                    <input id="inputEmail" placeholder="<?php echo __("E-mail"); ?>" name="email" class="form-control" type="email" value="" required>
-                                </div>
-                            </div>
-                        </div>
-                    <?php }
-                    ?>
-                    <?php
-                    if (empty($advancedCustomUser->doNotShowPhoneOnSignup)) {
-                    ?>
-                        <div class="row form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                            <label class="col-sm-4 control-label hidden-xs" for="phone"><?php echo __("Phone"); ?></label>
-                            <div class="col-sm-8 inputGroupContainer">
-                                <div class="input-group">
-                                    <span class="input-group-addon"><i class="fas fa-phone"></i></span>
-                                    <input id="phone" placeholder="<?php echo __("Phone"); ?>" name="phone" class="form-control" type="text" value="">
-                                </div>
-                            </div>
-                        </div>
-                    <?php }
-                    ?>
-                    <div class="row form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                        <label class="col-sm-4 control-label hidden-xs" for="inputPassword"><?php echo __("New Password"); ?></label>
-                        <div class="col-sm-8 inputGroupContainer">
-                            <?php
-                            getInputPassword("inputPassword", 'class="form-control" autocomplete="off" ', __("New Password"));
-                            ?>
-                        </div>
-                    </div>
-
-                    <div class="row form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                        <label class="col-sm-4 control-label hidden-xs" for="inputPasswordConfirm"><?php echo __("Confirm New Password"); ?></label>
-                        <div class="col-sm-8 inputGroupContainer">
-                            <?php
-                            getInputPassword("inputPasswordConfirm", 'class="form-control" autocomplete="off" ', __("Confirm New Password"));
-                            ?>
-                        </div>
-                    </div>
-                    <div class="clearfix"></div>
-                    <?php
-                    if (empty($advancedCustomUser->disableCompanySignUp)) {
-                        $extra_info_fields = Users_extra_info::getAllActive(0, true);
-                        echo '<!-- Show CompanySignUp -->';
-                        echo '<input id="is_company" name="is_company" type="hidden" value="0" >';
-                    } else {
-                        $extra_info_fields = Users_extra_info::getAllActive();
-                        echo '<!-- DO NOT Show CompanySignUp -->';
-                    }
-                    //var_dump($extra_info_fields);
-                    foreach ($extra_info_fields as $value) {
-                        if (Users_extra_info::isCompanyOnlyField($value['status'])) {
-                            $class = 'companyField';
-                            $style = 'display: none;';
-                    ?>
-                            <div class="row form-group <?php echo $class; ?>" style="<?php echo $style; ?>">
-                                <?php echo Users_extra_info::typeToHTML($value, 'col-sm-4 control-label hidden-xs', 'col-sm-8 inputGroupContainer'); ?>
-                            </div>
-                        <?php
-                        } else {
-                        ?>
-                            <div class="row form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                                <?php echo Users_extra_info::typeToHTML($value, 'col-sm-4 control-label hidden-xs', 'col-sm-8 inputGroupContainer'); ?>
-                            </div>
-                        <?php
-                        }
-                        ?>
-                        <div class="clearfix"></div>
-                    <?php
-                    }
-                    ?>
-                    <div class="clearfix"></div>
-                    <div class="row form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                        <?php
-                        if (!empty($agreement)) {
-                            $agreement->getSignupCheckBox();
-                        }
-                        ?>
-                    </div>
-                    <div class="clearfix"></div>
-                    <div class="row form-group <?php echo getCSSAnimationClassAndStyle(); ?>">
-                        <label class="col-sm-4 control-label hidden-xs" for="captchaText"><?php echo __("Type the code"); ?></label>
-                        <div class="col-sm-8 inputGroupContainer captcha">
-                            <?php
-                            $capcha = getCaptcha();
-                            echo $capcha['content'];
-                            ?>
-                        </div>
-                    </div>
-                </form>
-
-            </div>
         </div>
-
-    </div>
-    <div class="panel-footer">
-        <button class="btn btn-primary btn-block btn-lg <?php echo getCSSAnimationClassAndStyle(); ?>" onclick="$('#updateUserForm').submit();"><i class="fas fa-user-plus"></i> <?php echo __("Sign Up"); ?></button>
-        <?php
-        if (!empty($redirectUri)) {
-            if (isAVideoMobileApp()) {
-        ?>
-                <button onclick="sendAVideoMobileMessage('pop', {title:'', description:''});" class="btn btn-default btn-block btn-xs <?php echo getCSSAnimationClassAndStyle(); ?>"><i class="fas fa-times"></i> <?php echo __("Cancel"); ?></button>
+        <div class="panel-body">
+            <form id="updateUserForm" class="authGrid" novalidate>
+                <?php
+                if (!empty($advancedCustomUser->messageToAppearAboveSignUpBox->value)) {
+                    echo '<div class="authMessage authAnimate">' . $advancedCustomUser->messageToAppearAboveSignUpBox->value . '</div>';
+                }
+                ?>
+                <div class="form-group authField authAnimate">
+                    <label class="control-label" for="inputName"><?php echo __("Name"); ?></label>
+                    <div class="input-group">
+                        <span class="input-group-addon"><i class="fas fa-id-card"></i></span>
+                        <input id="inputName" placeholder="<?php echo __("Name"); ?>" name="name" class="form-control" type="text" value="" autocomplete="name" required>
+                    </div>
+                </div>
+                <div class="form-group authField authAnimate <?php echo $authFullClass('user'); ?>">
+                    <label class="control-label" for="inputUser"><?php echo !empty($advancedCustomUser->forceLoginToBeTheEmail) ? __("E-mail") : __("User"); ?></label>
+                    <div class="input-group">
+                        <span class="input-group-addon"><i class="fas <?php echo !empty($advancedCustomUser->forceLoginToBeTheEmail) ? 'fa-envelope' : 'fa-user'; ?>"></i></span>
+                        <input id="inputUser" placeholder="<?php echo !empty($advancedCustomUser->forceLoginToBeTheEmail) ? "me@example.com" : __("User"); ?>" class="form-control" type="<?php echo empty($advancedCustomUser->forceLoginToBeTheEmail) ? "text" : "email"; ?>" value="" name="user" autocomplete="<?php echo empty($advancedCustomUser->forceLoginToBeTheEmail) ? "username" : "email"; ?>" autocapitalize="none" spellcheck="false" required>
+                    </div>
+                </div>
+                <?php
+                if ($authShowEmail) {
+                ?>
+                    <div class="form-group authField authAnimate <?php echo $authFullClass('email'); ?>">
+                        <label class="control-label" for="inputEmail"><?php echo __("E-mail"); ?></label>
+                        <div class="input-group">
+                            <span class="input-group-addon"><i class="fas fa-envelope"></i></span>
+                            <input id="inputEmail" placeholder="<?php echo __("E-mail"); ?>" name="email" class="form-control" type="email" value="" autocomplete="email" autocapitalize="none" spellcheck="false" required>
+                        </div>
+                    </div>
+                <?php
+                }
+                if ($authShowPhone) {
+                ?>
+                    <div class="form-group authField authAnimate <?php echo $authFullClass('phone'); ?>">
+                        <label class="control-label" for="phone"><?php echo __("Phone"); ?></label>
+                        <div class="input-group">
+                            <span class="input-group-addon"><i class="fas fa-phone"></i></span>
+                            <input id="phone" placeholder="<?php echo __("Phone"); ?>" name="phone" class="form-control" type="tel" value="" autocomplete="tel">
+                        </div>
+                    </div>
+                <?php
+                }
+                ?>
+                <div class="form-group authField authAnimate">
+                    <label class="control-label" for="inputPassword"><?php echo __("New Password"); ?></label>
+                    <?php
+                    getInputPassword("inputPassword", 'class="form-control" autocomplete="new-password" ', __("New Password"));
+                    ?>
+                    <div class="authStrength" data-auth-strength-for="inputPassword" data-level="0" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+                </div>
+                <div class="form-group authField authAnimate">
+                    <label class="control-label" for="inputPasswordConfirm"><?php echo __("Confirm New Password"); ?></label>
+                    <?php
+                    getInputPassword("inputPasswordConfirm", 'class="form-control" autocomplete="new-password" ', __("Confirm New Password"));
+                    ?>
+                </div>
+                <?php
+                if (empty($advancedCustomUser->disableCompanySignUp)) {
+                    $extra_info_fields = Users_extra_info::getAllActive(0, true);
+                    echo '<!-- Show CompanySignUp -->';
+                    echo '<input id="is_company" name="is_company" type="hidden" value="0" >';
+                } else {
+                    $extra_info_fields = Users_extra_info::getAllActive();
+                    echo '<!-- DO NOT Show CompanySignUp -->';
+                }
+                foreach ($extra_info_fields as $value) {
+                    if (Users_extra_info::isCompanyOnlyField($value['status'])) {
+                ?>
+                        <div class="form-group authField companyField" style="display: none;">
+                            <?php echo Users_extra_info::typeToHTML($value, 'control-label', 'inputGroupContainer'); ?>
+                        </div>
+                    <?php
+                    } else {
+                    ?>
+                        <div class="form-group authField authFull authAnimate">
+                            <?php echo Users_extra_info::typeToHTML($value, 'control-label', 'inputGroupContainer'); ?>
+                        </div>
+                <?php
+                    }
+                }
+                if (!empty($agreement)) {
+                    echo '<div class="authAgreement authAnimate">';
+                    $agreement->getSignupCheckBox();
+                    echo '</div>';
+                }
+                ?>
+                <div class="form-group authField authCaptcha authFull authAnimate">
+                    <?php $authCaptchaUid = uniqid('capcha_'); ?>
+                    <label class="control-label" for="<?php echo $authCaptchaUid; ?>Text"><?php echo __("Type the code"); ?></label>
+                    <div class="captcha">
+                        <?php
+                        $capcha = getCaptcha($authCaptchaUid);
+                        echo $capcha['content'];
+                        ?>
+                    </div>
+                </div>
+            </form>
+        </div>
+        <div class="panel-footer">
+            <div class="authAnimate">
+                <button type="submit" form="updateUserForm" id="signUpButton" class="btn btn-primary btn-block authSubmit"><i class="fas fa-user-plus"></i> <?php echo __("Sign Up"); ?></button>
+            </div>
             <?php
-            } else {
+            if (!empty($authSignInURL)) {
             ?>
-                <a href="<?php echo $redirectUri; ?>" class="btn btn-default btn-block btn-xs <?php echo getCSSAnimationClassAndStyle(); ?>"><i class="fas fa-times"></i> <?php echo __("Cancel"); ?></a>
-        <?php
+                <div class="authAlt authAnimate">
+                    <span><?php echo __("Already have an account?"); ?></span>
+                    <a href="<?php echo $authSignInURL; ?>" class="btn btn-default btn-sm" id="signInLink"><i class="fas fa-sign-in-alt"></i> <?php echo __("Sign in"); ?></a>
+                </div>
+            <?php
             }
-        }
-        ?>
+            if (!empty($redirectUri)) {
+            ?>
+                <div class="authCancel authAnimate">
+                    <?php
+                    if (isAVideoMobileApp()) {
+                    ?>
+                        <button type="button" onclick="sendAVideoMobileMessage('pop', {title:'', description:''});" class="btn btn-link btn-sm"><i class="fas fa-times"></i> <?php echo __("Cancel"); ?></button>
+                    <?php
+                    } else {
+                    ?>
+                        <a href="<?php echo $redirectUri; ?>" class="btn btn-link btn-sm"><i class="fas fa-times"></i> <?php echo __("Cancel"); ?></a>
+                    <?php
+                    }
+                    ?>
+                </div>
+            <?php
+            }
+            ?>
+        </div>
     </div>
 </div>
 <script>
@@ -217,10 +219,16 @@ $siteRedirectUri = addQueryStringParameter($siteRedirectUri, 'success', _($advan
         }
     }
 
+    function signUpShake() {
+        if (typeof authShake === 'function') {
+            authShake('#signUpCard');
+        }
+    }
+
     function validateSignupForm() {
         var errorFound = false;
         var errorClass = 'has-error';
-        $('#updateUserForm .input-group').removeClass(errorClass);
+        $('#updateUserForm .input-group, #updateUserForm .authField').removeClass(errorClass);
         $('#updateUserForm input').each(function() {
             console.log('found', $(this).attr('name'));
             if ($(this).prop('required') && $(this).is(":visible")) {
@@ -233,7 +241,7 @@ $siteRedirectUri = addQueryStringParameter($siteRedirectUri, 'success', _($advan
                 } else {
                     console.log('is required', $(this).attr('name'));
                     if (empty($(this).val())) {
-                        $(this).closest('.input-group').addClass(errorClass);
+                        $(this).closest('.input-group, .authField').addClass(errorClass);
                         var label = $("label[for='" + $(this).attr('id') + "']").text();
                         if (!label) {
                             label = $(this).attr('name');
@@ -246,6 +254,7 @@ $siteRedirectUri = addQueryStringParameter($siteRedirectUri, 'success', _($advan
         });
         console.log(errorFound);
         if (errorFound) {
+            signUpShake();
             avideoAlertError(errorFound);
             return false;
         }
@@ -253,22 +262,32 @@ $siteRedirectUri = addQueryStringParameter($siteRedirectUri, 'success', _($advan
         // Password doesn't match
         if (!$('#inputPassword').val().match(/[0-9a-z]+/i)) {
             $('#inputPassword').closest('.input-group').addClass(errorClass);
+            signUpShake();
             avideoAlertError(__("Your password cannot be blank"));
             return false;
         }
         if (!checkIfPasswordsMatch()) {
+            signUpShake();
             avideoAlertError(__("Your password does not match!"));
             return false;
         }
         if ($('#inputEmail').is(":visible") && !isEmailValid($('#inputEmail').val())) {
             if (!isEmailValid($('#inputUser').val())) {
                 $('#inputEmail').closest('.input-group').addClass(errorClass);
+                signUpShake();
                 avideoAlertError(__("You must specify a valid email"));
                 return false;
             }
         }
+        if ($('#inputUser').attr('type') === 'email' && !isEmailValid($('#inputUser').val())) {
+            $('#inputUser').closest('.input-group').addClass(errorClass);
+            signUpShake();
+            avideoAlertError(__("You must specify a valid email"));
+            return false;
+        }
         if (!$('#inputUser').val().match(/^[0-9a-z@._-]{3,}$/i) && !isEmailValid($('#inputUser').val())) {
             $('#inputUser').closest('.input-group').addClass(errorClass);
+            signUpShake();
             avideoAlertError(__("Invalid username. Your username must be at least 3 characters long and can only contain letters, numbers, and symbols (@ . _ -). If you're trying to use an email, please ensure it's a valid email address."));
             return false;
         }
@@ -282,16 +301,20 @@ $siteRedirectUri = addQueryStringParameter($siteRedirectUri, 'success', _($advan
 
         $('#inputPassword').closest('.input-group').removeClass(errorClass);
         $('#inputPasswordConfirm').closest('.input-group').removeClass(errorClass);
+        $('#inputPasswordConfirm').closest('.input-group').removeClass('has-success');
         if (inputPasswordConfirm !== inputPassword) {
             $('#inputPassword').closest('.input-group').addClass(errorClass);
             $('#inputPasswordConfirm').closest('.input-group').addClass(errorClass);
             return false;
         }
+        if (inputPasswordConfirm) {
+            $('#inputPasswordConfirm').closest('.input-group').addClass('has-success');
+        }
         return true;
     }
 
     $(document).ready(function() {
-        $('#inputPasswordConfirm').keyup(function() {
+        $('#inputPassword, #inputPasswordConfirm').on('input', function() {
             checkIfPasswordsMatch();
         });
         passStrengthCheckInputKeyUp('#inputPassword');
