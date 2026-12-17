@@ -495,6 +495,11 @@ li.navsub-toggle a+ul {
 #mainNavBar #myNavbar > ul.right-menus > li { flex: 0 0 auto; }
 #mainNavBar #myNavbar > ul.right-menus > li > .btn,
 #mainNavBar #myNavbar > ul.right-menus > li > .btn-group { width: auto; }
+/* Keep notification counts inside the button, clear of the strip's overflow clipping. */
+#mainNavBar #topMenuUserNotifications > a > .badge {
+    position: static;
+    margin-left: 4px;
+}
 #mainNavBar #buttonMyNavbar { display: none; }
 #mainNavBar #rightProfileButton,
 #mainNavBar .navbarScrollArrow { flex: 0 0 auto; }
