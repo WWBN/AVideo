@@ -827,6 +827,16 @@ class API extends PluginAbstract
             $parameters['channel_bg'] = $config->getFavicon(true);
             $parameters['channel_link'] = $global['webSiteRootURL'];
         } else {
+            // GHSA-5r3p-w5pq-82q4: videosToPlaylist() adds each member's playable file (path/mp3), so skip the members the
+            // web playlist player also refuses (playListSource): status and the mandatory PlaybackAccess rule. Password
+            // members keep the contract documented above.
+            if (!self::isAPISecretValid()) {
+                foreach ($videos as $key => $video) {
+                    if (!Video::canViewStatus($video['id']) || !PlaybackAccess::isAllowed($video['id'])) {
+                        unset($videos[$key]);
+                    }
+                }
+            }
             $playlist = new PlayList($parameters['playlists_id']);
             $parameters['playlist_name'] = $playlist->getNameOrSerieTitle();
             $parameters['modified'] = $playlist->getModified();
@@ -6876,7 +6886,7 @@ class SectionFirstPage
         }
         $start = microtime(true);
         //$endPointResponse = url_get_contents($endpointURL, '', 5, false, true);
-        $endpointURL = addQueryStringParameter($endpointURL, '_listingContext', getVideoListVisibilityCacheKey() . '_videoPassword_v1_nextVideo_v1');
+        $endpointURL = addQueryStringParameter($endpointURL, '_listingContext', getVideoListVisibilityCacheKey() . '_videoPassword_v1_nextVideo_v1_playbackAccess_v1');
         $endPointResponse = url_get_contents_with_cache($endpointURL, 300, '', 5, false, true);
         $this->executionTime = microtime(true) - $start;
         //_error_log(gettype($endPointResponse).' '.json_encode($endPointResponse));
