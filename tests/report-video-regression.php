@@ -43,9 +43,6 @@ class AVideoPlugin {
     public static $enabled = true;
     public static function loadPluginIfEnabled($name) { return self::$enabled ? new ReportVideo() : null; }
 }
-class Comment {
-    public static function getComment($id) { return $id === 12 ? ['videos_id' => 91] : false; }
-}
 function __($text) { return $text; }
 function _error_log($message) {}
 function inputToRequest() {
@@ -68,6 +65,11 @@ function sendEmailToSiteOwner($subject, $message) {
 }
 
 $root = dirname(__DIR__);
+// Production comment filter (API::removeBlockedUsersComments() delegates to it, the site lists call it directly).
+$source = file_get_contents($root . '/objects/comment.php');
+$start = strpos($source, '    public static function removeBlockedUsersComments(');
+$end = strpos($source, '    /**', $start);
+eval('class Comment { public static function getComment($id) { return $id === 12 ? ["videos_id" => 91] : false; }' . substr($source, $start, $end - $start) . '}');
 $source = file_get_contents($root . '/plugin/ReportVideo/ReportVideo.php');
 eval(substr($source, strpos($source, 'class ReportVideo extends')));
 $source = file_get_contents($root . '/objects/functionsSecurity.php');

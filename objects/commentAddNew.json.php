@@ -112,6 +112,11 @@ if (!empty($_REQUEST['id'])) {
         $objC->setComment($_REQUEST['comment']);
     }
 } else {
+    // the video owner blocked this user (ReportVideo): no new comments or replies on that video
+    if (Comment::isBlockedByVideoOwner($_REQUEST['video'], $_REQUEST['comments_id'])) {
+        $obj->msg = __('You cannot comment on this video');
+        die(json_encode($obj));
+    }
     $isSpam = isCommentASpam($_REQUEST['comment'], $_REQUEST['video']);
     if ($isSpam->error) {
         $obj->msg = $isSpam->msg;

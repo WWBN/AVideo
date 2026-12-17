@@ -39,6 +39,11 @@ class Comment
     {
         return 1;
     }
+    // nobody blocked (ReportVideo): rows unchanged; the block filter is covered by BlockedUserCommentsTest
+    public static function removeBlockedUsersComments($comments)
+    {
+        return $comments;
+    }
 }
 
 class Video

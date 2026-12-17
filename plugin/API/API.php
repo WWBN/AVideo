@@ -2663,6 +2663,10 @@ class API extends PluginAbstract
                     $obj->setComment($parameters['comment']);
                 }
             } else {
+                // the video owner blocked this user (ReportVideo): no new comments or replies on that video
+                if (Comment::isBlockedByVideoOwner($parameters['videos_id'], $parameters['comments_id'])) {
+                    return new ApiObject(__('You cannot comment on this video'));
+                }
                 $obj = new Comment($parameters['comment'], $parameters['videos_id']);
                 $obj->setComments_id_pai($parameters['comments_id']);
             }
@@ -6464,38 +6468,12 @@ class API extends PluginAbstract
     }
 
     /**
-     * Hides comments written by users the current user has blocked (ReportVideo plugin).
-     * The web player does not filter comments; the mobile apps expect the block to hide them.
+     * Hides comments written by users the current user has blocked (ReportVideo plugin), replies included.
+     * The site's comment lists apply the same rule: both use Comment::removeBlockedUsersComments().
      */
     private static function removeBlockedUsersComments($comments)
     {
-        if (empty($comments) || !is_array($comments) || !User::isLogged()) {
-            return $comments;
-        }
-        $plugin = AVideoPlugin::loadPluginIfEnabled('ReportVideo');
-        if (empty($plugin)) {
-            return $comments;
-        }
-        $blocked = ReportVideo::getAllReportedUsersIdFromUser(User::getId());
-        if (empty($blocked)) {
-            return $comments;
-        }
-        $blocked = array_map('intval', $blocked);
-        $filtered = array();
-        foreach ($comments as $comment) {
-            if (!is_array($comment)) {
-                $filtered[] = $comment;
-                continue;
-            }
-            if (in_array(intval(@$comment['users_id']), $blocked, true)) {
-                continue;
-            }
-            if (!empty($comment['responses']) && is_array($comment['responses'])) {
-                $comment['responses'] = self::removeBlockedUsersComments($comment['responses']);
-            }
-            $filtered[] = $comment;
-        }
-        return $filtered;
+        return Comment::removeBlockedUsersComments($comments);
     }
 
     /**

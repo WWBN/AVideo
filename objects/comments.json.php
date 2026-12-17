@@ -9,6 +9,7 @@ header('Content-Type: application/json');
 setRowCount(10);
 
 //setDefaultSort('id', 'DESC');
+$hiddenRows = 0;
 if(empty($_REQUEST['id'])){
     if(empty($_POST['sort'])){
        $_POST['sort'] = [];
@@ -28,6 +29,14 @@ if(empty($_REQUEST['id'])){
     }
     $comments = Comment::getAllComments(@$_REQUEST['video_id'], @$_REQUEST['comments_id'], 0, true);
     $total = Comment::getTotalComments(@$_REQUEST['video_id'], @$_REQUEST['comments_id']);
+    if (!empty($_REQUEST['video_id'])) {
+        // video page list and its replies: hide authors the viewer blocked (ReportVideo), same rule as the API;
+        // the comments manager (no video_id) is a moderation screen and keeps every comment
+        $sqlRows = is_array($comments) ? count($comments) : 0;
+        $comments = Comment::removeBlockedUsersComments($comments, true);
+        // lets view/videoComments.php tell a page emptied by the filter from the end of the list
+        $hiddenRows = $sqlRows - (is_array($comments) ? count($comments) : 0);
+    }
 }else{
     $comment = Comment::getComment($_REQUEST['id']);
     if(!empty($comment)){
@@ -47,5 +56,6 @@ $obj->current = getCurrentPage();
 $obj->rowCount = getRowCount();
 $obj->total = $total;
 $obj->rows = $comments;
+$obj->hiddenRows = $hiddenRows;
 
 echo json_encode($obj);

@@ -511,6 +511,72 @@ class Comment {
         return false;
     }
 
+    /**
+     * Hides comments (and their replies) written by users the logged user has blocked (ReportVideo plugin).
+     * Used by the API comment list and by the site's viewer lists (objects/comments.json.php with a video,
+     * objects/myComments.json.php "posted"); moderation lists (comments manager, comments on my videos, all) keep every row.
+     */
+    public static function removeBlockedUsersComments($comments, $allBlocks = false) {
+        if (empty($comments) || !is_array($comments) || !User::isLogged()) {
+            return $comments;
+        }
+        $plugin = AVideoPlugin::loadPluginIfEnabled('ReportVideo');
+        if (empty($plugin)) {
+            return $comments;
+        }
+        $blocked = ReportVideo::getAllReportedUsersIdFromUser(User::getId(), $allBlocks);
+        if (empty($blocked)) {
+            return $comments;
+        }
+        return self::filterBlockedCommentTree($comments, array_fill_keys(array_map('intval', $blocked), true));
+    }
+
+    private static function filterBlockedCommentTree($comments, $blocked) {
+        $filtered = array();
+        foreach ($comments as $comment) {
+            if (!is_array($comment)) {
+                $filtered[] = $comment;
+                continue;
+            }
+            if (isset($blocked[intval($comment['users_id'] ?? 0)])) {
+                continue;
+            }
+            if (!empty($comment['responses']) && is_array($comment['responses'])) {
+                $comment['responses'] = self::filterBlockedCommentTree($comment['responses'], $blocked);
+            }
+            $filtered[] = $comment;
+        }
+        return $filtered;
+    }
+
+    /**
+     * True when the owner of the video has blocked the logged user (ReportVideo plugin), so a new comment or reply
+     * on that video must be refused. Admins are never refused; nothing changes while ReportVideo is disabled.
+     */
+    public static function isBlockedByVideoOwner($videos_id, $comments_id = 0) {
+        if (empty($videos_id) || !User::isLogged() || User::isAdmin()) {
+            return false;
+        }
+        $plugin = AVideoPlugin::loadPluginIfEnabled('ReportVideo');
+        if (empty($plugin)) {
+            return false;
+        }
+        // A reply also reaches the parent author's notifications, even if the supplied video differs.
+        if (!empty($comments_id)) {
+            $parent = self::getComment($comments_id);
+            if (!empty($parent['videos_id']) && intval($parent['videos_id']) !== intval($videos_id)
+                    && self::isBlockedByVideoOwner($parent['videos_id'])) {
+                return true;
+            }
+        }
+        $users_id = intval(User::getId());
+        $owner = intval(Video::getOwner($videos_id));
+        if (empty($owner) || $owner === $users_id) {
+            return false;
+        }
+        return ReportVideo::isBlocked($users_id, $owner, true);
+    }
+
     public static function getTotalCommentsThumbsUpFromUser($users_id, $startDate, $endDate) {
         global $global;
         $sql = "SELECT id from comments  WHERE users_id = ?";

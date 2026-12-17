@@ -319,6 +319,7 @@ if (User::canSeeCommentTextarea()) {
         }
 
         var lastLoadedPage = 0;
+        var commentsWereFiltered = false;
         var commentRequests = {};
 
         function getComments(comments_id, page) {
@@ -358,8 +359,16 @@ if (User::canSeeCommentTextarea()) {
                     response.rows.forEach(function(row) { addComment(row, comments_id, true); });
                     if (!comments_id) {
                         lastLoadedPage = page;
-                        $('#commentStatus').text(response.total == 0 ? <?php printJSString('No comments yet'); ?> : '');
-                        $('#commentLoadMoreBtn').toggle(response.rows.length > 0 && page * response.rowCount < response.total);
+                        // A filtered page can have more rows only if SQL returned a full page.
+                        // The total also counts inactive authors, who are absent from the list.
+                        var canContinue = response.hiddenRows > 0
+                            ? response.rows.length + response.hiddenRows === response.rowCount
+                            : response.rows.length > 0;
+                        var hasMore = canContinue && page * response.rowCount < response.total;
+                        $('#commentLoadMoreBtn').toggle(hasMore);
+                        commentsWereFiltered = response.hiddenRows > 0 || (page > 1 && commentsWereFiltered);
+                        var filteredEmpty = commentsWereFiltered && !hasMore && !$(selector).find('.commentCard').length;
+                        $('#commentStatus').text(response.total == 0 || filteredEmpty ? <?php printJSString('No comments yet'); ?> : '');
                     }
                 },
                 error: failed,
@@ -470,6 +479,9 @@ if (User::canSeeCommentTextarea()) {
                         if (!response.error) {
                             if (!empty(response.comment)) {
                                 addComment(response.comment, response.replyed_to, false);
+                                if (commentsWereFiltered && !comments_id && !id) {
+                                    $('#commentStatus').text('');
+                                }
                             }
                             $(comments_id || id ? '#popupCommentTextarea' : '#comment').val('');
                         }

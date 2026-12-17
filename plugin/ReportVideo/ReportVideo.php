@@ -316,25 +316,28 @@ class ReportVideo extends PluginAbstract
         }
     }
 
-    public static function isBlocked($reported_users_id, $users_id = 0)
+    public static function isBlocked($reported_users_id, $users_id = 0, $exact = false)
     {
         global $global, $config;
         if (empty($users_id)) {
             $users_id = User::getId();
         }
         $users_id = intval($users_id);
-        // Check whether this user already reported this video
+        // Posting decisions must not depend on the legacy list's row limit.
+        if ($exact) {
+            return !empty(VideosReported::getFromDbUserAndReportedUser($users_id, $reported_users_id));
+        }
         $reportedUsersId = VideosReported::getAllReportedUsersIdFromUser($users_id);
         return in_array($reported_users_id, $reportedUsersId);
     }
 
-    public static function getAllReportedUsersIdFromUser($users_id=0)
+    public static function getAllReportedUsersIdFromUser($users_id=0, $allBlocks = false)
     {
         if (empty($users_id)) {
             $users_id = User::getId();
         }
         $users_id = intval($users_id);
-        return VideosReported::getAllReportedUsersIdFromUser($users_id);
+        return VideosReported::getAllReportedUsersIdFromUser($users_id, $allBlocks);
     }
 
     public static function buttonBlockUser($users_id)

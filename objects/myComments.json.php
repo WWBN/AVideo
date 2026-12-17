@@ -32,6 +32,8 @@ if ($type === 'all') {
 } else {
     $comments = Comment::getMyPostedComments(true);
     $total = Comment::getTotalMyPostedComments();
+    // replies to my comments: hide authors I blocked (ReportVideo); "received" and "all" are moderation lists
+    $comments = Comment::removeBlockedUsersComments($comments, true);
 }
 
 $comments = Comment::addExtraInfo2InRows($comments);

@@ -54,7 +54,7 @@ class VideosReported extends ObjectYPT {
         return $row;
     }
 
-    static function getAllReportedUsersIdFromUser($users_id) {
+    static function getAllReportedUsersIdFromUser($users_id, $allBlocks = false) {
         global $global;
 
         if(!self::isTableInstalled()){
@@ -71,7 +71,9 @@ class VideosReported extends ObjectYPT {
             return array();
         }
 
-        $sql = "SELECT reported_users_id FROM " . static::getTableName() . " WHERE  users_id = ? LIMIT 1000";
+        // Website comment lists need every block. Preserve the original query for API and video lists.
+        $sql = "SELECT reported_users_id FROM " . static::getTableName() . " WHERE  users_id = ?"
+             . ($allBlocks ? " AND reported_users_id IS NOT NULL" : " LIMIT 1000");
 
         $res = sqlDAL::readSql($sql,"i",array($users_id));
         $fullData = sqlDAL::fetchAllAssoc($res);
