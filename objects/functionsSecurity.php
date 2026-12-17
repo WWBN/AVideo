@@ -297,6 +297,13 @@ function forbiddenPageIfCannotEmbed($videos_id)
     if (empty($advancedCustomUser)) {
         $advancedCustomUser = AVideoPlugin::getObjectDataIfEnabled('CustomizeUser');
     }
+    // SECURITY REVIEW (2026-12-17): reported (GHSA-cqh7-jvm6-xwfw) that sending the AVideoMobileApp User-Agent skips
+    // this embed restriction. NOT a vulnerability / DO NOT FIX: the restriction is an anti-hotlinking check based on the
+    // Referer, which a non-browser client already chooses freely, so the User-Agent gives it nothing new. A third-party
+    // page that embeds the player in its visitors' browsers cannot set the User-Agent or forge the Referer, so it is still
+    // blocked. This only decides where the player may be embedded; the embed page's playback checks (getEmbed() hooks,
+    // PlaybackAccess::isAllowed()) run before this call and are not part of it. The exemption is kept for the AVideo
+    // mobile apps. If re-reported, see the triage in the advisory thread instead of re-patching.
     if (!isAVideoMobileApp()) {
         if (!isSameDomain(@$_SERVER['HTTP_REFERER'], $global['webSiteRootURL'])) {
             if (!empty($advancedCustomUser->blockEmbedFromSharedVideos) && !CustomizeUser::canShareVideosFromVideo($videos_id)) {
