@@ -533,5 +533,13 @@ class PlaybackAccessTest extends TestCase
         $watch = file_get_contents($playbackRepoDir . 'view/modeYoutube.php');
         $this->assertStringContainsString("PlaybackAccess::isRestricted(\$videos_id)\n    && (Video::allowFreePlayWithAdsIsEnabled() || PlaybackAccess::isAllowedByTitlePurchase(\$videos_id))", str_replace("\r\n", "\n", $watch));
         $this->assertStringNotContainsString('PlaybackAccess::getVideoRule(', $watch);
+        // API video_from_program/audio_from_program with playlists_id (GHSA-5r3p-w5pq-82q4): members are checked before
+        // PlayLists::videosToPlaylist() adds their path/mp3.
+        $api = file_get_contents($playbackRepoDir . 'plugin/API/API.php');
+        $programStart = strpos($api, 'public function get_api_video_from_program(');
+        $program = substr($api, $programStart, strpos($api, 'public function get_api_audio_from_program(', $programStart) - $programStart);
+        $programCheck = strpos($program, "PlaybackAccess::isAllowed(\$video['id'])");
+        $this->assertNotFalse($programCheck);
+        $this->assertLessThan(strpos($program, 'PlayLists::videosToPlaylist('), $programCheck);
     }
 }

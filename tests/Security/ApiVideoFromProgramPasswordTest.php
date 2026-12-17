@@ -14,6 +14,20 @@ class ApiVideoFromProgramState
     public static $lastSectionURL;
     public static $apiSecret = false;
     public static $cannotWatch = [];
+    public static $playbackRefused = [];
+    public static $statusRefused = [];
+    public static $playbackChecked = [];
+    public static $mp3Converted = [];
+}
+
+/** Mandatory playback rule (objects/PlaybackAccess.php): refuses the members listed in $playbackRefused. */
+class PlaybackAccess
+{
+    public static function isAllowed($videos_id, $users_id = null)
+    {
+        ApiVideoFromProgramState::$playbackChecked[] = $videos_id;
+        return !in_array($videos_id, ApiVideoFromProgramState::$playbackRefused, true);
+    }
 }
 
 class ForbiddenPageException extends \RuntimeException
@@ -138,7 +152,7 @@ class VideoDependencies
         }
         return '';
     }
-    public static function canViewStatus($id) { return true; }
+    public static function canViewStatus($id) { return !in_array($id, ApiVideoFromProgramState::$statusRefused, true); }
     public static function canEdit($id) { return false; }
     // The real catalog rows pass through Video::getInfo(), which reduces video_password to a ''/'1' flag.
     public static function getAllVideos()
@@ -184,7 +198,11 @@ function forbiddenPage($message = '')
 function getSearchVar() { return ''; }
 function cleanSearchVar() {}
 function reloadSearchVar() {}
-function convertVideoToMP3FileIfNotExists($id) { return 'media/' . $id . '.mp3'; }
+function convertVideoToMP3FileIfNotExists($id)
+{
+    ApiVideoFromProgramState::$mp3Converted[] = $id;
+    return 'media/' . $id . '.mp3';
+}
 function isForKidsSet() { return false; }
 function isToHidePrivateVideos() { return false; }
 function getRequestUniqueString() { return 'fixture-request'; }
@@ -294,6 +312,10 @@ class ApiVideoFromProgramPasswordTest extends TestCase
         ApiVideoFromProgramState::$cache = [];
         ApiVideoFromProgramState::$apiSecret = false;
         ApiVideoFromProgramState::$cannotWatch = [];
+        ApiVideoFromProgramState::$playbackRefused = [];
+        ApiVideoFromProgramState::$statusRefused = [];
+        ApiVideoFromProgramState::$playbackChecked = [];
+        ApiVideoFromProgramState::$mp3Converted = [];
         $this->previousGlobal = $GLOBALS['global'] ?? null;
         $GLOBALS['global']['webSiteRootURL'] = 'https://fixture/';
     }
@@ -405,6 +427,115 @@ class ApiVideoFromProgramPasswordTest extends TestCase
             $this->fail('forbiddenPage() was not called');
         } catch (ForbiddenPageException $e) {
             $this->assertTrue(ApiVideoFromProgramState::$forbidden);
+        }
+    }
+
+    /**
+     * GHSA-5r3p-w5pq-82q4: with playlists_id, every member got its playable file (path/mp3) even when the mandatory
+     * playback rule (PlaybackAccess::isAllowed()) refuses the caller, which the web playlist player already blanks.
+     */
+    public function testProgramMemberRefusedByThePlaybackRuleGetsNoPathAndIsNotTheCurrentItem()
+    {
+        ApiVideoFromProgramState::$playbackRefused = [1];
+        $response = $this->response();
+        $this->assertSame([2, 3], array_column($response['videos'], 'id'));
+        $this->assertSame(['media/2.mp4', 'media/3.mp4'], array_column($response['videos'], 'path'));
+        $this->assertSame(2, $response['videos_id']);
+        $this->assertSame('media/2.mp4', $response['path']);
+        $this->assertSame(0, $response['index']);
+        $this->assertSame(1, $response['nextIndex']);
+        $this->assertSame(120, $response['totalPlaylistDuration']);
+        $this->assertStringNotContainsString('media/1.', json_encode($response));
+    }
+
+    public function testAudioProgramMemberRefusedByThePlaybackRuleGetsNoMp3()
+    {
+        ApiVideoFromProgramState::$playbackRefused = [2];
+        $response = (new API())->get_api_audio_from_program(['playlists_id' => 9, 'index' => 1])->response;
+        $this->assertSame([1, 3], array_column($response['videos'], 'id'));
+        $this->assertSame(['media/1.mp3', 'media/3.mp3'], array_column($response['videos'], 'mp3'));
+        $this->assertSame([1, 3], ApiVideoFromProgramState::$mp3Converted);
+        $this->assertSame(3, $response['videos_id']);
+        $this->assertSame('media/3.mp4', $response['path']);
+        $this->assertSame(1, $response['index']);
+        $this->assertSame(0, $response['nextIndex']);
+        $this->assertSame(60, $response['currentPlaylistTime']);
+        $this->assertStringNotContainsString('media/2.', json_encode($response));
+    }
+
+    public function testProgramMemberWhoseStatusTheCallerCannotSeeGetsNoPath()
+    {
+        ApiVideoFromProgramState::$statusRefused = [3];
+        $response = $this->response();
+        $this->assertSame([1, 2], array_column($response['videos'], 'id'));
+        $this->assertStringNotContainsString('media/3.', json_encode($response));
+    }
+
+    public function testProgramMembersAllowedByThePlaybackRuleAreUnchanged()
+    {
+        $response = $this->response();
+        $this->assertSame([1, 2, 3], ApiVideoFromProgramState::$playbackChecked);
+        $this->assertSame([1, 2, 3], array_column($response['videos'], 'id'));
+        $this->assertSame(['media/1.mp4', 'media/2.mp4', 'media/3.mp4'], array_column($response['videos'], 'path'));
+        $this->assertSame(1, $response['videos_id']);
+        $this->assertSame('media/1.mp4', $response['path']);
+    }
+
+    public function testProgramMembersAreUnchangedWithAValidAPISecret()
+    {
+        ApiVideoFromProgramState::$apiSecret = true;
+        ApiVideoFromProgramState::$playbackRefused = [1, 2, 3];
+        ApiVideoFromProgramState::$statusRefused = [1];
+        $response = (new API())->get_api_audio_from_program(['playlists_id' => 9])->response;
+        $this->assertSame([1, 2, 3], array_column($response['videos'], 'id'));
+        $this->assertSame(['media/1.mp4', 'media/2.mp4', 'media/3.mp4'], array_column($response['videos'], 'path'));
+        $this->assertSame(['media/1.mp3', 'media/2.mp3', 'media/3.mp3'], array_column($response['videos'], 'mp3'));
+        $this->assertSame('media/1.mp4', $response['path']);
+    }
+
+    public function testProgramWithEveryMemberRefusedKeepsTheResponseShape()
+    {
+        $allowed = $this->response();
+        ApiVideoFromProgramState::$playbackRefused = [1, 2, 3];
+        $refused = $this->response();
+        $this->assertSame(array_keys($allowed), array_keys($refused));
+        $this->assertSame([], $refused['videos']);
+        $this->assertSame('', $refused['path']);
+        $this->assertSame(0, $refused['videos_id']);
+        $this->assertSame('Program', $refused['playlist_name']);
+    }
+
+    public function testEmptyProgramStillReturnsTheNoVideosError()
+    {
+        ApiVideoFromProgramState::$rows = [];
+        $this->assertTrue((new API())->get_api_video_from_program(['playlists_id' => 9])->error);
+    }
+
+    public function testSectionsDoNotReuseHttpSnapshotsContainingRefusedProgramMemberPaths()
+    {
+        $endpoint = 'https://fixture/plugin/API/get.json.php?APIName=video_from_program&playlists_id=9';
+        $legacyURL = $endpoint;
+        foreach (['current' => 1, 'videoType' => 'audio_and_video_and_serie', 'noRelated' => 1,
+            'rowCount' => 10, '_listingContext' => 'fixture-visibility_videoPassword_v1_nextVideo_v1'] as $name => $value) {
+            $legacyURL = addQueryStringParameter($legacyURL, $name, $value);
+        }
+        ApiVideoFromProgramState::$cache[$legacyURL] = json_encode(['response' => [
+            'videos' => [['id' => 1, 'path' => 'media/1.mp4']], 'totalRows' => 1,
+        ]]);
+        $section = new SectionFirstPage('PlayList', 'Program', $endpoint, 10);
+        $this->assertNotSame($legacyURL, ApiVideoFromProgramState::$lastSectionURL);
+        $this->assertSame([], $section->endpointResponse->videos);
+    }
+
+    public function testFlixFirstPageDoesNotReuseSnapshotsContainingRefusedProgramMemberPaths()
+    {
+        $parameters = ['APIName' => 'firstPage'];
+        $legacyKey = 'YouPHPFlix2_API_get_firstPage_videoPassword_v1_nextVideo_v1_' . md5(json_encode($parameters)) . '_fixture-visibility';
+        try {
+            YouPHPFlix2::API_get_firstPage($parameters);
+            $this->fail('The cache lookup was not exercised');
+        } catch (CacheReadException $read) {
+            $this->assertNotSame($legacyKey, $read->getMessage());
         }
     }
 
