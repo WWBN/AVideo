@@ -1495,7 +1495,7 @@ body.pwa #mainNavBar #menuBackButton {
         border-radius: 18px;
         transition: background-color .18s ease, transform .18s ease, box-shadow .18s ease;
     }
-    #mainNavBar #myNavbar .btn-group > .btn:not(:first-child):not(.dropdown-menu .btn) {
+    #mainNavBar #myNavbar .btn-group > .btn + .btn:not(.dropdown-menu .btn) {
         border-top-left-radius: 0;
         border-bottom-left-radius: 0;
     }
