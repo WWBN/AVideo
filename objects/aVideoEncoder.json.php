@@ -197,10 +197,13 @@ _error_log("aVideoEncoder.json: start to receive: " . getEncoderRequestDebugSumm
 // check if there is en video id if yes update if is not create a new one
 $video = new Video("", "", @$_REQUEST['videos_id'], true);
 
-if (!empty($video->getId()) && !empty($_REQUEST['first_request']) && !empty($_REQUEST['downloadURL'])) {
-    $obj->lines[] = __LINE__;
-    _error_log("aVideoEncoder.json: There is a new video to replace the existing one, we will delete the current files videos_id = " . $video->getId());
-    $video->removeVideoFiles();
+require_once __DIR__ . '/EncoderMediaGuard.php';
+deduplicateByEncoderQueueId($video, $obj);
+if (!EncoderMediaGuard::allowCreation($video->getId(), User::getId())) {
+    http_response_code(429);
+    $obj->msg = __('Too many requests. Try again later.');
+    _error_log('Encoder creation limit reached for user ' . User::getId(), AVideoLog::$SECURITY);
+    dieJsonResponse($obj, 'encoder-creation-limit');
 }
 
 $obj->lines[] = __LINE__;
@@ -356,12 +359,22 @@ if (empty($_FILES['video']['tmp_name']) && !empty($_REQUEST['chunkFile'])) {
     }
 }
 
+foreach (['image' => 'jpg', 'gifimage' => 'gif', 'video' => $_REQUEST['format']] as $part => $mediaFormat) {
+    if (!empty($_FILES[$part]['tmp_name']) && !EncoderMediaGuard::accepts($_FILES[$part]['tmp_name'], $mediaFormat)) {
+        http_response_code(415);
+        $obj->msg = __('Invalid media file');
+        _error_log("Encoder rejected invalid {$part} for user " . User::getId(), AVideoLog::$SECURITY);
+        dieJsonResponse($obj, 'invalid-encoder-media');
+    }
+}
 if (empty($_FILES['video']['tmp_name'])) {
-    if (isMetadataOnlyEncoderRequest()) {
+    if (isMetadataOnlyEncoderRequest() && empty($_FILES['video']['error'])) {
         logIncomingMediaState("aVideoEncoder.json: metadata-only request received without direct media file; the streamer will create or update the video record only");
     } else {
         $obj->errorMSG[] = "No incoming media file was provided";
         logIncomingMediaState("aVideoEncoder.json: missing incoming media file after upload/download/chunk resolution", AVideoLog::$ERROR);
+        $obj->msg = __('No incoming media file was provided');
+        dieJsonResponse($obj, 'missing-encoder-media');
     }
 }
 
@@ -383,6 +396,11 @@ if (!empty($_FILES['video']['tmp_name'])) {
     $filename = "{$videoFileName}{$resolution}.{$_REQUEST['format']}";
 
     $fsize = filesize($_FILES['video']['tmp_name']);
+
+    // Do not remove the original if a replacement failed to download or validate.
+    if (!empty($video->getId()) && !empty($_REQUEST['first_request']) && !empty($_REQUEST['downloadURL'])) {
+        $video->removeVideoFiles();
+    }
 
     _error_log("aVideoEncoder.json: receiving video upload to {$filename} filesize=" . ($fsize) . " (" . humanFileSize($fsize) . ")" . json_encode($_FILES));
     $destinationFile = decideMoveUploadedToVideos($_FILES['video']['tmp_name'], $filename);
@@ -425,8 +443,6 @@ if(!empty($video->getId())){
     $obj->lines[] = __LINE__;
     _error_log("Editing video ID {$video->getId()} ".$video->getExternalOptions());
 }
-
-deduplicateByEncoderQueueId($video, $obj);
 
 $video_id = $video->save();
 
