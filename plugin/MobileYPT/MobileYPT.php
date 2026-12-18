@@ -22,7 +22,7 @@ class MobileYPT extends PluginAbstract
     public function getDescription()
     {
         $desc = "Your Media Companion: YPT Mobile App";
-        $desc .= "<p>YPT Media is a dynamic mobile app for streaming high-quality videos, audios, managing playlists, supporting PPV, and live streaming. Enjoy an ad-free experience with our server hosting. <a href=\"https://github.com/WWBN/AVideo/wiki/YPT-Media-Mobile-app\">Learn more</a>.</p>";
+        $desc .= "<p>Use Live Streamer by YPT on Android or YPT Media on iOS to watch videos, listen to audio, manage playlists, access PPV content and stream live. Enjoy an ad-free experience with our server hosting. <a href=\"https://github.com/WWBN/AVideo/wiki/YPT-Media-Mobile-app#download\">Download the app</a>.</p>";
         $desc .= $this->isReadyLabel(['API']);
         return $desc;
     }
