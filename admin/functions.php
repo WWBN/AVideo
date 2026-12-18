@@ -226,6 +226,18 @@ function getAdminPluginEditableFields($plugin)
 function getAdminPluginFieldValidators()
 {
     return [
+        'MobileYPT' => [
+            'androidAppUrl' => function ($value, &$error) {
+                require_once dirname(__DIR__) . '/plugin/MobileYPT/AppDownload.php';
+                return MobileYPTAppDownload::validUrl($value, 'android', $error);
+            },
+            'iosAppUrl' => function ($value, &$error) {
+                require_once dirname(__DIR__) . '/plugin/MobileYPT/AppDownload.php';
+                return MobileYPTAppDownload::validUrl($value, 'ios', $error);
+            },
+            'androidAppName' => 'validateAdminMobileAppName',
+            'iosAppName' => 'validateAdminMobileAppName',
+        ],
         'CustomizeAdvanced' => [
             'ffmpegParameters' => 'validateAdminFFmpegParametersSetting',
             'ageVerificationDiditAPIKey' => 'validateAdminDiditCredential',
@@ -234,6 +246,12 @@ function getAdminPluginFieldValidators()
             'ageVerificationDiditLiveWebhookSecret' => 'validateAdminDiditCredential',
         ],
     ];
+}
+
+function validateAdminMobileAppName($value, &$error = '')
+{
+    require_once dirname(__DIR__) . '/plugin/MobileYPT/AppDownload.php';
+    return MobileYPTAppDownload::validName($value, $error);
 }
 
 function validateAdminDiditCredential($value, &$error = '')

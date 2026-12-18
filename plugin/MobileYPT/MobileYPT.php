@@ -2,6 +2,7 @@
 
 require_once $global['systemRootPath'] . 'plugin/Plugin.abstract.php';
 require_once $global['systemRootPath'] . 'objects/video.php';
+require_once __DIR__ . '/AppDownload.php';
 
 class MobileYPT extends PluginAbstract
 {
@@ -22,7 +23,7 @@ class MobileYPT extends PluginAbstract
     public function getDescription()
     {
         $desc = "Your Media Companion: YPT Mobile App";
-        $desc .= "<p>Use Live Streamer by YPT on Android or YPT Media on iOS to watch videos, listen to audio, manage playlists, access PPV content and stream live. Enjoy an ad-free experience with our server hosting. <a href=\"https://github.com/WWBN/AVideo/wiki/YPT-Media-Mobile-app#download\">Download the app</a>.</p>";
+        $desc .= "<p>Connect viewers to your Android and iOS apps. Use the standard apps or set your own store links under Edit parameters. <a href=\"https://github.com/WWBN/AVideo/wiki/MobileYPT-Plugin\">Setup guide</a>.</p>";
         $desc .= $this->isReadyLabel(['API']);
         return $desc;
     }
@@ -63,8 +64,46 @@ class MobileYPT extends PluginAbstract
         self::addDataObjectHelper('privacyPolicyURL', 'Privacy policy URL', 'Link shown in the mobile app (Settings > About). Leave it empty to hide the link');
         $obj->termsOfUseURL = '';
         self::addDataObjectHelper('termsOfUseURL', 'Terms of use URL', 'Optional link shown in the mobile app next to the EULA text. Leave it empty to hide the link');
+        $obj->androidAppName = '';
+        self::addDataObjectHelper('androidAppName', 'Android app name', 'Name under the Google Play badge in Connect Mobile App.');
+        $obj->androidAppUrl = '';
+        self::addDataObjectHelper('androidAppUrl', 'Google Play URL', 'Paste the HTTPS app listing from play.google.com. Leave blank to use MobileManager or the standard app.');
+        $obj->iosAppName = '';
+        self::addDataObjectHelper('iosAppName', 'iOS app name', 'Name under the App Store badge in Connect Mobile App.');
+        $obj->iosAppUrl = '';
+        self::addDataObjectHelper('iosAppUrl', 'App Store URL', 'Paste the HTTPS app listing from apps.apple.com. Leave blank to use MobileManager or the standard app.');
 
         return $obj;
+    }
+
+    public static function getAppDownloadParameters($settings)
+    {
+        $params = [];
+        $manager = null;
+        foreach (['android' => 'playStoreApp', 'ios' => 'appleStoreApp'] as $platform => $legacyField) {
+            $urlField = $platform . 'AppUrl';
+            $nameField = $platform . 'AppName';
+            $url = $settings->$urlField ?? '';
+            if (!is_string($url) || trim($url) === '') {
+                $manager ??= AVideoPlugin::getDataObject('MobileManager');
+                $url = $manager->$legacyField ?? '';
+                // The old MobileManager defaults are not site-specific downloads.
+                if (in_array($url, [
+                    'https://apps.apple.com/us/app/youphptube/id1337322357',
+                    'https://play.google.com/store/apps/details?id=ypt.livestreamer',
+                ], true)) {
+                    $url = '';
+                }
+            }
+            if (MobileYPTAppDownload::validUrl($url, $platform) && trim($url) !== '') {
+                $params[$urlField] = trim($url);
+            }
+            $name = $settings->$nameField ?? '';
+            if (MobileYPTAppDownload::validName($name) && trim($name) !== '') {
+                $params[$nameField] = trim($name);
+            }
+        }
+        return $params;
     }
 
     public function getStart()
