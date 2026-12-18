@@ -4,6 +4,8 @@ require_once $global['systemRootPath'] . 'objects/video.php';
 
 class MobileManager extends PluginAbstract
 {
+    private const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=ypt.livestreamer';
+
     public function getTags()
     {
         return [
@@ -36,6 +38,20 @@ class MobileManager extends PluginAbstract
     public function getPluginVersion()
     {
         return "1.5";
+    }
+
+    public function getDataObject()
+    {
+        $obj = parent::getDataObject();
+        // Saved settings override the default. Keep custom and white-label store links intact.
+        if (in_array($obj->playStoreApp ?? null, [
+            'https://play.google.com/store/apps/details?id=mobile.streamphp.com',
+            'https://play.google.com/store/apps/details?id=platform.avideo.com',
+            'https://play.google.com/store/apps/details?id=ypt.media',
+        ], true)) {
+            $obj->playStoreApp = self::PLAY_STORE_URL;
+        }
+        return $obj;
     }
 
     public function getEmptyDataObject()
@@ -84,7 +100,7 @@ class MobileManager extends PluginAbstract
         $obj->showMeet = true;
         $obj->goLiveWithMeet = true;
         $obj->doNotAutoSearch = false;
-        $obj->playStoreApp = 'https://play.google.com/store/apps/details?id=mobile.streamphp.com';
+        $obj->playStoreApp = self::PLAY_STORE_URL;
         $obj->appleStoreApp = 'https://apps.apple.com/us/app/youphptube/id1337322357';
 
         $obj->pwa_background_color = "#000000";
