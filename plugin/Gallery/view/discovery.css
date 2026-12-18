@@ -31,8 +31,52 @@
     padding: 0 clamp(8px, 2.2vw, 44px) 48px;
 }
 .galleryDiscovery [hidden], .galleryDiscovery .galleryFolded:not(h3) > :not(.galleryTitle),
-.galleryDiscovery h3.galleryFolded + #Shorts, .galleryDiscovery .galleryExhausted {
+.galleryDiscovery h3.galleryFolded + #Shorts, .galleryDiscovery .galleryExhausted > :not(.galleryTitle, .galleryRepeatNotice) {
     display: none !important;
+}
+.galleryDiscovery .galleryRepeatNotice {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    margin: 0 8px 8px;
+    font-size: 14px;
+    line-height: 1.45;
+}
+.galleryDiscovery .galleryExhausted > .galleryRepeatNotice {
+    padding: 6px 12px;
+    background: var(--gallery-wash);
+    border: 1px solid var(--gallery-line);
+    border-radius: 12px;
+}
+.galleryRepeatNotice > span {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex: 1 1 22em;
+    color: color-mix(in srgb, currentColor 78%, transparent);
+}
+.galleryRepeatNotice i { flex: none; width: 1em; }
+.galleryRepeatNotice .btn-link {
+    min-height: 36px;
+    padding: 6px;
+    font-weight: 600;
+    white-space: normal;
+    text-shadow: none;
+}
+.galleryRepeatNotice .btn-link span {
+    color: color-mix(in srgb, currentColor 75%, var(--gallery-fg, currentColor));
+}
+.galleryRepeatNotice button[aria-expanded=false] span:last-child,
+.galleryRepeatNotice button[aria-expanded=true] span:first-child,
+.galleryRepeatNotice:has(button[aria-expanded=true]) > span {
+    display: none;
+}
+@media (max-width: 767px) {
+    .galleryDiscovery .galleryRepeatNotice { justify-content: flex-start; }
+    .galleryDiscovery .galleryExhausted > .galleryRepeatNotice { padding-top: 10px; }
+    .galleryExhausted .galleryRepeatNotice .btn-link { margin-inline-start: calc(1em + 2px); }
 }
 .galleryCards :is(button, a, summary):focus-visible {
     outline: 2px solid currentColor;

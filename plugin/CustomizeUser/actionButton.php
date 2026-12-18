@@ -1,223 +1,148 @@
 <?php
-AVideoPlugin::loadPluginIfEnabled('YPTWallet');
-$obj = AVideoPlugin::getDataObject('CustomizeUser');
-//var_dump($obj->allowWalletDirectTransferDonation, $video['users_id'], class_exists("YPTWallet"));
+$donationWallet = AVideoPlugin::loadPluginIfEnabled('YPTWallet');
+$donationSettings = AVideoPlugin::getDataObject('CustomizeUser');
 if (!empty($video['users_id']) && CustomizeUser::canUseDonationLink($video['users_id'])) {
     $u = new User($video['users_id']);
     $donationLink = $u->getDonationLink();
     if (!empty($donationLink)) {
 ?>
-        <a class="btn btn-success no-outline" href="<?php echo htmlspecialchars($donationLink, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" data-toggle="tooltip" data-placement="bottom" title="<?php echo __($obj->donationButtonLabel); ?>">
-            <i class="fas fa-donate faa-tada animated"></i> <small class="hidden-sm hidden-xs"><?php echo __($obj->donationButtonLabel); ?> <i class="fas fa-external-link-alt"></i></small>
+        <a class="btn btn-success no-outline" href="<?php echo htmlspecialchars($donationLink, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" data-toggle="tooltip" data-placement="bottom" title="<?php echo xss_esc(__($donationSettings->donationButtonLabel)); ?>">
+            <i class="fas fa-donate faa-tada animated"></i> <small class="hidden-sm hidden-xs"><?php echo xss_esc(__($donationSettings->donationButtonLabel)); ?> <i class="fas fa-external-link-alt"></i></small>
         </a>
     <?php
     }
 }
-if ($obj->allowWalletDirectTransferDonation && !empty($video['users_id']) && class_exists("YPTWallet")) {
+if ($donationSettings->allowWalletDirectTransferDonation && !empty($video['users_id']) && $donationWallet) {
     if (!User::isLogged()) {
     ?>
         <a class="btn btn-warning no-outline" href="<?php echo $global['webSiteRootURL']; ?>user" data-toggle="tooltip" data-placement="bottom" title="<?php echo __("Please login to donate"); ?>">
             <i class="fas fa-donate faa-tada animated"></i> <small class="hidden-sm hidden-xs"><?php echo __("Please login to donate"); ?></small>
         </a>
     <?php
-    } elseif (class_exists("YPTWallet")) {
+    } else {
+        require_once __DIR__ . '/Objects/WalletDonation.php';
         $u = new User($video['users_id']);
-        $uid = uniqid();
-        $captcha = User::getCaptchaForm($uid);
+        $uid = uniqid('gift');
         $live = isLive();
-        if (!empty($live)) {
+        $history = (int) ($_REQUEST['live_transmitions_history_id'] ?? 0);
+        if (!empty($live['key'])) {
             $lt = LiveTransmitionHistory::getLatest($live['key'], $live['live_servers_id']);
-            if (!empty($lt)) {
-                $_REQUEST['live_transmitions_history_id'] = $lt['id'];
+            $history = (int) ($lt['id'] ?? 0);
+        }
+        $settings = AVideoPlugin::getObjectData('YPTWallet');
+        $virtual = !empty($settings->virtual_currency_enable);
+        $currency = $virtual ? $settings->virtual_currency : $settings->currency;
+        $symbol = $virtual ? $settings->virtual_currency_symbol : $settings->currency_symbol;
+        $limit = WalletDonation::messageLimit();
+        $presets = [];
+        if (!empty($donationSettings->UsersCanCustomizeWalletDirectTransferDonation)) {
+            foreach (User::getDonationButtons($video['users_id']) ?: [] as $button) {
+                if (isset($button->index) && is_scalar($button->index) && ctype_digit((string) $button->index) && WalletDonation::amount($button->value ?? null)) {
+                    $presets[] = $button;
+                }
             }
         }
-    ?><style>
-            #divChatInputDonation .emojionearea,
-            #divChatInputDonation .emojionearea.focused {
-                border-width: 1px;
+        if (!$presets) {
+            foreach ([2, 5, 10, 25] as $amount) {
+                $presets[] = (object) ['value' => $amount];
             }
-        </style>
-        <button class="btn btn-success no-outline donationButton" onclick="openDonationMoodal<?php echo $uid; ?>();" data-toggle="tooltip" data-placement="bottom" title="<?php echo __($obj->donationWalletButtonLabel); ?>">
-            <i class="fas fa-donate"></i> <small class="hidden-sm hidden-xs"><?php echo __($obj->donationWalletButtonLabel); ?></small>
+        }
+        $caption = __($donationSettings->donationWalletButtonLabel);
+        $donationConfig = [
+            'url' => $global['webSiteRootURL'] . 'plugin/CustomizeUser/donate.json.php',
+            'users_id' => (int) $video['users_id'], 'videos_id' => !empty($live['key']) ? 0 : (int) ($video['id'] ?? 0),
+            'preview' => (int) User::getId() === (int) $video['users_id'] ? __('Preview only. You can only donate to other channels.') : '',
+            'history' => $history, 'symbol' => $symbol, 'currency' => $currency,
+            'precision' => (int) ($virtual ? $settings->virtual_currency_decimalPrecision : $settings->decimalPrecision),
+            'limit' => $limit, 'message' => (string) ($donationSettings->defaultDonationMessage ?? ''),
+            'unavailable' => __('Could not load your wallet. Close this window and try again.'),
+            'insufficient' => __('Insufficient wallet balance'),
+            'uncertain' => __('Payment status unknown. Check your wallet history before donating again.'),
+            'expired' => __('Please reopen the donation window to refresh your session.'),
+            'invalid' => __('Check the donation amount and message.'),
+            'alreadySent' => __('This donation has already been processed.'),
+        ];
+        if (empty($GLOBALS['walletDonationAssetsLoaded'])) {
+            $GLOBALS['walletDonationAssetsLoaded'] = true;
+    ?>
+            <link rel="stylesheet" href="<?php echo getURL('plugin/CustomizeUser/walletDonation.css'); ?>">
+            <script src="<?php echo getURL('plugin/CustomizeUser/walletDonation.js'); ?>"></script>
+        <?php } ?>
+        <button type="button" class="btn btn-primary no-outline donationButton" data-gift-open="<?php echo $uid; ?>"
+            title="<?php echo xss_esc($caption); ?>" aria-label="<?php echo xss_esc($caption); ?>" aria-haspopup="dialog" aria-controls="donationModal<?php echo $uid; ?>">
+            <i class="fas fa-heart" aria-hidden="true"></i> <small class="hidden-sm hidden-xs"><?php echo xss_esc($caption); ?></small>
         </button>
-        <div id="donationModal<?php echo $uid; ?>" class="modal fade" tabindex="-1" role="dialog">
+        <div class="modal fade wallet-donation" id="donationModal<?php echo $uid; ?>"
+             role="dialog" aria-modal="true" aria-labelledby="wdTitle<?php echo $uid; ?>" tabindex="-1"
+             data-gift="<?php echo htmlspecialchars(json_encode($donationConfig, JSON_INVALID_UTF8_SUBSTITUTE), ENT_QUOTES, 'UTF-8'); ?>">
             <div class="modal-dialog" role="document">
                 <div class="modal-content">
-                    <div class="modal-header">
-                        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-                        <h4 class="modal-title">
-                            <img src="<?php echo $u->getPhotoDB(); ?>" class="img img-circle img-responsive " style="height: 30px; float: left;">
-                            <strong style="margin: 10px 0 0 10px;"><?php echo $u->getNameIdentificationBd(); ?>
-                            </strong>
-                        </h4>
-                    </div>
-                    <div class="modal-body">
-
-                        <form id="donationForm<?php echo $uid; ?>" class="form-compact well form-horizontal">
-                            <?php
-                            if (!empty($obj->UsersCanCustomizeWalletDirectTransferDonation)) {
-                                $donationButtons = User::getDonationButtons($video['users_id']);
-                                if (empty($donationButtons)) {
-                                    $donationButtons = array();
-                                }
-                                //var_dump($video['users_id'], $donationButtons);exit;
-                                $totalButtons = count($donationButtons);
-                                if ($totalButtons == 1) {
-                                    $column = 12;
-                                } else if ($totalButtons == 2) {
-                                    $column = 6;
-                                } else if ($totalButtons == 3) {
-                                    $column = 6;
-                                } else {
-                                    $column = 6;
-                                }
-                                foreach ($donationButtons as $value) {
-                            ?>
-                                    <div class="col-md-<?php echo $column; ?>">
-                                        <button type="button" class="btn btn-primary btn-block" onclick="submitDonationButton<?php echo $uid; ?>(<?php echo $value->index; ?>)">
-                                            <?php echo $value->label; ?>
-                                            - <?php echo YPTWallet::formatCurrency($value->value, false, false, ''); ?>
-                                        </button>
-                                    </div>
-                            <?php
-                                }
-                            }
-                            ?>
-                            <div class="form-group">
-                                <div class="col-md-12 inputGroupContainer">
-                                    <div class="input-group">
-                                        <span class="input-group-addon"><i class="fas fa-donate"></i></span>
-                                        <input id="donationValue<?php echo $uid; ?>" placeholder="<?php echo __("Value to donate"); ?>" class="form-control" type="number" value="" step="<?php echo YPTWallet::getStep(); ?>" required>
-                                    </div>
-                                </div>
+                    <header class="wd-hero">
+                        <button type="button" class="wd-close" data-dismiss="modal" aria-label="<?php echo xss_esc(__('Close')); ?>"><i class="fas fa-times"></i></button>
+                        <span class="wd-avatar">
+                            <img src="<?php echo xss_esc($u->getPhotoDB()); ?>" width="52" height="52" alt="">
+                            <i class="fas fa-heart bg-primary" aria-hidden="true"></i>
+                        </span>
+                        <div class="wd-identity">
+                            <span id="wdTitle<?php echo $uid; ?>"><?php echo xss_esc($caption); ?></span>
+                            <strong><?php echo xss_esc($u->getNameIdentificationBd()); ?></strong>
+                        </div>
+                    </header>
+                    <form class="wd-form" id="donationForm<?php echo $uid; ?>" autocomplete="off">
+                        <div class="wd-section">
+                            <div class="wd-line">
+                                <label for="donationValue<?php echo $uid; ?>"><?php echo __('Amount'); ?></label>
+                                <span class="wd-wallet"><i class="fas fa-wallet"></i> <?php echo __('Balance'); ?> <strong class="wd-balance">…</strong></span>
                             </div>
-                            <?php
-                            if (empty($obj->disableCaptchaOnWalletDirectTransferDonation)) {
-                            ?>
-                                <div class="form-group" id="donationCaptcha<?php echo $uid; ?>">
-                                    <div class="col-md-12 ">
-                                        <?php echo $captcha['content']; ?>
-                                    </div>
-                                </div>
-                            <?php }
-                            ?>
-
-                            <div class="form-group">
-                                <div class="col-sm-12" id="divChatInputDonation" style="display: flex;">
-                                    <input id="chatInputDonation" maxlength="<?php echo $obj->charLimit; ?>" style="display: none;" value="<?php echo htmlspecialchars(@$obj->defaultDonationMessage); ?>">
-                                </div>
+                            <div class="wd-field">
+                                <span><?php echo xss_esc($symbol); ?></span>
+                                <input type="number" lang="en" id="donationValue<?php echo $uid; ?>" name="value" inputmode="decimal" required
+                                    min="<?php echo YPTWallet::getStep(); ?>" step="<?php echo YPTWallet::getStep(); ?>" placeholder="<?php echo number_format(0, $donationConfig['precision']); ?>">
+                                <small><?php echo xss_esc($currency); ?></small>
                             </div>
-                        </form>
+                            <div class="wd-presets">
+                                <?php foreach ($presets as $preset) { ?>
+                                    <button type="button" class="wd-preset" aria-pressed="false"
+                                        data-amount="<?php echo (float) $preset->value; ?>" data-index="<?php echo htmlspecialchars((string) ($preset->index ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+                                        <?php if (!empty($preset->label)) { ?><small><?php echo xss_esc($preset->label); ?></small><?php } ?>
+                                        <?php echo xss_esc($symbol . (float) $preset->value); ?>
+                                    </button>
+                                <?php } ?>
+                            </div>
+                        </div>
+                        <div class="wd-section">
+                            <div class="wd-line">
+                                <label for="chatInputDonation<?php echo $uid; ?>"><?php echo __('Message'); ?> <small><?php echo __('Optional'); ?></small></label>
+                                <small class="wd-count"></small>
+                            </div>
+                            <div class="wd-editor" id="wdEditor<?php echo $uid; ?>">
+                                <textarea rows="2" name="message" id="chatInputDonation<?php echo $uid; ?>"
+                                    placeholder="<?php echo xss_esc(__('Write a message')); ?>"></textarea>
+                            </div>
+                            <div class="wd-info"><i class="fas fa-eye"></i> <?php echo __('Your name, amount and message may appear in public chat and replay.'); ?></div>
+                        </div>
+                        <?php if (empty($donationSettings->disableCaptchaOnWalletDirectTransferDonation)) { ?>
+                            <div class="wd-section wd-captcha">
+                                <label for="<?php echo $uid; ?>Text"><?php echo __('Verification code'); ?></label>
+                                <?php echo User::getCaptchaForm($uid)['content']; ?>
+                            </div>
+                        <?php } ?>
+                        <div class="wd-problem text-danger" role="alert" hidden></div>
+                        <button type="submit" class="btn btn-primary wd-send" disabled>
+                            <i class="fas fa-heart"></i> <?php echo __('Confirm donation'); ?> <span></span>
+                        </button>
+                    </form>
+                    <div class="wd-receipt" role="status" hidden>
+                        <div class="wd-check"><i class="fas fa-check"></i></div>
+                        <h3><?php echo __('Donation sent!'); ?></h3>
+                        <strong class="wd-paid"></strong>
+                        <p><?php echo __('Thank you for your support!'); ?></p>
+                        <div class="wd-wallet"><i class="fas fa-wallet"></i> <?php echo __('Balance'); ?> <strong class="wd-balance"></strong></div>
+                        <button class="btn btn-primary wd-done" data-dismiss="modal" type="button"><?php echo __('Done'); ?></button>
                     </div>
-                    <div class="modal-footer">
-                        <button class="btn btn-success btn-block" onclick="submitDonation<?php echo $uid; ?>();"><i class="fas fa-hand-holding-usd"></i> <?php echo __("Confirm Donation"); ?></button>
-                    </div>
-                </div><!-- /.modal-content -->
-            </div><!-- /.modal-dialog -->
-        </div><!-- /.modal -->
-        <script>
-            function openDonationMoodal<?php echo $uid; ?>() {
-                <?php echo $captcha['btnReloadCapcha']; ?>
-                $('#donationModal<?php echo $uid; ?>').modal();
-                $('#donationValue<?php echo $uid; ?>').focus();
-                $('#chatInputDonation').data("emojioneArea").setText("<?php echo htmlspecialchars(@$obj->defaultDonationMessage); ?>");
-                setTimeout(function() {
-                    $('#donationValue<?php echo $uid; ?>').focus();
-                }, 500);
-            }
-
-            function submitDonation<?php echo $uid; ?>() {
-                modal.showPleaseWait();
-                var message = '';
-                if ($('#chatInputDonation').data("emojioneArea")) {
-                    message = $('#chatInputDonation').data("emojioneArea").getText();
-                }
-
-                $.ajax({
-                    url: webSiteRootURL + 'plugin/CustomizeUser/donate.json.php',
-                    data: {
-                        "value": $('#donationValue<?php echo $uid; ?>').val(),
-                        "videos_id": <?php echo intval(@$video['id']); ?>,
-                        "users_id": <?php echo intval(@$video['users_id']); ?>,
-                        "live_transmitions_history_id": <?php echo intval(@$_REQUEST['live_transmitions_history_id']); ?>,
-                        "captcha": <?php echo $captcha['captchaText']; ?>,
-                        "message": message,
-                        "globalToken": '<?php echo getToken(300); ?>'
-                    },
-                    type: 'post',
-                    success: function(response) {
-                        <?php echo $captcha['btnReloadCapcha']; ?>
-                        modal.hidePleaseWait();
-                        if (response.error) {
-                            avideoAlert("<?php echo __("Sorry!"); ?>", response.msg, "error");
-                        } else {
-                            avideoToastSuccess("<?php echo __("Thank you!"); ?>");
-                            $('#donationModal<?php echo $uid; ?>').modal('hide');
-                            $(".walletBalance").text(response.walletBalance);
-                        }
-                    }
-                });
-            }
-
-            function submitDonationButton<?php echo $uid; ?>(buttonIndex) {
-                modal.showPleaseWait();
-                var message = '';
-                if ($('#chatInputDonation').data("emojioneArea")) {
-                    message = $('#chatInputDonation').data("emojioneArea").getText();
-                }
-                $.ajax({
-                    url: webSiteRootURL + 'plugin/CustomizeUser/donate.json.php',
-                    data: {
-                        "buttonIndex": buttonIndex,
-                        "videos_id": <?php echo intval(@$video['id']); ?>,
-                        "users_id": <?php echo intval(@$video['users_id']); ?>,
-                        "live_transmitions_history_id": <?php echo intval(@$_REQUEST['live_transmitions_history_id']); ?>,
-                        "captcha": <?php echo $captcha['captchaText']; ?>,
-                        "message": message,
-                        "globalToken": '<?php echo getToken(300); ?>'
-                    },
-                    type: 'post',
-                    success: function(response) {
-                        <?php echo $captcha['btnReloadCapcha']; ?>
-                        modal.hidePleaseWait();
-                        if (response.error) {
-                            avideoAlert("<?php echo __("Sorry!"); ?>", response.msg, "error");
-                        } else {
-                            avideoToastSuccess("<?php echo __("Thank you!"); ?>");
-                            $('#donationModal<?php echo $uid; ?>').modal('hide');
-                            $(".walletBalance").text(response.walletBalance);
-                        }
-                    }
-                });
-            }
-            $(document).ready(function() {
-                $("#donationForm<?php echo $uid; ?>").submit(function(e) {
-                    e.preventDefault();
-                    submitDonation<?php echo $uid; ?>();
-                    return false;
-                });
-                addAtMention('#chatInputDonation');
-                if (typeof $("#chatInputDonation").emojioneArea != 'undefined') {
-                    $("#chatInputDonation").emojioneArea({
-                        useInternalCDN: false,
-                        placeholder: __("Type your message here"),
-                        events: {
-                            keyup: function(editor, event) {
-                                // catches everything but enter
-                                if (event.which == 13) {
-                                    if (!addAtMentionActive) {
-                                        $('#submitChatDonation').trigger('click');
-                                    }
-                                } else {
-                                    //alert("Key pressed: " + event.which);
-                                }
-                            }
-                        }
-                    });
-                }
-            });
-        </script>
+                </div>
+            </div>
+        </div>
 <?php
     }
 }
-?>

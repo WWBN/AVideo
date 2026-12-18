@@ -42,7 +42,9 @@ class PaymentWalletMySQLIntegrationTest extends TestCase
         $this->db->multi_query($schema);
         while ($this->db->more_results() && $this->db->next_result()) {
         }
-        $this->db->query(file_get_contents(dirname(__DIR__, 2) . '/plugin/PayPalYPT/install/install.sql'));
+        $this->db->multi_query(file_get_contents(dirname(__DIR__, 2) . '/plugin/PayPalYPT/install/install.sql'));
+        while ($this->db->more_results() && $this->db->next_result()) {
+        }
         $this->db->multi_query(file_get_contents(dirname(__DIR__, 2) . '/plugin/BTCPayments/install/install.sql'));
         while ($this->db->more_results() && $this->db->next_result()) {
         }
@@ -55,6 +57,27 @@ class PaymentWalletMySQLIntegrationTest extends TestCase
         \AVideoTests\PaymentWalletMySQL\AVideoPlugin::$ppv = false;
         \AVideoTests\PaymentWalletMySQL\PpvRentalModel::$fail = false;
         \AVideoTests\PaymentWalletMySQL\TestStripeCharge::$amount = 199;
+    }
+
+    public function testDonationRetryDebitsOnceAndFailureLeavesNoReceipt(): void
+    {
+        require_once dirname(__DIR__, 2) . '/plugin/CustomizeUser/Objects/WalletDonation.php';
+        $wallet = new YPTWallet();
+        $this->db->query('INSERT INTO wallet (balance, users_id) VALUES (20, 7)');
+        $requestId = bin2hex(random_bytes(16));
+        $this->assertTrue(\WalletDonation::transfer($wallet, $requestId, 7, 8, 5, 'Donation'));
+        $this->assertFalse(\WalletDonation::transfer($wallet, $requestId, 7, 8, 5, 'Donation'));
+        $this->assertSame(15.0, $this->balance(7));
+        $this->assertSame(5.0, $this->balance(8));
+        try {
+            \WalletDonation::transfer($wallet, bin2hex(random_bytes(16)), 7, 8, 30, 'Insufficient balance');
+            $this->fail('Expected transaction rollback');
+        } catch (RuntimeException $error) {
+            $this->assertSame(15.0, $this->balance(7));
+            $this->assertSame(5.0, $this->balance(8));
+        }
+        $this->assertSame('1', $this->scalar("SELECT COUNT(*) FROM wallet_log WHERE type='paymentProcessed'"));
+        $this->assertSame('2', $this->scalar("SELECT COUNT(*) FROM wallet_log WHERE type LIKE 'transferBalance%'"));
     }
 
     protected function tearDown(): void
@@ -250,28 +273,26 @@ class PaymentWalletMySQLIntegrationTest extends TestCase
         $this->assertSame(10.0, $this->balance(7));
     }
 
-    private function payPalProcess($plugin, $dedup_key)
+    private function payPalProcess($wallet, $id)
     {
-        $users_id = 7;
-        $row = ['subscriptions_plans_id' => 3];
-        $payment_amount = 10;
-        $logContext = 'PayPal integration fixture';
-        // Execute the production callback, including the PayPal log insert and wallet credit.
-        $source = file_get_contents(dirname(__DIR__, 2) . '/plugin/PayPalYPT/ipn.php');
-        $start = strpos($source, 'function () use ($plugin, $users_id, $row, $dedup_key, $payment_amount, $logContext)');
-        $end = strpos($source, "}, ['legacyCheck'", $start);
-        $this->assertNotFalse($start);
-        $this->assertNotFalse($end);
-        eval('namespace AVideoTests\\PaymentWalletMySQL; use RuntimeException; $process = '
-            . substr($source, $start, $end - $start + 1) . ';');
-        return $process;
+        return \AVideoTests\PaymentWalletMySQL\PayPalPaymentProcessor::processSubscriptionSale(
+            $wallet, 7, 3, 'test-agreement', [$id], 10, 'Paypal recurrent', ['post' => ['txn_id' => $id]],
+            ['recurring_payment_id' => $id]
+        );
     }
 
     private function payPalWallet()
     {
         return new class extends YPTWallet {
-            // These tests isolate the PayPal log/credit; renewal savepoints are covered separately.
-            public function runPaymentStep(callable $step, $label = 'payment step') { return false; }
+            public $failAfterCredit = false;
+            // These tests isolate the PayPal log/credit. Renewal savepoints are covered separately.
+            public function runPaymentStep(callable $step, $label = 'payment step')
+            {
+                if ($this->failAfterCredit) {
+                    throw new RuntimeException('Simulated failure after PayPal log and credit');
+                }
+                return false;
+            }
         };
     }
 
@@ -280,14 +301,14 @@ class PaymentWalletMySQLIntegrationTest extends TestCase
         $this->assertStringContainsString('STRICT_TRANS_TABLES', $this->scalar('SELECT @@SESSION.sql_mode'));
         $wallet = $this->payPalWallet();
         $id = str_repeat('s', 56); // verify_sign can exceed recurring_payment_id VARCHAR(45).
-        $this->assertTrue($wallet->processPaymentOnce('paypal', [$id], 7, $this->payPalProcess($wallet, $id)));
-        $this->assertTrue($wallet->processPaymentOnce('paypal', [$id], 7, $this->payPalProcess($wallet, $id)));
+        $this->assertTrue($this->payPalProcess($wallet, $id));
+        $this->assertTrue($this->payPalProcess($wallet, $id));
         $this->assertSame(10.0, $this->balance(7));
         $this->assertSame('1', $this->scalar('SELECT COUNT(*) FROM PayPalYPT_log'));
         $this->assertSame('1', $this->scalar("SELECT COUNT(*) FROM wallet_log WHERE type = 'paymentProcessed'"));
         $this->assertLessThanOrEqual(45, (int) $this->scalar('SELECT CHAR_LENGTH(recurring_payment_id) FROM PayPalYPT_log'));
         $nextId = str_repeat('s', 45) . str_repeat('t', 11);
-        $this->assertTrue($wallet->processPaymentOnce('paypal', [$nextId], 7, $this->payPalProcess($wallet, $nextId)));
+        $this->assertTrue($this->payPalProcess($wallet, $nextId));
         $this->assertSame(20.0, $this->balance(7), 'Signatures with the same log prefix are distinct payments');
         $this->assertSame('2', $this->scalar('SELECT COUNT(*) FROM PayPalYPT_log'));
     }
@@ -295,12 +316,9 @@ class PaymentWalletMySQLIntegrationTest extends TestCase
     public function testPayPalLogAndCreditRollBackTogether()
     {
         $wallet = $this->payPalWallet();
-        $process = $this->payPalProcess($wallet, 'txn_rollback');
+        $wallet->failAfterCredit = true;
         try {
-            $wallet->processPaymentOnce('paypal', ['txn_rollback'], 7, function () use ($process) {
-                $process();
-                throw new RuntimeException('Simulated failure after PayPal log and credit');
-            });
+            $this->payPalProcess($wallet, 'txn_rollback');
             $this->fail('A failed delivery must roll back its PayPal log');
         } catch (RuntimeException $error) {
             $this->assertStringContainsString('Simulated failure', $error->getMessage());

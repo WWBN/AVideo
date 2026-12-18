@@ -144,7 +144,14 @@ if (!function_exists(__NAMESPACE__ . '\extractFunctions')) {
     $paymentFixturePayPalSource = \file_get_contents($paymentFixtureRoot . '/plugin/PayPalYPT/Objects/PayPalYPT_log.php');
     $paymentFixturePayPalSource = substr($paymentFixturePayPalSource, strpos($paymentFixturePayPalSource, 'class PayPalYPT_log'));
     eval($paymentFixturePrefix . str_replace('extends ObjectYPT', 'extends PayPalLogWriter', $paymentFixturePayPalSource));
-    unset($paymentFixturePayPalSource);
+    // The IPN now delegates subscription credits to the shared processor. No browser checkout is linked here.
+    $paymentFixtureProcessor = \file_get_contents($paymentFixtureRoot . '/plugin/PayPalYPT/Objects/PayPalPaymentProcessor.php');
+    eval($paymentFixturePrefix . substr($paymentFixtureProcessor, strpos($paymentFixtureProcessor, 'class PayPalPaymentProcessor')));
+    unset($paymentFixturePayPalSource, $paymentFixtureProcessor);
+    class PayPalYPT_checkout
+    {
+        public static function isInstalled() { return false; }
+    }
 
     class BtcModelWriter {
         public function __construct($id = 0) {

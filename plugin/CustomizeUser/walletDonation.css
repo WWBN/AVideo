@@ -1,0 +1,174 @@
+/* Keep the site's Bootstrap primary button colors, including hover and disabled states. */
+.donationButton.btn[data-gift-open],
+.wallet-donation .btn.wd-send, .wallet-donation .btn.wd-done {
+    font-weight: 650;
+    border-radius: 12px;
+}
+.wallet-donation {
+    --wd-accent: var(--chat-accent, var(--wd-primary, currentColor));
+    --wd-muted: color-mix(in srgb, currentColor 78%, transparent);
+    --wd-border: color-mix(in srgb, currentColor 19%, transparent);
+    --wd-field: color-mix(in srgb, currentColor 3%, transparent);
+    --wd-gap: 20px;
+    text-align: left;
+    font-size: 14px;
+    line-height: 1.45;
+}
+.wallet-donation [hidden] { display: none !important; }
+.wallet-donation .modal-dialog { width: min(450px, calc(100% - 20px)); margin: max(10px, 5vh) auto; }
+.wallet-donation .modal-content { border-radius: 20px; }
+.wallet-donation.wd-chat-theme .modal-content {
+    background-color: var(--wd-panel);
+    color: var(--wd-ink);
+}
+.wallet-donation .wd-hero {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: var(--wd-gap);
+    border-radius: 19px 19px 0 0;
+    background: color-mix(in srgb, var(--wd-accent) 4%, transparent);
+    border-bottom: 1px solid var(--wd-border);
+}
+.wallet-donation .wd-avatar { position: relative; flex-shrink: 0; }
+.wallet-donation .wd-avatar img { border-radius: 50%; object-fit: cover; }
+.wallet-donation .wd-avatar i {
+    position: absolute;
+    right: -2px;
+    bottom: -1px;
+    display: grid;
+    place-items: center;
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    font-size: 11px;
+}
+.wallet-donation .wd-identity { min-width: 0; overflow-wrap: anywhere; }
+.wallet-donation .wd-identity strong { display: block; font-size: 21px; line-height: 1.3; margin-top: 2px; }
+.wallet-donation .wd-identity span { font-weight: 500; font-size: 13px; color: var(--wd-muted); }
+.wallet-donation .wd-close {
+    order: 1;
+    margin-inline-start: auto;
+    flex-shrink: 0;
+    padding: 0;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 50%;
+    color: var(--wd-muted);
+    background: transparent;
+}
+.wallet-donation .wd-close:hover { color: inherit; background: var(--wd-field); }
+.wallet-donation .wd-form { padding: var(--wd-gap); margin: 0; display: grid; gap: 17px; }
+.wallet-donation .wd-section { min-width: 0; }
+.wallet-donation .wd-line { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.wallet-donation .wd-section label { color: inherit; font-size: 14px; font-weight: 650; margin: 0 0 7px; }
+.wallet-donation .wd-line small, .wallet-donation .wd-wallet, .wallet-donation .wd-info {
+    font-weight: 450;
+    font-size: 12px;
+    color: var(--wd-muted);
+}
+.wallet-donation .wd-line small { margin-inline-start: 4px; }
+.wallet-donation .wd-wallet i { color: inherit; margin-right: 3px; }
+.wallet-donation .wd-wallet strong { color: inherit; white-space: nowrap; }
+.wallet-donation .wd-field,
+.wallet-donation .wd-editor,
+.wallet-donation .wd-captcha .captchaDiv {
+    border: 1px solid var(--wd-border);
+    border-radius: 12px;
+    background: var(--wd-field);
+    transition: box-shadow .15s, border-color .15s;
+}
+.wallet-donation .wd-field { display: flex; align-items: center; gap: 9px; padding: 8px 14px; font-weight: 700; }
+.wallet-donation .wd-field span { font-size: 22px; color: var(--wd-muted); }
+.wallet-donation .wd-field small { font-size: 13px; color: var(--wd-muted); }
+.wallet-donation .wd-field:focus-within, .wallet-donation .wd-editor:focus-within, .wallet-donation .wd-captcha .captchaDiv:focus-within {
+    border-color: var(--wd-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--wd-accent) 13%, transparent);
+}
+.wallet-donation .wd-field input, .wallet-donation .wd-editor textarea, .wallet-donation .wd-captcha .form-control {
+    width: 100%;
+    min-width: 0;
+    color: inherit;
+    background: none;
+    outline: 0;
+    border: 0;
+    font: inherit;
+    box-shadow: none;
+    margin: 0;
+}
+.wallet-donation .wd-field input { font-size: 27px; font-variant-numeric: tabular-nums; padding: 0; appearance: textfield; }
+.wallet-donation .wd-field input::-webkit-inner-spin-button { appearance: none; }
+.wallet-donation .wd-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(20%, 1fr)); gap: 7px; margin-top: 9px; }
+.wallet-donation .wd-preset {
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--wd-border);
+    border-radius: 11px;
+    padding: 8px 2px;
+    min-height: 41px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+    transition: background .15s, border-color .15s;
+}
+.wallet-donation .wd-preset small { display: block; font-weight: 500; }
+.wallet-donation .wd-preset:hover { background: var(--wd-field); }
+.wallet-donation .wd-preset[aria-pressed=true] {
+    border-color: var(--wd-accent);
+    background: color-mix(in srgb, var(--wd-accent) 10%, transparent);
+    box-shadow: inset 0 0 0 1px var(--wd-accent);
+}
+.wallet-donation .wd-editor textarea { display: block; padding: 10px 12px; resize: vertical; }
+.wallet-donation .wd-editor .emojionearea {
+    width: 100%;
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    float: none;
+    color: inherit;
+}
+.wallet-donation .wd-editor .emojionearea .emojionearea-editor {
+    padding: 10px 32px 10px 12px;
+    font: inherit;
+    white-space: pre-wrap;
+    color: inherit;
+    min-height: 61px;
+    max-height: 92px;
+}
+.wallet-donation .wd-info { display: flex; align-items: baseline; gap: 6px; margin-top: 7px; }
+.wallet-donation .wd-captcha .captchaDiv { display: flex; align-items: center; width: 100%; padding: 5px; }
+.wallet-donation .wd-captcha .input-group-addon {
+    color: inherit;
+    width: auto;
+    background: none;
+    border: none;
+    padding: 0;
+}
+.wallet-donation .wd-captcha .btn { background: transparent; color: inherit; border: none; box-shadow: none; }
+.wallet-donation .wd-captcha input.form-control { height: 40px !important; padding: 4px; font-size: 14px; }
+.wallet-donation .wd-captcha input::placeholder, .wallet-donation .wd-editor textarea::placeholder { color: var(--wd-muted); opacity: 1; }
+.wallet-donation .wd-problem { font-size: 13px; font-weight: 600; }
+.darkTheme .wallet-donation .wd-problem { color: inherit; border-inline-start: 3px solid var(--wd-accent); padding-inline-start: .65em; }
+.wallet-donation .wd-send.btn, .wallet-donation .wd-done.btn { width: 100%; font-size: 15px; padding: 13px; white-space: normal; }
+.wallet-donation .wd-send i { margin-inline-end: 5px; }
+.wallet-donation .wd-send span:not(:empty)::before { content: " · "; }
+.wallet-donation .wd-receipt { text-align: center; padding: 32px var(--wd-gap) var(--wd-gap); }
+.wallet-donation .wd-receipt h3 { margin: 15px 0 5px; font-size: 22px; font-weight: 700; line-height: 1.4; color: inherit; }
+.wallet-donation .wd-paid { display: block; color: inherit; font-size: 24px; margin-bottom: 10px; }
+.wallet-donation .wd-done { margin-top: 25px; }
+.wallet-donation .wd-check { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; margin: auto; font-size: 31px; background: color-mix(in srgb, var(--wd-accent) 11%, transparent); color: color-mix(in srgb, var(--wd-accent) 65%, currentColor); }
+@media (prefers-reduced-motion: no-preference) {
+    .wallet-donation .wd-check, .wallet-donation.in .wd-avatar i { animation: wdPop .48s cubic-bezier(.3,.9,.4,1.5) both; }
+    @keyframes wdPop { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+}
+@media (max-width: 430px), (max-height: 720px) {
+    .wallet-donation { --wd-gap: 14px; }
+    .wallet-donation .modal-dialog { margin: 10px auto; }
+    .wallet-donation .wd-hero { gap: 12px; }
+    .wallet-donation .wd-identity strong { font-size: 17px; }
+    .wallet-donation .wd-form { gap: 13px; }
+    .wallet-donation .wd-captcha img { max-width: 98px; height: auto; }
+    .wallet-donation .wd-line { margin-bottom: 6px; }
+    .wallet-donation .wd-section label { margin-bottom: 0; }
+    .wallet-donation .wd-captcha label { margin-bottom: 5px; }
+}

@@ -162,15 +162,15 @@ $(function () {
         const toggle = button(labels.collapse, 'chevron-up', true);
         toggle.classList.add('galleryFold');
         parent.append(toggle);
-        function update(open) {
+        function update(open, userAction = false) {
             toggle.setAttribute('aria-label', open ? labels.collapse : labels.expand);
             toggle.setAttribute('aria-expanded', String(open));
-            onChange(open);
+            onChange(open, userAction);
         }
         toggle.onclick = () => {
             const open = toggle.getAttribute('aria-expanded') === 'false';
             save('fold.' + key, open ? '0' : '1');
-            update(open);
+            update(open, true);
             if (open && typeof lazyImage === 'function') lazyImage();
         };
         update(preference('fold.' + key, '0') !== '1');
@@ -264,9 +264,9 @@ $(function () {
 
     const repeats = options.querySelector('[name=galleryRepeats]');
     options.querySelector('.dropdown-menu').addEventListener('click', event => event.stopPropagation());
-    options.querySelectorAll('input').forEach(input => {
-        if (input.type === 'radio' && input.value === preference(input.name, '')) input.checked = true;
-        if (input.type === 'checkbox') input.checked = preference(input.name, '0') === '1';
+    // displayOptions.php has already applied the repeat preference before the first paint.
+    options.querySelectorAll('input[type=radio]').forEach(input => {
+        if (input.value === preference(input.name, '')) input.checked = true;
     });
     function density() {
         root.classList.toggle('galleryCompact', options.querySelector('[name=galleryDensity]:checked').value === 'compact');
@@ -275,19 +275,31 @@ $(function () {
     options.onchange = event => {
         const input = event.target;
         save(input.name, input.type === 'checkbox' ? Number(input.checked) : input.value);
-        density();
-        formatDates(root);
-        filterRows();
+        if (input === repeats) {
+            // An explicit global choice supersedes any temporary, per-section reveals.
+            root.querySelectorAll('.galleryRepeatNotice button[aria-expanded=true]').forEach(button => button.setAttribute('aria-expanded', 'false'));
+            filterRows();
+        } else {
+            density();
+            formatDates(root);
+        }
     };
 
     initCards(root);
     const phone = matchMedia('(max-width: 767px)');
     const tablet = matchMedia('(max-width: 991px)');
-    function filterRows() {
+    function filterRows(repeatRow) {
         // Defined by displayOptions.php, which already ran it while the rows were parsed.
         if (!home || typeof window.galleryFilterRows !== 'function') return;
-        window.galleryFilterRows(root, !!repeats?.checked, row => row.classList.contains('galleryFolded'));
+        const revealed = window.galleryFilterRows(root, repeats.checked, row => row.classList.contains('galleryFolded'), repeatRow);
+        if (revealed && typeof lazyImage === 'function') lazyImage();
     }
+    if (home) root.addEventListener('click', event => {
+        const toggle = event.target.closest('.galleryRepeatNotice button');
+        if (!toggle) return;
+        toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+        filterRows(toggle.closest('[data-gallery-row]'));
+    });
 
     function section(heading) {
         if (heading.dataset.enhanced) return;
@@ -316,20 +328,23 @@ $(function () {
                     document.querySelector('#Shorts .carousel-cell-content')?.click();
                     return;
                 }
+                // View all on an exhausted personal row also reveals its repeats, locally.
+                const exhausted = row.classList.contains('galleryExhausted');
+                if (exhausted) row.querySelector('.galleryRepeatNotice button').setAttribute('aria-expanded', 'true');
                 const all = personal.classList.toggle('galleryAll');
                 more.textContent = all ? labels.less : labels.viewAll;
                 more.setAttribute('aria-expanded', String(all));
-                filterRows();
-                if (typeof lazyImage === 'function') lazyImage();
+                filterRows(exhausted ? row : null);
             };
             actions.append(more);
         }
-        if (home) fold(actions, key, open => {
+        if (home) fold(actions, key, (open, userAction) => {
             (shorts ? heading : row).classList.toggle('galleryFolded', !open);
             const more = actions.querySelector('.galleryAllToggle');
             if (more) more.disabled = !open;
             if (shorts && open && $('#Shorts').hasClass('flickity-enabled')) $('#Shorts').flickity('resize');
-            filterRows();
+            // Initial and dynamically appended headings share one filter pass after all folds are set.
+            if (userAction) filterRows();
         });
     }
     root.querySelectorAll('.galleryTitle').forEach(section);
@@ -343,7 +358,7 @@ $(function () {
     }
     // displayOptions.php applied the saved folds early; the classes above now hold them.
     document.getElementById('galleryEarlyPrefs')?.remove();
-    sources.addEventListener('click', filterRows);
+    sources.addEventListener('click', () => filterRows());
     // Re-filter only after a slide the viewer chose: the automatic cycle would move the cards below every few seconds.
     let slideInput = 0, chosenSlide = false;
     ['pointerdown', 'keydown'].forEach(type => featured?.addEventListener(type, () => { slideInput = performance.now(); }, true));
@@ -351,8 +366,8 @@ $(function () {
     carousel.on('slid.bs.carousel', () => {
         if (chosenSlide) filterRows();
     });
-    phone.addEventListener('change', filterRows);
-    tablet.addEventListener('change', filterRows);
+    phone.addEventListener('change', () => filterRows());
+    tablet.addEventListener('change', () => filterRows());
 
 
 
@@ -385,6 +400,10 @@ $(function () {
         if (!event.target.closest('a[href]') || (history.state && typeof history.state !== 'object')) return;
         const section = event.target.closest('[data-gallery-row]');
         const position = {y: scrollY, row: section?.dataset.galleryRow, top: section?.getBoundingClientRect().top};
+        if (home && !repeats.checked) {
+            position.repeatRows = Array.from(root.querySelectorAll('.galleryRepeatNotice button[aria-expanded=true]'),
+                button => button.closest('[data-gallery-row]').dataset.galleryRow);
+        }
         history.replaceState({...history.state, galleryPosition: position}, '');
     }
     root.addEventListener('click', rememberPosition, true);
