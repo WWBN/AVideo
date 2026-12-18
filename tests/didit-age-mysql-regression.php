@@ -367,6 +367,38 @@ check(Provider::revealSecret('ageVerificationDiditLiveAPIKey') === 'sk_live_synt
 check(Provider::revealSecret('ageVerificationDiditWebhookSecret') === AVideoPlugin::$secret, 'saved encrypted Sandbox signing secret is decrypted');
 check(Provider::revealSecret('ageVerificationDiditLiveWebhookSecret') === AVideoPlugin::$secret, 'saved encrypted Live signing secret is decrypted');
 check(json_encode(AVideoPlugin::$encryptedObject) === $encryptedSnapshot, 'revealing does not replace cached ciphertext with plaintext');
+require_once dirname(__DIR__) . '/admin/functions.php';
+// Simulate a masked field copied from a different installation, without ever using real keys.
+$originalSalt = $global['saltV2'];
+try {
+    $global['saltV2'] = bin2hex(random_bytes(32));
+    $foreign = \Plugin::encryptIfNeed((object) ['key' => (object) ['type' => 'encrypted', 'value' => 'sk_test_synthetic-key']])->key;
+} finally {
+    $global['saltV2'] = $originalSalt;
+}
+$validators = getAdminPluginFieldValidators()['CustomizeAdvanced'];
+foreach (['ageVerificationDiditAPIKey', 'ageVerificationDiditLiveAPIKey', 'ageVerificationDiditWebhookSecret', 'ageVerificationDiditLiveWebhookSecret'] as $field) {
+    $local = $encrypted->$field;
+    $error = '';
+    check(isset($validators[$field]) && $validators[$field]($local, $error), 'plugin editor accepts this site\'s encrypted credential');
+    check(!$validators[$field]($foreign, $error) && !str_contains($error, $foreign->value), 'plugin editor rejects foreign ciphertext without echoing it');
+    foreach ([$local->value, Provider::revealSecret($field), ''] as $value) {
+        $saved = applyAdminPluginValues($encrypted, [$field => $value], [$field], 'CustomizeAdvanced');
+        check($saved->$field->value === $value, 'settings accept unchanged, revealed and cleared credentials');
+    }
+    try {
+        applyAdminPluginValues($encrypted, [$field => $foreign->value], [$field], 'CustomizeAdvanced');
+        check(false, 'settings must reject foreign ciphertext');
+    } catch (\AdminPluginSettingsValidationException $e) {
+        check(!str_contains($e->getMessage(), $foreign->value), 'no foreign credential in validation error');
+    }
+}
+$encrypted->ageVerificationDiditAPIKey = clone $foreign;
+AVideoPlugin::$encryptedObject = \Plugin::encryptIfNeed($encrypted);
+check(Provider::getConfig()['key'] === $foreign->value, 'one local decryption leaves the foreign ciphertext');
+check(!$validators['ageVerificationDiditAPIKey']($encrypted->ageVerificationDiditAPIKey, $error), 'nested ciphertext cannot be saved again');
+$result = Provider::handle('start');
+check($result['error'] && $result['status'] === 'required' && count(Provider::$calls) === $calls, 'a previously double-encrypted key never reaches the provider');
 AVideoPlugin::$encryptedObject = null;
 foreach (['ageVerificationDiditWorkflow', 'unrelatedPassword', [], null] as $invalid) {
     try { Provider::revealSecret($invalid); check(false, 'invalid credential field refused'); }

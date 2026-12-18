@@ -207,6 +207,17 @@ class DiditAgeVerificationTest extends TestCase
         }
     }
 
+    public function testAnEncryptedSettingCannotActAsAWebhookSecret(): void
+    {
+        $ciphertext = base64_encode(base64_encode(random_bytes(96)));
+        $this->assertTrue(\AgeVerificationDidit::looksEncrypted($ciphertext));
+        $this->assertFalse(\AgeVerificationDidit::looksEncrypted('sk_live_' . str_repeat('a', 43)));
+        $this->assertFalse(\AgeVerificationDidit::looksEncrypted(base64_encode(random_bytes(96))));
+        $raw = '{"timestamp":1000}';
+        $headers = ['HTTP_X_TIMESTAMP' => '1000', 'HTTP_X_SIGNATURE' => hash_hmac('sha256', $raw, $ciphertext)];
+        $this->assertFalse(\AgeVerificationDidit::validWebhook($raw, $headers, $ciphertext, 1000));
+    }
+
     public function testWebhookValidatesEntireBodyAndFreshTimestamp(): void
     {
         $raw = '{"status":"Approved","timestamp":"1000","decision":{"name":"Jos\u00e9","empty":{}}}';

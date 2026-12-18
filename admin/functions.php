@@ -228,8 +228,33 @@ function getAdminPluginFieldValidators()
     return [
         'CustomizeAdvanced' => [
             'ffmpegParameters' => 'validateAdminFFmpegParametersSetting',
+            'ageVerificationDiditAPIKey' => 'validateAdminDiditCredential',
+            'ageVerificationDiditLiveAPIKey' => 'validateAdminDiditCredential',
+            'ageVerificationDiditWebhookSecret' => 'validateAdminDiditCredential',
+            'ageVerificationDiditLiveWebhookSecret' => 'validateAdminDiditCredential',
         ],
     ];
+}
+
+function validateAdminDiditCredential($value, &$error = '')
+{
+    require_once dirname(__DIR__) . '/plugin/CustomizeAdvanced/AgeVerificationDidit.php';
+    // The plugin editor posts an object. The settings form posts its value.
+    if (is_object($value) && ($value->type ?? '') === 'encrypted') {
+        $value = $value->value ?? null;
+    }
+    if (is_string($value)) {
+        if (!AgeVerificationDidit::looksEncrypted($value)) {
+            return true;
+        }
+        // Unchanged masked fields must decrypt here to a credential, not another site's ciphertext.
+        $plain = Plugin::isEncrypted($value);
+        if (is_string($plain) && !AgeVerificationDidit::looksEncrypted($plain)) {
+            return true;
+        }
+    }
+    $error = 'Enter the original Didit credential. Encrypted settings cannot be copied between sites.';
+    return false;
 }
 
 function validateAdminFFmpegParametersSetting($value, &$error = '')
