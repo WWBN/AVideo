@@ -6209,7 +6209,11 @@ if (!class_exists('Video')) {
                 convertImageIfNotExists($jpegSource['path'], $thumbsSource['path'], $advancedCustom->thumbsWidthLandscape, $advancedCustom->thumbsHeightLandscape, true);
                 //_error_log("convertImageIfNotExists {$jpegSource['path']}, {$thumbsSource['path']}");
                 TimeLogEnd($timeLog1, __LINE__, $timeLog1Limit);
-                convertImageIfNotExists($jpegSource['path'], $thumbsSmallSource['path'], $advancedCustom->thumbsWidthLandscape / 2, $advancedCustom->thumbsHeightLandscape / 2, true);
+                // Without usePreloadLowResolutionImages, getSourceFile() answers the placeholder file itself, which
+                // convertImageIfNotExists() would delete when the configured thumbnail is larger than it
+                if (!empty($advancedCustom->usePreloadLowResolutionImages)) {
+                    convertImageIfNotExists($jpegSource['path'], $thumbsSmallSource['path'], $advancedCustom->thumbsWidthLandscape / 2, $advancedCustom->thumbsHeightLandscape / 2, true);
+                }
                 //_error_log("convertImageIfNotExists {$jpegSource['path']}, {$thumbsSmallSource['path']}");
                 TimeLogEnd($timeLog1, __LINE__, $timeLog1Limit);
             } else {

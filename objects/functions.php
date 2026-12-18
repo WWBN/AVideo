@@ -1470,7 +1470,18 @@ function getVideosURL_V2($fileName, $recreateCache = false, $checkFiles = true)
                 'format' => mb_strtolower($parts['extension']),
             ];
 
-            $files["{$parts['extension']}{$resolution}"] = $_file;
+            $fileKey = "{$parts['extension']}{$resolution}";
+            if ($type === 'image' && $resolution === '' && preg_match("/{$cleanfilename}_portrait[.]{$parts['extension']}$/", $file)) {
+                // <filename>_portrait.jpg/.gif got the same key as the landscape poster and replaced it
+                $fileKey = "p{$parts['extension']}";
+            }
+            $files[$fileKey] = $_file;
+        }
+        foreach (['jpg', 'gif'] as $imageKey) {
+            // Only a portrait poster: keep it as the image, as before ('jpg' is read by many pages)
+            if (empty($files[$imageKey]) && !empty($files["p{$imageKey}"])) {
+                $files[$imageKey] = $files["p{$imageKey}"];
+            }
         }
         foreach ($files as $key => $_file) {
             $files[$key] = AVideoPlugin::modifyURL($_file);
