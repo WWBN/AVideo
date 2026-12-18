@@ -944,6 +944,29 @@ function cacheExpirationTime()
     return intval($cacheExpirationTime);
 }
 
+/**
+ * The 'jpg' entry of the media types whose own files are not images (article, PDF, ZIP, audio): the uploaded
+ * poster, then the portrait poster, then the type's placeholder. Same file check as Video::getImageFromFilename_();
+ * posters stay on local disk even with remote storage (Video::getSourceFile() sends only media files there).
+ */
+function getVideosURLPosterOrPlaceholder($fileName, $placeholder)
+{
+    foreach (['.jpg', '_portrait.jpg'] as $suffix) {
+        $source = Video::getSourceFile($fileName, $suffix, false, true);
+        if (!empty($source['path']) && file_exists($source['path'])) {
+            return [
+                'filename' => "{$fileName}{$suffix}",
+                'path' => $source['path'],
+                'url' => $source['url'],
+                'url_noCDN' => @$source['url_noCDN'],
+                'type' => 'image',
+                'format' => 'jpg',
+            ];
+        }
+    }
+    return $placeholder;
+}
+
 function getVideosURLPDF($fileName)
 {
     global $global;
@@ -963,7 +986,7 @@ function getVideosURLPDF($fileName)
         'url' => $source['url'],
         'type' => 'pdf',
     ];
-    $files = array_merge($files, array('jpg' => ImagesPlaceHolders::getPdfLandscape(ImagesPlaceHolders::$RETURN_ARRAY)));
+    $files = array_merge($files, array('jpg' => getVideosURLPosterOrPlaceholder($fileName, ImagesPlaceHolders::getPdfLandscape(ImagesPlaceHolders::$RETURN_ARRAY))));
     $time = microtime();
     $time = explode(' ', $time);
     $time = $time[1] + $time[0];
@@ -1078,7 +1101,7 @@ function getVideosURLZIP($fileName)
         }
     }
 
-    $files = array_merge($files, array('jpg' => ImagesPlaceHolders::getZipLandscape(ImagesPlaceHolders::$RETURN_ARRAY)));
+    $files = array_merge($files, array('jpg' => getVideosURLPosterOrPlaceholder($fileName, ImagesPlaceHolders::getZipLandscape(ImagesPlaceHolders::$RETURN_ARRAY))));
     $time = microtime();
     $time = explode(' ', $time);
     $time = $time[1] + $time[0];
@@ -1098,7 +1121,7 @@ function getVideosURLArticle($fileName)
     $time = explode(' ', $time);
     $time = $time[1] + $time[0];
     $start = $time;
-    $files = array('jpg' => ImagesPlaceHolders::getArticlesLandscape(ImagesPlaceHolders::$RETURN_ARRAY));
+    $files = array('jpg' => getVideosURLPosterOrPlaceholder($fileName, ImagesPlaceHolders::getArticlesLandscape(ImagesPlaceHolders::$RETURN_ARRAY)));
     $time = microtime();
     $time = explode(' ', $time);
     $time = $time[1] + $time[0];
@@ -1156,7 +1179,9 @@ function getVideosURLAudio($fileName, $fileNameisThePath = false)
         ];
     }
 
-    $files = array_merge($files, array('jpg' => ImagesPlaceHolders::getAudioLandscape(ImagesPlaceHolders::$RETURN_ARRAY)));
+    $audioPlaceholder = ImagesPlaceHolders::getAudioLandscape(ImagesPlaceHolders::$RETURN_ARRAY);
+    // With a path (getVideosURL_V2() extra files) the video's own image list already supplies the poster
+    $files = array_merge($files, array('jpg' => $fileNameisThePath ? $audioPlaceholder : getVideosURLPosterOrPlaceholder($fileName, $audioPlaceholder)));
     $time = microtime();
     $time = explode(' ', $time);
     $time = $time[1] + $time[0];
