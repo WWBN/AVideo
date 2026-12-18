@@ -162,7 +162,8 @@ if (!empty($_REQUEST['catName'])) {
             frame.parentElement.style.setProperty('--gallery-poster', 'url(' + JSON.stringify(event.data.posterURL) + ')');
         }
         if (event.data.title) {
-            $('#BigVideoLive .galleryLiveTitle').text(event.data.title);
+            // title may carry HTML (live index, icons); titleText is the plain-text version.
+            $('#BigVideoLive .galleryLiveTitle').text(typeof event.data.titleText === 'string' ? event.data.titleText : new DOMParser().parseFromString(String(event.data.title), 'text/html').body.textContent.trim());
             $('#BigVideoLive .galleryLiveCreator').text(event.data.creator || '');
         }
         switch (event.data.type) {

@@ -265,6 +265,9 @@ if (!$liveFound) {
 $objectToReturnToParentIframe->user = User::getNameIdentificationById($objectToReturnToParentIframe->users_id);
 $objectToReturnToParentIframe->UserPhoto = User::getPhoto($objectToReturnToParentIframe->users_id);
 $objectToReturnToParentIframe->posterURL = $poster;
+// title keeps its HTML (live index, lock and private icons) for parents that insert it as HTML (JosephZ);
+// titleText is the same title as plain text, for the <title> tag and for parents that show it as text (Gallery).
+$objectToReturnToParentIframe->titleText = trim(str_replace("\u{200C}", '', html_entity_decode(strip_tags((string) $objectToReturnToParentIframe->title), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
 
 $bodyClass = '';
 if (!empty($_REQUEST['isClosed'])) {
@@ -305,7 +308,7 @@ if (!empty($isLiveLink)) {
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" type="image/png" href="<?php echo $config->getFavicon(true); ?>">
-    <title><?php echo $objectToReturnToParentIframe->title; ?></title>
+    <title><?php echo htmlspecialchars($objectToReturnToParentIframe->titleText, ENT_QUOTES, 'UTF-8'); ?></title>
     <link href="<?php echo getURL('view/bootstrap/css/bootstrap.min.css'); ?>" rel="stylesheet" type="text/css" />
     <link href="<?php echo getURL('node_modules/@fortawesome/fontawesome-free/css/all.min.css'); ?>" rel="stylesheet" type="text/css" />
     <link href="<?php echo getURL('view/css/main.css'); ?>" rel="stylesheet" type="text/css" />
