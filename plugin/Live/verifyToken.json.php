@@ -26,6 +26,13 @@ $array = Live::decryptHash($_REQUEST['token']);
 if (!is_array($array) || !Live::isStandAloneTokenData($array)) {
     $obj->msg = "Token is invalid";
     die(json_encode($obj));
+// SECURITY: Verify that the token was generated specifically for this endpoint
+// to prevent token reuse from other contexts (e.g., public getToken() values)
+if (empty($array['purpose']) || $array['purpose'] !== 'verifyToken') {
+    $obj->msg = "Token is invalid for this endpoint";
+    die(json_encode($obj));
+}
+
 }
 
 $obj->users_id = intval($array['users_id'] ?? 0);
