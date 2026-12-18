@@ -42,7 +42,7 @@
     width: 100%;
     aspect-ratio: 1;
     object-fit: cover;
-    border-radius: 20px;
+    border-radius: var(--avideo-button-radius);
 }
 .channel-layout.channel-has-cover .channel-avatar {
     align-self: flex-start;
@@ -84,7 +84,7 @@
     min-height: 40px;
     max-width: 100%;
     padding: 9px 14px;
-    border-radius: 20px;
+    border-radius: var(--avideo-button-radius);
     white-space: normal;
     overflow-wrap: anywhere;
 }

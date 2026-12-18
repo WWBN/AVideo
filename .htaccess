@@ -199,6 +199,7 @@ Options All -Indexes
     RewriteRule    ^admin/plugin/(.+)$ plugin/$1 [NC,L]
     RewriteRule    ^trending/?$ view/trending.php    [NC,L,QSA]
 
+    RewriteRule    ^policies/?$ view/policies.php    [NC,L]
     RewriteRule    ^about$ view/about.php    [NC,L]
     RewriteRule    ^contact$ view/contact.php    [NC,L]
     RewriteRule    ^sendEmail$ objects/sendEmail.json.php    [NC,L]

@@ -3,7 +3,7 @@
     --flix-gutter: clamp(16px, 3.5vw, 64px);
     --flix-card-width: clamp(176px, 18vw, 288px);
     --flix-poster-width: clamp(128px, 12vw, 184px);
-    --flix-radius: 6px;
+    --flix-radius: var(--avideo-button-radius, 12px);
     --flix-shadow: 0 8px 24px rgba(0, 0, 0, .22);
     color: var(--flix-text, inherit);
 }
@@ -74,6 +74,8 @@
 }
 .flix-carousel .tile__media {
     position: relative;
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
     border-radius: var(--flix-radius);
     background: var(--flix-surface);
@@ -133,9 +135,12 @@
     background: linear-gradient(to top, var(--flix-surface) 45%, transparent);
 }
 .flix-carousel .progress {
+    order: 0;
+    flex: none;
     border-radius: 0;
     box-shadow: none;
 }
+.flix-carousel .tile__media h4 { order: 1; }
 .flix-carousel .progress:has(.progress-bar[aria-valuenow="0"]) {
     visibility: hidden;
 }
@@ -250,7 +255,7 @@
 .flickity-area .posterDetails .btn {
     margin: 4px 4px 4px 0;
     padding: 10px 18px;
-    border-radius: 4px;
+    border-radius: var(--avideo-button-radius, 12px);
     font-weight: 600;
 }
 #carouselRows .poster {

@@ -33,7 +33,7 @@ if ($obj->BigVideo && empty($_GET['showOnly'])) {
         $classInner = 'carousel-inner';
     }
 ?>
-    <div class="clearfix gallery-featured-wrap">
+    <div class="clearfix gallery-featured-wrap"<?php echo !empty($global['galleryDiscovery']) && empty($global['isChannel']) && !empty($global['galleryBigVideoLiveShown']) && !empty($obj->combineHighlights) ? ' hidden' : ''; ?>>
         <div id="bigVideoCarousel" class="gallery-featured <?php echo $class; ?>" data-ride="carousel"<?php echo !empty($global['isChannel']) ? ' data-interval="false"' : ''; ?> aria-label="<?php echo __('Featured'); ?>">
             <!-- Wrapper for slides -->
             <div class="<?php echo $classInner; ?>">
@@ -113,11 +113,12 @@ if ($obj->BigVideo && empty($_GET['showOnly'])) {
                                                 <span class="showLess"><i class="fas fa-caret-up"></i> <?php echo __("Show Less"); ?></span>
                                             </button>
                                         </div>
-                                        <?php if (!empty($global['isChannel'])) { ?>
-                                            <a class="btn btn-primary gallery-featured-watch" href="<?php echo Video::getLink($videoRow['id'], $videoRow['clean_title'], false, $get); ?>">
-                                                <i class="fas fa-play" aria-hidden="true"></i> <?php echo __('Play'); ?>
-                                            </a>
-                                        <?php } ?>
+                                        <a class="btn btn-primary gallery-featured-watch galleryLink <?php echo $isserieClass; ?>"
+                                           videos_id="<?php echo intval($videoRow['id']); ?>"
+                                           embed="<?php echo Video::getLink($videoRow['id'], $videoRow['clean_title'], true, $get); ?>"
+                                           href="<?php echo Video::getLink($videoRow['id'], $videoRow['clean_title'], false, $get); ?>">
+                                            <i class="fas fa-play" aria-hidden="true"></i> <?php echo __('Play'); ?>
+                                        </a>
                                         <div class="galeryDetails">
                                             <div class="galleryTags">
                                                 <?php
@@ -169,7 +170,7 @@ if ($obj->BigVideo && empty($_GET['showOnly'])) {
                                             ?>
                                                 <div>
                                                     <i class="far fa-clock"></i>
-                                                    <?php echo humanTimingOrDate(strtotime($videoRow['videoCreation']), 0, true, true); ?>
+                                                    <?php echo !empty($global['isChannel']) ? humanTimingOrDate($videoRow['videoCreation'], 0, true, true) : galleryDateLabel($videoRow['videoCreation']); ?>
                                                 </div>
                                             <?php
                                             } else {
@@ -261,6 +262,6 @@ if ($obj->BigVideo && empty($_GET['showOnly'])) {
 <?php
 } elseif (!empty($_GET['showOnly'])) {
 ?>
-    <a href="<?php echo getHomePageURL(); ?>" class="btn btn-default"><i class="fa fa-arrow-left"></i> <?php echo __('Go Back'); ?></a>
+    <?php echo galleryListingNav($obj); ?>
 <?php
 }

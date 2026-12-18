@@ -1,0 +1,299 @@
+/*
+ * Public policies page (view/policies.php). The text itself is plain HTML edited in
+ * Customize > Metadata > Public Policies: every "Heading 2" starts a section and
+ * view/js/policies.js builds the "On this page" list from those headings.
+ * Colors follow the active theme: text uses currentColor and policies.js copies the
+ * theme's .btn-primary color into --policies-accent.
+ */
+.policiesPage {
+    --policies-accent-soft: color-mix(in srgb, var(--policies-accent, currentColor) 14%, transparent);
+    --policies-accent-text: color-mix(in srgb, var(--policies-accent, currentColor) 72%, currentColor);
+    --policies-line: color-mix(in srgb, currentColor 13%, transparent);
+    --policies-muted: color-mix(in srgb, currentColor 68%, transparent);
+    --policies-radius: var(--avideo-card-radius, 16px);
+    --policies-top: 76px;
+    padding-bottom: 48px;
+}
+
+/* Header */
+.policiesHero {
+    position: relative;
+    isolation: isolate;
+    margin: 16px 0 22px;
+    padding: clamp(22px, 4vw, 40px) clamp(18px, 4vw, 44px);
+    border: 1px solid var(--policies-line);
+    border-radius: var(--policies-radius);
+    overflow: hidden;
+    background:
+        radial-gradient(120% 140% at 0% 0%, var(--policies-accent-soft), transparent 60%),
+        radial-gradient(90% 120% at 100% 100%, color-mix(in srgb, var(--policies-accent, currentColor) 8%, transparent), transparent 65%);
+}
+.policiesHero h1 {
+    margin: 6px 0 8px;
+    padding: 0;
+    font-size: clamp(28px, 3.4vw, 40px);
+    font-weight: 700;
+    letter-spacing: -.01em;
+    line-height: 1.15;
+}
+.policiesEyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--policies-accent-soft);
+    color: var(--policies-accent-text);
+    font-size: 13px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.policiesLead {
+    max-width: 62ch;
+    margin: 0;
+    color: var(--policies-muted);
+    font-size: 16px;
+    line-height: 1.6;
+}
+
+/* Layout: index on the left, text on the right */
+.policiesLayout {
+    display: grid;
+    gap: 24px;
+    align-items: start;
+}
+.policiesLayout:has(> .policiesToc:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 992px) {
+    .policiesLayout:has(> .policiesToc:not([hidden])) {
+        grid-template-columns: 250px minmax(0, 1fr);
+    }
+}
+
+/* "On this page" */
+.policiesToc {
+    position: sticky;
+    top: var(--policies-top);
+    max-height: calc(100vh - var(--policies-top) - 16px);
+    overflow-y: auto;
+    border: 1px solid var(--policies-line);
+    border-radius: var(--policies-radius);
+    padding: 6px;
+}
+.policiesToc summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--policies-muted);
+    cursor: pointer;
+    list-style: none;
+    border-radius: 10px;
+}
+.policiesToc summary::-webkit-details-marker { display: none; }
+.policiesToc summary::after {
+    content: "\25BE";
+    margin-inline-start: auto;
+    transition: transform .2s ease;
+}
+.policiesToc details[open] summary::after { transform: rotate(180deg); }
+.policiesToc summary:focus-visible { outline: 2px solid var(--policies-accent, currentColor); outline-offset: 2px; }
+.policiesToc ol {
+    margin: 0;
+    padding: 2px 0 6px;
+    list-style: none;
+    counter-reset: policiesToc;
+}
+.policiesToc li { counter-increment: policiesToc; }
+.policiesToc a {
+    display: flex;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border-inline-start: 3px solid transparent;
+    color: inherit;
+    font-size: 14px;
+    line-height: 1.35;
+    text-decoration: none;
+    opacity: .78;
+    transition: background-color .2s ease, border-color .2s ease, opacity .2s ease, color .2s ease;
+}
+.policiesToc a::before {
+    content: counter(policiesToc);
+    flex: none;
+    min-width: 1.4em;
+    font-variant-numeric: tabular-nums;
+    color: var(--policies-muted);
+}
+.policiesToc a:hover,
+.policiesToc a:focus-visible {
+    opacity: 1;
+    background: var(--policies-line);
+    text-decoration: none;
+    color: inherit;
+}
+.policiesToc a:focus-visible { outline: 2px solid var(--policies-accent, currentColor); outline-offset: -2px; }
+.policiesToc a[aria-current="true"] {
+    opacity: 1;
+    font-weight: 600;
+    background: var(--policies-accent-soft);
+    border-inline-start-color: var(--policies-accent, currentColor);
+    color: var(--policies-accent-text);
+}
+@media (min-width: 992px) {
+    /* Always expanded next to the text */
+    .policiesToc summary { cursor: default; pointer-events: none; }
+    .policiesToc summary::after { display: none; }
+}
+@media (max-width: 991px) {
+    .policiesToc { position: static; max-height: none; }
+}
+
+/* The text */
+.policiesPage .policiesArticle {
+    --avideo-panel-radius: var(--policies-radius);
+    margin: 0;
+    min-width: 0;
+}
+.policiesPage .policiesArticle > .panel-body {
+    padding: clamp(20px, 4vw, 44px);
+}
+.policiesBody {
+    max-width: 75ch;
+    font-size: 16px;
+    line-height: 1.75;
+    overflow-wrap: break-word;
+}
+.policiesBody > :first-child { margin-top: 0; }
+.policiesBody > :last-child { margin-bottom: 0; }
+.policiesBody h2,
+.policiesBody h3,
+.policiesBody h4 {
+    padding-inline: 0;
+    scroll-margin-top: calc(var(--policies-top) + 8px);
+    line-height: 1.3;
+    font-weight: 700;
+}
+.policiesBody h2 {
+    margin: 30px 0 12px;
+    padding-top: 28px;
+    border-top: 1px solid var(--policies-line);
+    font-size: clamp(20px, 2vw, 24px);
+    letter-spacing: -.005em;
+}
+.policiesBody > h2:first-child,
+.policiesBody > :first-child > h2:first-child {
+    padding-top: 0;
+    border-top: 0;
+}
+/* The default template of older versions wrapped each section in <section> */
+.policiesBody > section + section > h2:first-child { margin-top: 30px; }
+.policiesBody h3 { margin: 26px 0 10px; font-size: 18px; }
+.policiesBody h4 { margin: 20px 0 8px; font-size: 16px; }
+.policiesBody p { margin: 0 0 16px; }
+.policiesBody ul,
+.policiesBody ol {
+    margin: 0 0 18px;
+    padding-inline-start: 1.6em;
+}
+.policiesBody li { margin: 6px 0; padding-inline-start: 4px; }
+.policiesBody li::marker { color: var(--policies-accent-text); font-weight: 700; }
+.policiesBody strong { font-weight: 700; }
+.policiesBody a {
+    color: var(--policies-accent-text);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+.policiesBody a:hover { text-decoration-thickness: 2px; }
+.policiesBody blockquote {
+    margin: 0 0 18px;
+    padding: 12px 18px;
+    border: 0;
+    border-inline-start: 4px solid var(--policies-accent, currentColor);
+    border-radius: 0 10px 10px 0;
+    background: var(--policies-accent-soft);
+    font-size: inherit;
+}
+.policiesBody table {
+    width: 100%;
+    margin: 0 0 18px;
+    border-collapse: collapse;
+    font-size: 15px;
+}
+.policiesBody th,
+.policiesBody td {
+    padding: 8px 12px;
+    border: 1px solid var(--policies-line);
+    text-align: start;
+    vertical-align: top;
+}
+.policiesBody img { max-width: 100%; height: auto; }
+.policiesBody :target {
+    color: var(--policies-accent-text);
+}
+.policiesBody .policiesEmpty {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    color: var(--policies-muted);
+}
+.policiesEmpty i { font-size: 22px; opacity: .7; }
+
+.policiesFooter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    max-width: 75ch;
+    margin-top: 36px;
+    padding-top: 20px;
+    border-top: 1px solid var(--policies-line);
+    color: var(--policies-muted);
+    font-size: 16px;
+}
+.policiesFooter > * { font-size: 15px; }
+.policiesFooter a {
+    color: var(--policies-accent-text);
+    font-weight: 600;
+}
+
+@media (max-width: 767px) {
+    .policiesHero { margin-top: 8px; }
+    .policiesBody { font-size: 15.5px; }
+    .policiesBody h2 { margin-top: 24px; padding-top: 22px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    html:has(.policiesPage) { scroll-behavior: smooth; }
+    .policiesHero,
+    .policiesToc,
+    .policiesArticle {
+        animation: policiesEntry .45s cubic-bezier(.2, .7, .2, 1) both;
+    }
+    .policiesToc { animation-delay: .08s; }
+    .policiesArticle { animation-delay: .14s; }
+    .policiesBody :target { animation: policiesTarget 1.6s ease-out; }
+}
+@keyframes policiesEntry {
+    from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes policiesTarget {
+    from { background: var(--policies-accent-soft); }
+}
+
+@media print {
+    .policiesToc, .policiesFooter { display: none !important; }
+    .policiesLayout { display: block; }
+    .policiesHero { border: 0; padding: 0; background: none; }
+    .policiesPage .policiesArticle { border: 0; box-shadow: none; }
+    .policiesPage .policiesArticle > .panel-body { padding: 0; }
+    .policiesBody { max-width: none; }
+    .policiesBody a::after { content: " (" attr(href) ")"; font-size: .85em; }
+}

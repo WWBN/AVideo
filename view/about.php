@@ -42,6 +42,9 @@ $page = new Page('About', 'about');
                 echo $custom;
             }
             ?>
+            <p class="text-right">
+                <a href="<?php echo htmlspecialchars($global['webSiteRootURL'] . 'policies', ENT_QUOTES, 'UTF-8'); ?>"><?php echo __('Policies'); ?></a>
+            </p>
         </div>
     </div>
 

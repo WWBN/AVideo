@@ -36,10 +36,14 @@ if (!empty($poster) && !empty($video['description'])) {
 }
 
 TimeLogEnd($timeLogHead, __LINE__);
+$headCategoryName = '';
 if (!empty($_REQUEST['catName'])) {
     $category = Category::getCategoryByName($_REQUEST['catName']);
     if (!empty($category)) {
-        $description = str_replace(['"', "\n", "\r"], ["", "", ""], strip_tags("{$category['description']}"));
+        $headCategoryName = $category['name'];
+        // Keep a space where block tags and line breaks separated the words.
+        $description = str_replace(['"', "\n", "\r"], ["", " ", " "], strip_tags(str_replace('<', ' <', "{$category['description']}")));
+        $description = trim(preg_replace('/\s+/', ' ', $description));
         $custom = [];
         $custom[] = $description;
         $custom[] = $category['name'];
@@ -113,7 +117,13 @@ if (!isVideo()) {
         $metaDescription = implode(" - ", $custom);
     }
     // for SEO to not rise an error of duplicated title or description of same pages with and without last slash
-    $metaDescription .= getSEOComplement(["addAutoPrefix" => false]);
+    $seoComplement = getSEOComplement(["addAutoPrefix" => false, "addCategory" => empty($headCategoryName)]);
+    if (!empty($seoComplement)) {
+        $metaDescription .= (empty($metaDescription) ? '' : ' - ') . $seoComplement;
+    }
+    if (!empty($global['galleryDiscovery']) && getSearchVar() !== '') {
+        $metaDescription = trim($metaDescription . (trim($metaDescription) === '' ? '' : ' - ') . __('Search') . ' · ' . getSearchVar());
+    }
     $metaDescription = getSEODescription($metaDescription);
     echo '<meta name="description" content="' . $metaDescription . '">';
 } else if (isEmbed()) {

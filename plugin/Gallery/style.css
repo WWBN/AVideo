@@ -641,6 +641,57 @@ a.h6.galleryLink > strong{
     }
 }
 
+/* getVideoImagewithHoverAnimationFromVideosId is shared by the catalog and the player. */
+:is(.galleryCards, .videoListItem, .videoDetailsPreview) .thumbsImageContainer .aspectRatio16_9 {
+    border-radius: var(--avideo-card-radius, 16px);
+    background: var(--gallery-wash, transparent);
+    transition: transform .26s ease, box-shadow .26s ease;
+}
+:is(.galleryCards, .videoListItem, .videoDetailsPreview) .thumbsImageContainer .progress {
+    height: 3px;
+    top: -3px;
+    margin: 0 9px -3px;
+    box-shadow: none;
+    background: transparent;
+}
+:is(.galleryCards, .videoListItem, .videoDetailsPreview) time.duration {
+    top: auto;
+    left: auto;
+    bottom: 8px;
+    right: 9px;
+    opacity: 1;
+    font-size: 12px;
+    padding: 2px 6px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+/* Keep quick actions clear of the duration and progress on short thumbnails. */
+:is(.galleryCards .galleryVideo, .videoListItem, .videoDetailsPreview) .thumbsImageContainer .galleryVideoButtons {
+    display: none !important;
+    gap: 2px;
+    max-width: calc(100% - 10px);
+    align-items: center;
+}
+:is(.galleryCards .galleryVideo, .videoListItem, .videoDetailsPreview) .thumbsImageContainer:is(:hover,:focus-within,:active) .galleryVideoButtons,
+:is(.galleryCards .galleryVideo, .videoListItem, .videoDetailsPreview) .thumbsImageContainer .galleryVideoButtons:has(.open) {
+    display: flex !important;
+}
+:is(.galleryCards, .videoListItem, .videoDetailsPreview) .galleryVideoButtons > .clearfix {
+    display: none;
+}
+:is(.galleryCards, .videoListItem, .videoDetailsPreview) .galleryVideoButtons button {
+    border-radius: 8px;
+    opacity: .94;
+}
+.videoListItem .galleryVideoButtons > .btn,
+.videoListItem .galleryVideoButtons > .dropdown > .btn {
+    width: clamp(18px, 22cqi, 25px);
+}
+.videoListItem .thumbsImageContainer { container-type: inline-size; }
+@media (prefers-reduced-motion: reduce) {
+    :is(.videoListItem, .videoDetailsPreview) .thumbsImageContainer .aspectRatio16_9 { transition: none; }
+}
+
 /* Only focus inside the thumbnail expands the title: focus in the details row
    (e.g. the "..." menu button on mousedown) would push that button away before
    mouseup, so the click never reaches it (issue #10657). */
@@ -699,7 +750,7 @@ a.h6.galleryLink > strong{
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 12px;
+    gap: 10px 8px;
     font-size: 12px;
 }
 #bigVideoCarousel .galeryDetails > div {
@@ -795,6 +846,31 @@ a.h6.galleryLink > strong{
 #bigVideoCarousel button:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 3px;
+}
+/* Stack the slides in one grid cell: the carousel keeps the height of its tallest slide, so the rotation
+   does not move the page below. Their images already load eagerly (preloadImage), so no extra download. */
+#bigVideoCarousel .carousel-inner {
+    display: grid;
+}
+#bigVideoCarousel .carousel-inner > .item {
+    display: block;
+    grid-area: 1 / 1;
+}
+#bigVideoCarousel .carousel-inner > .item:not(.active, .next, .prev) {
+    visibility: hidden;
+}
+/* LiveUsers shows a spinner until the socket sends the count; the same width for both keeps the details line from re-wrapping. */
+:is(#bigVideoCarousel, .galleryCards) .liveUsersOnline {
+    display: inline-block;
+    min-width: 3ch;
+}
+/* Font Awesome loads after this file; fixed-width icons (as fa-fw) take the same room before and after it.
+   In cards they sit in the details, channel and date lines, which otherwise re-wrap when it arrives. */
+#bigVideoCarousel .galeryDetails :is(.fa, .fas, .far, .fab),
+.galleryCards .channelPhotoDescription :is(.fa, .fas, .far, .fab) {
+    display: inline-block;
+    width: 1.25em;
+    text-align: center;
 }
 /* Bootstrap clips dropdowns even when the carousel is stationary. */
 #bigVideoCarousel .carousel-inner:has(.item.active .open) {

@@ -417,6 +417,8 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
 - **Test fixtures that eval real code**: an included fixture shares the includer's variable scope. Never
   use generic top-level names (`$root`, `$path`) in a fixture, and never let a test or simulation write
   under the repository (`videos/configuration.php` is real, gitignored, and holds the site secrets).
+  Several Security tests eval the whole `objects/functionsOpenGraph.php` with their own stubs, so a new helper
+  call there needs a stub in each of them (e.g. `isFirstPage()` in VideoMetadataStatus/LiveOpenGraphSource tests).
 - **`encryptString()` is not a signature**: it is deterministic AES-CBC (fixed key/IV, no MAC), and any streamer
   gets `encryptString(<own stream key>)` back from the API (`key_v3` `?s=`) after setting that key to any unused
   value up to 255 characters, so "it decrypts to the expected shape" proves nothing. Tokens that grant access use an

@@ -5246,6 +5246,46 @@ function sanitize_array_item(&$item, $key)
     $item = sanitize_input($item);
 }
 
+/**
+ * Listings opened with ?showOnly=: friendly path (.htaccess) and default title.
+ */
+function getShowOnlyListing($showOnly)
+{
+    $listings = [
+        'TrendingOrder' => ['path' => 'popular-now', 'title' => 'Trending'],
+        'dateAddedOrder' => ['path' => 'recently-added', 'title' => 'Date added'],
+        'mostWatchedOrder' => ['path' => 'most-watched', 'title' => 'Most watched'],
+        'mostPopularOrder' => ['path' => 'most-popular', 'title' => 'Most popular'],
+        'privateContentOrder' => ['path' => 'private-content', 'title' => 'Private Content'],
+        'sortByNameOrder' => ['path' => 'alphabetical', 'title' => 'Sort by name'],
+        'SuggestedOrder' => ['path' => 'suggested', 'title' => 'Suggested'],
+        'suggestedOrder' => ['path' => 'suggested', 'title' => 'Suggested'],
+    ];
+    return is_string($showOnly) && isset($listings[$showOnly]) ? $listings[$showOnly] : [];
+}
+
+/**
+ * Canonical address of a video listing: each listing and each of its pages is its own page.
+ */
+function getListingCanonicalURL($pageURL)
+{
+    global $global;
+    $listing = getShowOnlyListing($_GET['showOnly'] ?? '');
+    if (!empty($listing)) {
+        $pageURL = $global['webSiteRootURL'] . $listing['path'];
+    }
+    $page = intval($_GET['page'] ?? 0);
+    if ($page > 1) {
+        // Listings have no /page/N route; the home and categories do (.htaccess).
+        if (!empty($listing)) {
+            $pageURL = addQueryStringParameter($pageURL, 'page', $page);
+        } else {
+            $pageURL = rtrim($pageURL, '/') . '/page/' . $page;
+        }
+    }
+    return $pageURL;
+}
+
 function getSEOComplement($parameters = [])
 {
     global $config;
@@ -5276,7 +5316,8 @@ function getSEOComplement($parameters = [])
     }
 
     if (!empty($_GET['showOnly'])) {
-        array_push($parts, $_GET['showOnly']);
+        $listing = getShowOnlyListing($_GET['showOnly']);
+        array_push($parts, empty($listing) ? $_GET['showOnly'] : __($listing['title']));
     }
 
     if (!empty($_GET['page'])) {
@@ -7211,18 +7252,24 @@ function getHTMLTitle($titleArray)
 {
     global $config, $global;
 
-    if (!empty($_REQUEST['catName'])) {
-        $cat = Category::getCategoryByName($_REQUEST['catName']);
-        $titleArray[] = $cat['name'];
-    }
     if (!is_array($titleArray)) {
         $titleArray = [];
     }
-    $titleArray[] = getSEOComplement();
+    $categoryName = '';
+    if (!empty($_REQUEST['catName'])) {
+        $cat = Category::getCategoryByName($_REQUEST['catName']);
+        $categoryName = $cat['name'] ?? '';
+        $titleArray[] = $categoryName;
+    }
+    // The category was added above by its name; the complement would add its URL name again.
+    $titleArray[] = getSEOComplement(['addAutoPrefix' => false, 'addCategory' => empty($categoryName)]);
     $titleArray[] = $config->getWebSiteTitle();
     $cleanTitleArray = array();
+    $seenTitles = array();
     foreach ($titleArray as $value) {
-        if (!empty($value) && !in_array($value, $cleanTitleArray)) {
+        $key = mb_strtolower(trim((string) $value));
+        if ($key !== '' && !isset($seenTitles[$key])) {
+            $seenTitles[$key] = true;
             $cleanTitleArray[] = $value;
         }
     }

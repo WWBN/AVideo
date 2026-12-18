@@ -42,7 +42,7 @@ class YouPHPFlix2 extends PluginAbstract
 
     public function getPluginVersion()
     {
-        return "1.1";
+        return "1.2";
     }
 
     public function getEmptyDataObject()
@@ -74,6 +74,8 @@ class YouPHPFlix2 extends PluginAbstract
         self::addDataObjectHelper('PlayListAutoPlay', 'Slide the playlist rows automatically', 'The series, Watch Later and Favorites rows move to the next page every 10 seconds.');
         $obj->Favorites = true;
         self::addDataObjectHelper('Favorites', 'Favorites row', 'Show the logged-in user\'s Favorites playlist, when it has videos (needs the PlayLists plugin).');
+        $obj->ContinueWatching = true;
+        self::addDataObjectHelper('ContinueWatching', 'Continue watching', 'Show signed-in viewers a row of unfinished videos on the home page.');
         $obj->WatchLater = true;
         self::addDataObjectHelper('WatchLater', 'Watch Later row', 'Show the logged-in user\'s Watch Later playlist, when it has videos (needs the PlayLists plugin).');
         $obj->Channels = true;

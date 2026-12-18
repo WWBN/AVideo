@@ -62,6 +62,8 @@ class Video
 function convertFromDefaultTimezoneTimeToMyTimezone($date) { return $date; }
 function getVideos_id() { return 0; }
 function isChannel() { return false; }
+// getOpenGraphSite() gives the home page its listing canonical; a live link page is not the home page.
+function isFirstPage() { return false; }
 function cleanURLName($name) { return str_replace(' ', '-', $name); }
 function getURL($path) { return 'https://example.test/' . $path; }
 function getSEOTitle($title) { return $title; }
@@ -223,6 +225,20 @@ class LiveLinkDynamicOgUrlTest extends TestCase
         $this->assertPageURL(self::SITE, $html);
         $this->assertStringNotContainsString('liveLink/6', $html);
         $this->assertSame([], Fixture::$loads);
+    }
+
+    public function testDirectoryPageUsesTheAddressItDeclares()
+    {
+        // view/channels.php and view/listCategories.php declare their own address; other site pages do not.
+        $GLOBALS['global']['openGraphPageURL'] = self::SITE . 'channels?user_groups_id=2';
+        $html = $this->headTags();
+        $this->assertPageURL(self::SITE . 'channels?user_groups_id=2', $html);
+    }
+
+    public function testSitePageWithoutADeclaredAddressKeepsTheSiteRoot()
+    {
+        $html = $this->headTags();
+        $this->assertPageURL(self::SITE, $html);
     }
 
     public function testStoredLinkKeepsItsOwnPageURL()

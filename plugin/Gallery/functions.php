@@ -5,7 +5,7 @@ function showThis($who)
     if (empty($_GET['showOnly'])) {
         return true;
     }
-    if ($_GET['showOnly'] === $who) {
+    if ($_GET['showOnly'] === $who || ($who === 'SuggestedOrder' && $_GET['showOnly'] === 'suggestedOrder')) {
         return true;
     }
     return false;
@@ -37,11 +37,13 @@ function createGallery($title, $sort, $rowCount, $getName, $mostWord, $lessWord,
 
     $uid = "gallery" . uniqid();
 ?>
-    <div class="clear clearfix galeryRowElement" id="<?php echo $uid; ?>">
+    <div class="clear clearfix galeryRowElement" data-gallery-row="<?php echo $getName; ?>" id="<?php echo $uid; ?>">
         <?php
         if (canPrintCategoryTitle($title)) {
+            // A listing page (/recently-added...) shows only this row: its title is the page heading.
+            $headingTag = !empty($_GET['showOnly']) && !isInfiniteScroll() ? 'h1' : 'h3';
         ?>
-            <h3 class="galleryTitle">
+            <<?php echo $headingTag; ?> class="galleryTitle">
                 <a href="<?php echo getShowOnlyURL($getName); ?>">
                     <i class="<?php echo $icon; ?>"></i>
                     <?php
@@ -56,7 +58,7 @@ function createGallery($title, $sort, $rowCount, $getName, $mostWord, $lessWord,
                     }
                     ?>
                 </a>
-            </h3>
+            </<?php echo $headingTag; ?>>
         <?php
         }
         $countCols = 0;
@@ -123,18 +125,9 @@ function createGallery($title, $sort, $rowCount, $getName, $mostWord, $lessWord,
 function getShowOnlyURL($showOnly)
 {
     global $global;
-    $friendlyMap = array(
-        'TrendingOrder'       => 'popular-now',
-        'dateAddedOrder'      => 'recently-added',
-        'mostWatchedOrder'    => 'most-watched',
-        'mostPopularOrder'    => 'most-popular',
-        'privateContentOrder' => 'private-content',
-        'sortByNameOrder'     => 'alphabetical',
-        'suggestedOrder'      => 'suggested',
-    );
-
-    if (isset($friendlyMap[$showOnly])) {
-        return $global['webSiteRootURL'] . $friendlyMap[$showOnly];
+    $listing = getShowOnlyListing($showOnly);
+    if (!empty($listing)) {
+        return $global['webSiteRootURL'] . $listing['path'];
     }
 
     return $global['webSiteRootURL'] . '?showOnly=' . urlencode($showOnly);
@@ -245,13 +238,12 @@ function createGallerySection($videos, $showChannel = true, $ignoreAds = false, 
     }
     ?>
     </div>
-    <div class="col-xs-12  text-center clear clearfix" style="padding: 10px;">
-        <?php
-        if (empty($ignoreAds)) {
-            echo getAdsLeaderBoardMiddle();
-        }
-        ?>
-    </div>
+    <?php
+    $galleryAd = empty($ignoreAds) ? getAdsLeaderBoardMiddle() : '';
+    if (!empty($galleryAd)) {
+    ?>
+        <div class="col-xs-12 text-center clear clearfix galleryAd"><?php echo $galleryAd; ?></div>
+    <?php } ?>
     <?php
     unset($_POST['disableAddTo']);
     return $countCols;
@@ -322,7 +314,8 @@ function createGallerySectionVideo($video, $showChannel = true, $screenColsLarge
     <!-- createGallerySection -->
     <div class=" <?php echo $colsClass; ?> galleryVideo galleryVideo<?php echo $video['id']; ?> fixPadding" style="z-index: <?php echo $zindex; ?>; min-height: 175px;">
         <?php
-        $img = Video::getVideoImagewithHoverAnimationFromVideosId($video, true, true, true);
+        $titleInDetails = $galeryDetails && !empty($global['galleryDiscovery']);
+        $img = Video::getVideoImagewithHoverAnimationFromVideosId($video, true, true, !$titleInDetails);
         if (empty($img)) {
             //var_dump($video);
         } else {
@@ -335,10 +328,13 @@ function createGallerySectionVideo($video, $showChannel = true, $screenColsLarge
             <div class="galeryDetailsContent clearfix">
                 <div class="clearfix"></div>
                 <?php
+                if ($titleInDetails) {
+                    echo galleryCardTitle($video);
+                }
                 if (!empty($advancedCustom->showChannelPhotoOnVideoItem) && $showChannel) {
                 ?>
                     <a href="<?php echo User::getChannelLink($video['users_id']); ?>" class=" pull-left " data-toggle="tooltip" title="<?php echo $nameId; ?>">
-                        <img src="<?php echo User::getPhoto($video['users_id']); ?>" class="img img-responsive  img-rounded pull-left channelPhoto" />
+                        <img src="<?php echo User::getPhoto($video['users_id']); ?>" alt="<?php echo htmlspecialchars(strip_tags($nameId), ENT_QUOTES, 'UTF-8'); ?>" loading="lazy" class="img img-responsive  img-rounded pull-left channelPhoto" />
                     </a>
                 <?php
                 }
@@ -416,12 +412,9 @@ function createGallerySectionVideo($video, $showChannel = true, $screenColsLarge
                     ?>
                     <?php
                     if (!empty($advancedCustom->showCreationTimeOnVideoItem)) {
-                        $humanTiming = humanTimingOrDate($video['videoCreation'], 0, true, true);
+                        $humanTiming = galleryDateLabel($video['videoCreation']);
                     ?>
-                        <time datetime="<?php echo $video['videoCreation']; ?>" class="videoHumanTime pull-right">
-                            <i class="far fa-clock"></i>
-                            <?php echo $humanTiming; ?>
-                        </time>
+                        <div class="videoHumanTime pull-right"><?php echo $humanTiming; ?></div>
                     <?php
                     } else {
                         echo '<!-- empty showCreationTimeOnVideoItem ' . basename(__FILE__) . ' line=' . __LINE__ . '-->';
@@ -483,6 +476,41 @@ function createGallerySectionVideo($video, $showChannel = true, $screenColsLarge
     </div>
 
 <?php
+}
+
+// Same destination as the thumbnail link from Video::getVideoImagewithHoverAnimationFromVideosId().
+function galleryCardTitle($video)
+{
+    if (!empty($video['playlists_id']) && isset($video['playlist_index'])) {
+        if (!class_exists('PlayLists')) {
+            AVideoPlugin::loadPlugin('PlayLists');
+        }
+        $href = PlayLists::getLink($video['playlists_id'], false, $video['playlist_index']);
+        $embed = PlayLists::getLink($video['playlists_id'], true, $video['playlist_index']);
+    } else {
+        $href = Video::getLink($video['id'], @$video['clean_title']);
+        $embed = Video::getLink($video['id'], @$video['clean_title'], true);
+    }
+    $title = safeString(@$video['title']);
+    return '<a class="galleryCardTitle ajaxLoad" videos_id="' . intval($video['id']) . '" href="' . $href . '" embed="' . $embed
+        . '" title="' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '"><strong class="title">'
+        . htmlspecialchars(getSEOTitle($title), ENT_QUOTES, 'UTF-8') . '</strong></a>';
+}
+
+function galleryDateLabel($created)
+{
+    global $advancedCustom, $global;
+    $timestamp = _strtotime($created);
+    if (!$timestamp) {
+        return '';
+    }
+    $format = $advancedCustom->showHumanTimingOnVideoItemDateFormat ?? 'Y-m-d H:i';
+    $exact = htmlspecialchars(date($format ?: 'Y-m-d H:i', $timestamp), ENT_QUOTES, 'UTF-8');
+    $relative = htmlspecialchars(humanTimingAgo($timestamp), ENT_QUOTES, 'UTF-8');
+    $site = !empty($advancedCustom->showHumanTimingOnVideoItem) ? $relative : $exact;
+    return '<time class="galleryDate" datetime="' . date('c', $timestamp) . '" title="' . $exact
+        . '" data-relative="' . $relative . '" data-exact="' . $exact . '" data-date="' . date('Y-m-d', $timestamp)
+        . '" data-site="' . $site . '">' . (!empty($global['galleryDiscovery']) ? $relative : $site) . '</time>';
 }
 
 function createGalleryLiveSection($videos)
@@ -699,5 +727,123 @@ function canPrintCategoryTitle($title)
     }
     $doNotRepeatCategoryTitle[] = $title;
     return true;
+}
+
+// Sections that have their own listing page, with the icons mainArea.php gives their rows.
+function galleryListingSections()
+{
+    return [
+        'Suggested' => ['SuggestedOrder', 'Suggested', 'fas fa-star'],
+        'Trending' => ['TrendingOrder', 'Trending', 'fas fa-chart-line'],
+        'DateAdded' => ['dateAddedOrder', 'Date added', 'far fa-calendar-alt'],
+        'MostWatched' => ['mostWatchedOrder', 'Most watched', 'far fa-eye'],
+        'MostPopular' => ['mostPopularOrder', 'Most popular', 'fas fa-fire'],
+        'SortByName' => ['sortByNameOrder', 'Sort by name', 'fas fa-font'],
+        'PrivateContent' => ['privateContentOrder', 'Private Content', 'fas fa-lock'],
+    ];
+}
+
+// The listings enabled in Sort Sections, in the saved order, plus the one being shown.
+function galleryListingLinks($obj, $sections, $showOnly)
+{
+    $known = galleryListingSections();
+    $links = [];
+    foreach ($sections as $section) {
+        $name = $section['name'] ?? '';
+        if (empty($known[$name])) {
+            continue;
+        }
+        list($key, $title, $icon) = $known[$name];
+        $current = $showOnly === $key || ($key === 'SuggestedOrder' && $showOnly === 'suggestedOrder');
+        if (empty($section['active']) && !$current) {
+            continue;
+        }
+        $custom = $obj->{"{$name}CustomTitle"} ?? '';
+        $links[] = [
+            'url' => getShowOnlyURL($key),
+            'title' => trim(strip_tags(!empty($custom) ? $custom : __($title))),
+            'icon' => $icon,
+            'current' => $current,
+        ];
+    }
+    return $links;
+}
+
+// schema.org BreadcrumbList; $items are [name, url] pairs from the home page to the current page.
+function galleryBreadcrumbJSON($items)
+{
+    $list = [];
+    foreach (array_values($items) as $index => $item) {
+        $list[] = ['@type' => 'ListItem', 'position' => $index + 1, 'name' => $item[0], 'item' => $item[1]];
+    }
+    $data = ['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $list];
+    return '<script type="application/ld+json" class="doNotSepareteTag">'
+        . json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . '</script>';
+}
+
+// Heading of a category page: name, number of videos, description and BreadcrumbList.
+function galleryCategoryHeader($category, $total)
+{
+    global $config;
+    $url = Category::getCategoryLinkFromName($category['clean_name']);
+    $name = trim(strip_tags(__($category['name'])));
+    $icon = !empty($category['iconClass']) ? $category['iconClass'] : 'fas fa-folder';
+    $html = '<header class="galleryPageHeader"><h1 class="galleryTitle"><a href="' . $url . '">'
+        . '<i class="' . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . '" aria-hidden="true"></i> '
+        . htmlspecialchars($name, ENT_QUOTES, 'UTF-8') . '</a>';
+    if (!empty($total)) {
+        $html .= ' <span class="galleryCount">' . intval($total) . ' ' . __($total == 1 ? 'Video' : 'Videos') . '</span>';
+    }
+    $html .= '</h1>';
+    $text = trim(preg_replace('/\s+/', ' ', strip_tags(str_replace('<', ' <', (string) ($category['description'] ?? '')))));
+    if ($text !== '') {
+        $html .= '<p class="galleryCategoryDescription">' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</p>';
+        if (mb_strlen($text) > 180) {
+            // Same full-text dialog as the category rows (mainAreaCategory.php).
+            $duid = uniqid();
+            $titleAlert = str_replace(array('"', "'"), array('``', "`"), $category['name']);
+            $html .= '<a href="#" class="galleryReadMore" onclick=\'avideoAlertHTML("' . $titleAlert . '", "<div style=\"max-height: 300px; overflow-y: scroll;overflow-x: hidden;\" id=\"categoryDescriptionAlertContent' . $duid . '\" ></div>", "");$("#categoryDescriptionAlertContent' . $duid . '").html($("#categoryDescription' . $duid . '").html());return false;\'>'
+                . '<i class="far fa-file-alt" aria-hidden="true"></i> ' . __('Read more') . '</a>'
+                . '<div id="categoryDescription' . $duid . '" style="display: none;">' . textToLink(htmlentities($category['description'])) . '</div>';
+        }
+    }
+    $html .= '</header>';
+    $crumbs = [[$config->getWebSiteTitle(), getHomePageURL()]];
+    if (!empty($category['parentId']) && $category['parentId'] > 0) {
+        $parent = Category::getCategory($category['parentId']);
+        if (!empty($parent['clean_name'])) {
+            $crumbs[] = [trim(strip_tags(__($parent['name']))), Category::getCategoryLinkFromName($parent['clean_name'])];
+        }
+    }
+    $crumbs[] = [$name, $url];
+    return $html . galleryBreadcrumbJSON($crumbs);
+}
+
+// Header links of a listing page (/recently-added, /most-watched...): back to the home page and the other listings.
+function galleryListingNav($obj)
+{
+    global $config;
+    $showOnly = (string) ($_GET['showOnly'] ?? '');
+    $links = galleryListingLinks($obj, Gallery::getSectionsOrder(), $showOnly);
+    $html = '<nav class="galleryListingNav" aria-label="' . __('Sort') . '">'
+        . '<a href="' . getHomePageURL() . '" class="btn btn-default galleryBack"><i class="fa fa-arrow-left" aria-hidden="true"></i> ' . __('Go Back') . '</a>';
+    if (count($links) > 1) {
+        $html .= '<div class="galleryChips">';
+        foreach ($links as $link) {
+            $html .= '<a class="galleryChip' . ($link['current'] ? ' btn-primary" aria-current="page"' : '"') . ' href="' . $link['url'] . '">'
+                . '<i class="' . $link['icon'] . '" aria-hidden="true"></i> ' . htmlspecialchars($link['title'], ENT_QUOTES, 'UTF-8') . '</a>';
+        }
+        $html .= '</div>';
+    }
+    $html .= '</nav>';
+    foreach ($links as $link) {
+        if ($link['current']) {
+            $html .= galleryBreadcrumbJSON([
+                [$config->getWebSiteTitle(), getHomePageURL()],
+                [$link['title'], $link['url']],
+            ]);
+        }
+    }
+    return $html;
 }
 ?>

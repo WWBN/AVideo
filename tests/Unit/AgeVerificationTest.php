@@ -384,7 +384,7 @@ echo AgeVerification::isEnabled() ? "enabled" : "disabled", "|", AVideoPlugin::$
             eval('function isContentTypeJson() { return false; }');
         }
         $method = new ReflectionMethod('AgeVerification', 'isPageWithoutSiteGate');
-        foreach (['user.php', 'userSignUp.php', 'userRecoverPass.php', 'userVerifyEmail.php', 'help.php', 'about.php', 'diditReturn.php'] as $script) {
+        foreach (['user.php', 'userSignUp.php', 'userRecoverPass.php', 'userVerifyEmail.php', 'help.php', 'about.php', 'policies.php', 'diditReturn.php'] as $script) {
             $_SERVER['SCRIPT_FILENAME'] = '/var/www/html/AVideo/view/' . $script;
             $this->assertTrue($method->invoke(null), $script);
         }

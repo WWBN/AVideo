@@ -112,6 +112,17 @@ class Gallery extends PluginAbstract
         $obj->Description = false;
         $obj->CategoryDescription = false;
 
+        $obj->combineHighlights = true;
+        self::addDataObjectHelper('combineHighlights', 'Combine homepage highlights', 'Switch between the live player and featured videos in one space.');
+        $obj->ContinueWatching = true;
+        $obj->ContinueWatchingCustomTitle = '';
+        $obj->ContinueWatchingRowCount = 6;
+        $obj->ContinueWatchingOrder = 0;
+        $obj->ForYou = true;
+        $obj->ForYouCustomTitle = '';
+        $obj->ForYouRowCount = 6;
+        $obj->ForYouOrder = 2;
+
         $obj->Shorts = true;
         $obj->ShortsCustomTitle = "";
         $obj->ShortsRowCount = 12;
@@ -448,6 +459,10 @@ class Gallery extends PluginAbstract
             $countVideos = 0;
             foreach ($sections as $value) {
                 if (empty($value['active'])) {
+                    continue;
+                }
+                // Personal shelves are web-only. Never put history in the cached API catalog.
+                if (in_array($value['name'], ['ContinueWatching', 'ForYou'], true)) {
                     continue;
                 }
                 $countSections++;

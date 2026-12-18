@@ -946,7 +946,7 @@ class AgeVerification
             return true;
         }
         $script = isset($_SERVER['SCRIPT_FILENAME']) ? basename($_SERVER['SCRIPT_FILENAME']) : '';
-        $pages = ['user.php', 'signUp.php', 'userSignUp.php', 'userRecoverPass.php', 'recoverPass.php', 'userConfirmEmail.php', 'userVerifyEmail.php', 'help.php', 'about.php', 'diditReturn.php'];
+        $pages = ['user.php', 'signUp.php', 'userSignUp.php', 'userRecoverPass.php', 'recoverPass.php', 'userConfirmEmail.php', 'userVerifyEmail.php', 'help.php', 'about.php', 'policies.php', 'diditReturn.php'];
         return in_array($script, $pages, true);
     }
 

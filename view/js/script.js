@@ -5078,7 +5078,9 @@ function actionButtonPlaylistClick(t, videos_id) {
             $target.off('keydown.playlistPicker').on('keydown.playlistPicker', function (event) {
                 if (event.key === 'Escape') {
                     $button.webuiPopover('hide');
-                    $button.trigger('focus');
+                    // Opening the picker closes the card menu, hiding its Add to button.
+                    var $toggle = $button.closest('.videoButtonOptions').siblings('.dropdown-toggle');
+                    ($toggle.length && !$button.is(':visible') ? $toggle : $button).trigger('focus');
                 }
             });
             $(document).off('click.playlistPicker').on('click.playlistPicker', function (event) {

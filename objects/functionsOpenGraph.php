@@ -216,7 +216,7 @@ function getOpenGraphCategory($categories_id)
     $description = '';
     $duration_in_seconds = 0;
     $sourceFileURL = '';
-    $pageURL = $cat->getLink();
+    $pageURL = getListingCanonicalURL($cat->getLink());
     $pageURLEmbed = '';
     $imgURL = Configuration::getOGImage();
     $imgPath = Configuration::getOGImagePath();
@@ -257,6 +257,13 @@ function getOpenGraphSite()
     $duration_in_seconds = 0;
     $sourceFileURL = '';
     $pageURL = $global['webSiteRootURL'];
+    if (isFirstPage()) {
+        // Home listings (recently added, page 2...) are not copies of the home page.
+        $pageURL = getListingCanonicalURL($pageURL);
+    } elseif (!empty($global['openGraphPageURL'])) {
+        // Set by pages with their own address (directories). Others keep the site root, e.g. dynamic live links.
+        $pageURL = $global['openGraphPageURL'];
+    }
     $pageURLEmbed = '';
     $imgURL = Configuration::getOGImage();
     $imgPath = Configuration::getOGImagePath();

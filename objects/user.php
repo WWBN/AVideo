@@ -4241,29 +4241,27 @@ if (typeof gtag !== \"function\") {
             $advancedCustom = AVideoPlugin::getDataObject('CustomizeAdvanced');
         }
         ?>
-        <div class="panel panel-default">
-            <div class="panel-heading" style="position: relative;">
-                <img src="<?php echo User::getPhoto($users_id); ?>" class="img img-thumbnail img-responsive pull-left" style="max-height: 100px; margin: 0 10px;" alt="User Photo" />
-                <a href="<?php echo User::getChannelLink($users_id); ?>" class="btn btn-default">
-                    <i class="fas fa-play-circle"></i>
-                    <?php echo User::getNameIdentificationById($users_id); ?>
+        <div class="panel panel-default channelPanel">
+            <div class="panel-heading">
+                <a href="<?php echo User::getChannelLink($users_id); ?>" class="channelPanelLink">
+                    <img src="<?php echo User::getPhoto($users_id); ?>" class="img-circle" width="48" height="48" loading="lazy" alt="" />
+                    <span><?php echo User::getNameIdentificationById($users_id); ?></span>
                 </a>
-                <div class="pull-right">
+                <div class="channel-actions">
                     <?php echo User::getAddChannelToGalleryButton($users_id); ?>
                     <?php echo User::getBlockUserButton($users_id); ?>
                     <?php echo Subscribe::getButton($users_id); ?>
                     <?php echo CustomizeUser::getCallerButton($users_id, 'btn-xs'); ?>
                 </div>
             </div>
-            <div class="panel-body gallery ">
-                <div class="clearfix" style="margin-bottom: 10px;"></div>
+            <div class="panel-body gallery galleryLayout">
                 <div class="clear clearfix galeryRowElement">
                     <?php
                     createGallerySection($uploadedVideos, false);
                     ?>
                 </div>
             </div>
-            <div class="panel-footer channelsFooter clearfix" style="font-size: 0.8em">
+            <div class="panel-footer channelsFooter clearfix">
                 <?php
                 if (empty($advancedCustom->doNotDisplayViews)) {
                 ?>

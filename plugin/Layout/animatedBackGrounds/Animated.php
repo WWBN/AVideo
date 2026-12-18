@@ -10,8 +10,10 @@
         background-color: white;
         box-shadow: #e9f1f1 0px 0px 20px 2px;
         opacity: 0;
-        top: 100vh;
-        bottom: 0px;
+        top: 0;
+        height: 100%;
+        /* Offset the resized light without moving its layout origin. */
+        translate: 0 100vh;
         left: 0px;
         right: 0px;
         margin: auto;
@@ -124,35 +126,16 @@
         transform: scale(0.9);
         left: 85%;
     }
-    @-webkit-keyframes floatUp{
-        0%{top: 100vh; opacity: 0;}
-        25%{opacity: 1;}
-        50%{top: 0vh; opacity: .8;}
-        75%{opacity: 1;}
-        100%{top: -100vh; opacity: 0;}
+    @keyframes floatUp {
+        0% { height: calc(100% - 100vh); translate: 0 100vh; opacity: 0; }
+        25% { opacity: 1; }
+        50% { height: 100%; translate: 0 0; opacity: .8; }
+        75% { opacity: 1; }
+        100% { height: calc(100% + 100vh); translate: 0 -100vh; opacity: 0; }
     }
-    @-moz-keyframes floatUp{
-        0%{top: 100vh; opacity: 0;}
-        25%{opacity: 1;}
-        50%{top: 0vh; opacity: .8;}
-        75%{opacity: 1;}
-        100%{top: -100vh; opacity: 0;}
+    @media (prefers-reduced-motion: reduce) {
+        .AnimatedLight { animation: none; }
     }
-    @-o-keyframes floatUp{
-        0%{top: 100vh; opacity: 0;}
-        25%{opacity: 1;}
-        50%{top: 0vh; opacity: .8;}
-        75%{opacity: 1;}
-        100%{top: -100vh; opacity: 0;}
-    }
-    @keyframes floatUp{
-        0%{top: 100vh; opacity: 0;}
-        25%{opacity: 1;}
-        50%{top: 0vh; opacity: .8;}
-        75%{opacity: 1;}
-        100%{top: -100vh; opacity: 0;}
-    }
-
 
     @-webkit-keyframes fadeOut{
         0%{opacity: 0;}

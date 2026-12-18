@@ -638,15 +638,15 @@ img.rotate-90 {
 
 .notificationButton button {
     display: none;
-    border-radius: 999px 0 0 999px !important;
+    border-radius: var(--avideo-button-radius) 0 0 var(--avideo-button-radius) !important;
 }
 
 .notificationButton button.subscribe {
-    border-radius: 999px !important;
+    border-radius: var(--avideo-button-radius) !important;
 }
 
 .notificationButton button.notifyBtn {
-    border-radius: 0 999px 999px 0 !important;
+    border-radius: 0 var(--avideo-button-radius) var(--avideo-button-radius) 0 !important;
 }
 
 .notificationButton.subscribed .doNotNotify,
@@ -1031,13 +1031,87 @@ body.rtl #CloseButtonInVideo {
     text-decoration: underline;
 }
 
+:root {
+    --avideo-button-radius: 12px;
+    --avideo-card-radius: 16px;
+}
+
+/* Keep Layout's Flickity controls clear of the labels. */
+body:has(.galleryDiscovery, .flix-catalog) > .HorizontalFlickity {
+    padding: 4px 46px;
+    /* Flickity's 50px viewport plus this padding: the row keeps its height while the cells are hidden. */
+    min-height: 58px;
+}
+body:has(.galleryDiscovery, .flix-catalog) > .HorizontalFlickity .flickity-viewport {
+    mask-image: linear-gradient(90deg, transparent, black 8px, black calc(100% - 8px), transparent);
+}
+body:has(.galleryDiscovery, .flix-catalog) > .HorizontalFlickity .carousel-cell .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: min(210px, 60vw);
+    padding: 7px 14px;
+    min-height: 36px;
+    margin-inline: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 12px;
+    transition: transform .18s, box-shadow .18s;
+}
+body:has(.galleryDiscovery, .flix-catalog) > .HorizontalFlickity .btn > span:first-of-type {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+body:has(.galleryDiscovery, .flix-catalog) > .HorizontalFlickity .fa-folder, body:has(.galleryDiscovery, .flix-catalog) > .HorizontalFlickity .flickity-button:disabled {
+    display: none;
+}
+body:has(.galleryDiscovery, .flix-catalog) > .HorizontalFlickity .flickity-button {
+    box-shadow: 0 2px 8px #0002;
+}
+
+/* Shared catalog actions. Leave joined controls, icon toggles and player chrome intact. */
+:is(.channelPanel, .channel-layout, .videoDetailsPanel, .galleryCards, .flix-catalog, .authCard, .directory)
+    .btn:not(.btn-group > *, .input-group-btn > *, .dropdown-toggle, .galleryVideoButtons *, .video-js *, .btn-link) {
+    border-radius: var(--avideo-button-radius);
+}
+
+.channelPanel > .panel-heading, .channelPanelLink, .channelPanel .channel-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+.channelPanel > .panel-heading, .channelPanel .channel-actions {
+    flex-wrap: wrap;
+}
+.channelPanel > .panel-heading {
+    justify-content: space-between;
+    padding: 14px;
+    background: transparent;
+}
+.channelPanel .channel-actions .btn {
+    min-height: 36px;
+    border-radius: var(--avideo-button-radius);
+}
+.channelPanelLink {
+    font-size: 18px;
+    font-weight: 650;
+    min-width: 0;
+    color: inherit;
+    overflow-wrap: anywhere;
+}
+.channelPanelLink img { object-fit: cover; }
+.channelPanel .channelsFooter { font-size: 13px; }
+.channelPanel .channelsFooter:not(:has(.text-muted, .pull-right > *)) { display: none; }
+
 .btn-dark {
     color: #CCC;
     background-color: #111;
     border-color: #000;
 }
 
-.btn-dark:hover {
+.btn-dark:hover,
+.galleryVideoButtons .btn-dark.dropdown-toggle:is(:hover, :focus, :active),
+.galleryVideoButtons .open > .btn-dark.dropdown-toggle {
     color: #FFF;
     background-color: #000;
     border-color: #000;
@@ -2291,7 +2365,7 @@ body>div.jq-toast-wrap {
 }
 
 /* Local feedback shared by channel subscription controls. */
-.notificationButton.btn-group { position: relative; border-radius: 999px; isolation: isolate; }
+.notificationButton.btn-group { position: relative; border-radius: var(--avideo-button-radius); isolation: isolate; }
 .btn.addChannelToGallery,
 .btn.removeChannelFromGallery,
 .notificationButton.btn-group > .btn { min-height: 34px; padding: 6px 10px; transition: background-color .2s ease, box-shadow .2s ease, filter .2s ease; }

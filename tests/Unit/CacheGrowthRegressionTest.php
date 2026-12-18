@@ -86,8 +86,8 @@ class CacheGrowthRegressionTest extends TestCase
         }
     }
 
-    /** @dataProvider entitlementPages */
-    public function testCertificateAndGiftPagesAlwaysCheckCurrentEntitlements($path, $expected): void
+    /** @dataProvider pageCachePaths */
+    public function testPageCacheChecksCurrentPoliciesAndEntitlements($path, $expected): void
     {
         $savedGet = $_GET;
         $savedServer = $_SERVER;
@@ -103,9 +103,12 @@ class CacheGrowthRegressionTest extends TestCase
         }
     }
 
-    public function entitlementPages(): array
+    public function pageCachePaths(): array
     {
         return [
+            ['/site/view/policies.php', true],
+            ['D:\site\view\policies.php', true],
+            ['/site/view/about.php', false],
             ['/site/plugin/CertifyComplete/View/student/validate_certificate.php', true],
             ['/site/plugin/CertifyComplete/View/student/download_certificate.php', true],
             ['/site/plugin/CertifyComplete/cert.php', true],

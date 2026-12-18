@@ -21,7 +21,7 @@
                         <div class="form-group">
                             <label for="about" class="col-2 col-form-label">Text for About Page</label>
                             <div class="col-10">
-                                <textarea id="about" placeholder="Enter the About text" style="width: 100%;"><?php echo $ec->getAbout(); ?></textarea>
+                                <textarea id="about" placeholder="Enter the About text" style="width: 100%;"><?php echo htmlspecialchars((string) $ec->getAbout(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></textarea>
                                 <?php
                                 echo getTinyMCE("about");
                                 ?>
@@ -30,7 +30,7 @@
                         <div class="form-group">
                             <label for="footer" class="col-2 col-form-label">Text for Footer</label>
                             <div class="col-10">
-                                <textarea id="footer" placeholder="Enter the footer text" style="width: 100%;"><?php echo $ec->getFooter(); ?></textarea>
+                                <textarea id="footer" placeholder="Enter the footer text" style="width: 100%;"><?php echo htmlspecialchars((string) $ec->getFooter(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></textarea>
                                 <?php
                                 echo getTinyMCE("footer");
                                 ?>
@@ -68,7 +68,7 @@
             modal.showPleaseWait();
             $.ajax({
                 url: webSiteRootURL + 'plugin/Customize/page/editorSave.php',
-                data: {"about": $('#about').val(), "footer": $('#footer').val(), "description": $('#description').val()},
+                data: {globalToken: adminSaveToken, "about": $('#about').val(), "footer": $('#footer').val(), "description": $('#description').val()},
                 type: 'post',
                 dataType: 'json',
                 success: function (response) {

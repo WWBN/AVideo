@@ -32,82 +32,44 @@ $_REQUEST['rowCount'] = 10;
 $channels = Channel::getChannels(true, "u.id, '" . implode(",", $users_id_array) . "'", [], $user_groups_id);
 
 $totalPages = ceil($totalChannels / $_REQUEST['rowCount']);
-//var_dump($channels, $totalPages, $totalChannels, $_REQUEST['rowCount']);exit;
-$_page = new Page(array('Channels'));
-$_page->setExtraStyles(
-    array(
-        'plugin/Gallery/style.css'
-    )
-);
+$searchPhrase = (string) ($_GET['searchPhrase'] ?? '');
+unsetSearch();
+$_page = new Page(['Channels']);
+$_page->setExtraStyles(['plugin/Gallery/style.css', 'plugin/Gallery/view/discovery.css', 'view/css/directory.css']);
+$_page->setExtraScripts(['plugin/Gallery/view/discovery.js']);
+$global['galleryDiscovery'] = true;
+// Canonical address of this directory page; a search points to the unfiltered list.
+$global['openGraphPageURL'] = $global['webSiteRootURL'] . 'channels';
+if (!empty($user_groups_id)) {
+    $global['openGraphPageURL'] = addQueryStringParameter($global['openGraphPageURL'], 'user_groups_id', $user_groups_id);
+}
+if (intval($_GET['page'] ?? 0) > 1 && $searchPhrase === '') {
+    $global['openGraphPageURL'] = addQueryStringParameter($global['openGraphPageURL'], 'page', intval($_GET['page']));
+}
 ?>
-<style>
-    #custom-search-input {
-        padding: 3px;
-        border: solid 1px #E4E4E4;
-        border-radius: 6px;
-        background-color: #fff;
+<main class="container-fluid directory galleryCards">
+    <header class="directoryHeader">
+        <h1><i class="fas fa-users" aria-hidden="true"></i> <?php echo htmlspecialchars($userGroupName ?: __('Channels'), ENT_QUOTES, 'UTF-8'); ?></h1>
+        <form id="search-form" name="search-form" role="search" action="<?php echo $global['webSiteRootURL']; ?>channels" method="get">
+            <div id="custom-search-input" class="directorySearch">
+                <input type="search" name="searchPhrase" class="form-control" placeholder="<?php echo xss_esc(__('Search Channels')); ?>"
+                       aria-label="<?php echo xss_esc(__('Search Channels')); ?>" value="<?php echo htmlspecialchars($searchPhrase, ENT_QUOTES, 'UTF-8'); ?>" />
+                <input type="hidden" name="user_groups_id" value="<?php echo $user_groups_id; ?>" />
+                <button class="btn btn-primary" aria-label="<?php echo xss_esc(__('Search')); ?>" type="submit"><i class="fas fa-search" aria-hidden="true"></i></button>
+            </div>
+        </form>
+    </header>
+    <?php
+    foreach ($channels as $value) {
+        User::getChannelPanel($value['id']);
     }
-
-    #custom-search-input input {
-        border: 0;
-        box-shadow: none;
+    $pageLink = "{$global['webSiteRootURL']}channels?user_groups_id={$user_groups_id}&page=_pageNum_";
+    if ($searchPhrase !== '') {
+        $pageLink .= '&searchPhrase=' . rawurlencode($searchPhrase);
     }
-
-    #custom-search-input button {
-        margin: 2px 0 0 0;
-        background: none;
-        box-shadow: none;
-        border: 0;
-        color: #666666;
-        padding: 0 8px 0 10px;
-        border-left: solid 1px #ccc;
-    }
-
-    #custom-search-input button:hover {
-        border: 0;
-        box-shadow: none;
-        border-left: solid 1px #ccc;
-    }
-
-    #custom-search-input .glyphicon-search {
-        font-size: 23px;
-    }
-</style>
-<div class="container-fluid">
-    <div class="panel panel-default">
-        <div class="panel-heading">
-            <?php if (!empty($user_groups_id) && !empty($userGroupName)): ?>
-                <h3 class="panel-title" style="margin-bottom: 10px;">
-                    <i class="fa fa-users"></i> <strong><?php echo htmlspecialchars($userGroupName); ?></strong>
-                </h3>
-            <?php endif; ?>
-            <form id="search-form" name="search-form" action="<?php echo $global['webSiteRootURL']; ?>channels" method="get">
-                <div id="custom-search-input">
-                    <div class="input-group col-md-12">
-                        <input type="search" name="searchPhrase" class="form-control input-lg" placeholder="<?php echo __("Search Channels"); ?>"
-                        value="<?php echo @htmlentities(@$_GET['searchPhrase']); unsetSearch(); ?>" />
-                        <input type="hidden" name="user_groups_id" value="<?php echo $user_groups_id; ?>" />
-                        <span class="input-group-btn">
-                            <button class="btn btn-info btn-lg" type="submit">
-                                <i class="glyphicon glyphicon-search"></i>
-                            </button>
-                        </span>
-                    </div>
-                </div>
-            </form>
-        </div>
-        <div class="panel-body">
-            <?php
-            foreach ($channels as $value) {
-                User::getChannelPanel($value['id']);
-            }
-
-            echo getPagination($totalPages, "{$global['webSiteRootURL']}channels?user_groups_id={$user_groups_id}&page=_pageNum_");
-            ?>
-        </div>
-    </div>
-</div>
-
+    echo getPagination($totalPages, $pageLink);
+    ?>
+    <p class="directoryEmpty" role="status"><?php echo __('No results found'); ?></p>
+</main>
 <?php
 $_page->print();
-?>

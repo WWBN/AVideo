@@ -3,6 +3,7 @@
 if ((!empty($videos)) || (!empty($obj) && $obj->SubCategorys)) {
     if (($obj->CategoryDescription) && (!empty($_REQUEST['catName']))) {
         $category = Category::getCategoryByName($_REQUEST['catName']);
+        $global['galleryCategoryHeadingShown'] = true;
         ?>
         <h1 style="text-align: center;" class="categories_id_<?php echo $category['id']; ?>"><?php echo __($category['name']); ?></h1>
         <p style="margin-left: 10%; margin-right: 10%; max-height: 200px; overflow-x: auto;"><?php echo $category['description_html']; ?></p>

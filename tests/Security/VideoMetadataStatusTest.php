@@ -98,6 +98,8 @@ function isLive($force = false) { return false; }
 function isLiveLink() { return false; }
 function isChannel() { return false; }
 function getSelfURI() { return 'https://site.test/'; }
+// getOpenGraphSite() gives the home page its listing canonical; these pages are not the home page.
+function isFirstPage() { return false; }
 function setVideos_id($id) { $GLOBALS['_getVideos_id'] = $id; }
 function getPlayListCurrentVideosId() { return 0; }
 function videosHashToID($id) { return is_numeric($id) ? intval($id) : 0; }

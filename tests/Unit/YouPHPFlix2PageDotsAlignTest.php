@@ -128,6 +128,20 @@ class YouPHPFlix2PageDotsAlignTest extends TestCase
         return $obj;
     }
 
+    public function testContinueWatchingIsOptionalAndUsesTheSharedPersonalRowsBeforePaginationReset()
+    {
+        $plugin = new YouPHPFlix2();
+        $this->assertTrue($plugin->getEmptyDataObject()->ContinueWatching);
+        $this->assertArrayHasKey('ContinueWatching', $plugin->helpers);
+        $source = file_get_contents(dirname(__DIR__, 2) . '/plugin/YouPHPFlix2/view/modeFlixBody.php');
+        $scope = strpos($source, 'galleryIsDiscoveryHome()');
+        $this->assertNotFalse($scope);
+        $this->assertLessThan(strpos($source, 'unsetCurrentPage()'), $scope);
+        $this->assertStringContainsString("galleryPersonalRows(\$obj)['ContinueWatching']", $source);
+        $this->assertStringContainsString('data-gallery-row="ContinueWatching"', $source);
+        $this->assertStringNotContainsString('videos_statistics', $source);
+    }
+
     public function testOptionDefaultsToTheCurrentRightAlignment()
     {
         $plugin = new YouPHPFlix2();

@@ -121,6 +121,8 @@ function isEmbed() { return false; }
 function isLiveLink() { return Fixture::$liveLink; }
 function isChannel() { return false; }
 function getSelfURI() { return 'https://site.example.test/'; }
+// getOpenGraphSite() gives the home page its listing canonical; these pages are not the home page.
+function isFirstPage() { return false; }
 function getVideos_id() { return 0; }
 function getLiveUsersLabelLive($key, $live_servers_id, $viewsClass = '', $counterClass = '') { return "total_on_live_{$key}_{$live_servers_id}"; }
 /** real isLive(); class_exists() takes global class names, so point it at this namespace's stubs */

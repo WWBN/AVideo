@@ -25,11 +25,14 @@ AVideoPlugin::getChannel($user_id, $user);
 $metaDescription = " Channel - {$_GET['channelName']}";
 
 $page = new Page(array($_GET['channelName'],"Channel"), 'userChannel');
+$page->setExtraStyles(['plugin/Gallery/view/discovery.css']);
+$page->setExtraScripts(['plugin/Gallery/view/discovery.js']);
+$global['galleryDiscovery'] = true;
 $page->setIncludeInHead(array('view/channelHead.php'));
 $page->setIncludeInFooter(array('plugin/YouPHPFlix2/view/modeFlixFooter.php'));
 $page->setIncludeFooter(false);
 ?>
-<div class="container-fluid channel-page">
+<div class="container-fluid channel-page galleryCards">
     <?php
     include $global['systemRootPath'] . 'view/channelBody.php';
     ?>

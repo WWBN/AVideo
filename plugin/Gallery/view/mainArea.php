@@ -8,6 +8,16 @@ saveRequestVars();
         include $global['systemRootPath'] . 'plugin/Gallery/view/Category.php';
     }
     $obj = AVideoPlugin::getObjectData("Gallery");
+    require_once dirname(__DIR__) . '/discovery.php';
+    $galleryHome = galleryIsDiscoveryHome();
+    if (!isInfiniteScroll() && empty($global['isChannel'])) {
+        include __DIR__ . '/displayOptions.php';
+    }
+    // Category page heading, unless Category.php printed one. The category's own row then skips its title.
+    if (!empty($currentCat['clean_name']) && empty($global['galleryCategoryHeadingShown']) && !isInfiniteScroll()
+        && empty($global['isChannel']) && canPrintCategoryTitle($currentCat['name'])) {
+        echo galleryCategoryHeader($currentCat, Video::getTotalVideos(Video::SORT_TYPE_VIEWABLENOTUNLISTED, false, !isToHidePrivateVideos()));
+    }
     if ($obj->searchOnChannels) {
         echo '<!-- searchOnChannels -->';
         if (!empty($_REQUEST['search'])) {
@@ -36,7 +46,8 @@ saveRequestVars();
             }
         }
     }
-    if (empty($_GET['search']) && !isInfiniteScroll()) {
+    // getSearchVar(), as in the page title: empty() would treat a search for "0" as no search.
+    if (getSearchVar() === '' && !isInfiniteScroll()) {
         $include = AVideoPlugin::getBigVideoIncludeFile();
         if (!empty($include)) {
             echo '<!-- BigVideoIncludeFile: ' . $include . ' -->';
@@ -55,7 +66,7 @@ saveRequestVars();
         global $contentSearchFound;
         $contentSearchFound = true;
         $img_portrait = ($video['rotation'] === "90" || $video['rotation'] === "270") ? "img-portrait" : "";
-        if (empty($_GET['search']) && !isInfiniteScroll()) {
+        if (getSearchVar() === '' && !isInfiniteScroll()) {
             include $global['systemRootPath'] . 'plugin/Gallery/view/BigVideo.php';
         }
         echo '<center style="margin:5px;">' . getAdsLeaderBoardTop2() . '</center>';
@@ -65,6 +76,10 @@ saveRequestVars();
         echo AVideoPlugin::getGallerySection();
 
         $sections = Gallery::getSectionsOrder();
+        $personalRows = [];
+        if ($galleryHome && User::isLogged() && (!empty($obj->ContinueWatching) || !empty($obj->ForYou))) {
+            $personalRows = galleryPersonalRows($obj);
+        }
         if (!empty($_REQUEST['showOnly'])) {
 
             function sectionExists($sections, $name)
@@ -140,6 +155,7 @@ saveRequestVars();
                     }
                     break;
 
+                case 'SuggestedOrder':
                 case 'suggestedOrder':
                     if (!sectionExists($sections, 'Suggested')) {
                         $sections[] = array(
@@ -163,6 +179,12 @@ saveRequestVars();
             //var_dump(getSearchVar());exit;
             foreach ($sections as $value) {
                 if (empty($value['active'])) {
+                    continue;
+                }
+                if (in_array($value['name'], ['ContinueWatching', 'ForYou'], true)) {
+                    if (!empty($personalRows[$value['name']])) {
+                        galleryPersonalSection($value['name'], $personalRows[$value['name']], $obj);
+                    }
                     continue;
                 }
                 $countSections++;
@@ -288,10 +310,10 @@ saveRequestVars();
         unset($_SESSION['type']);
         ?>
         <div class="alert alert-warning">
-            <h1>
+            <h2>
                 <i class="fa-solid fa-video"></i>
                 <?php echo __("Warning"); ?>!
-            </h1>
+            </h2>
             <!-- <?php echo basename(__FILE__); ?> -->
             <?php echo __("It seems that your search did not return any results"); ?>.
             <br>

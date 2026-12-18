@@ -1,6 +1,6 @@
 .videoDetailsPanel {
     --video-details-gap: 20px;
-    border-radius: 16px;
+    border-radius: var(--avideo-card-radius);
     box-shadow: none;
     min-width: 0;
     container-type: inline-size;
@@ -31,7 +31,7 @@
 .videoDetailsAdminActions { justify-content: flex-end; }
 .videoDetailsAdminActions > .btn,
 .videoDetailsActionButtons > .btn {
-    border-radius: 20px;
+    border-radius: var(--avideo-button-radius);
     padding: 8px 14px;
     min-height: 36px;
     max-width: 100%;
@@ -39,10 +39,17 @@
     overflow-wrap: anywhere;
 }
 .videoDetailsAdminActions > .btn { padding: 6px 12px; font-size: 12px; }
+.videoDetailsActionButtons .btn-default.no-outline:not(.active) {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 12%, transparent);
+}
+.videoDetailsActionButtons .btn-default.no-outline:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, currentColor 15%, transparent);
+}
 .videoDetailsPanel > .videoDetailsHeader + .panel-body { padding-top: 0; }
 .videoDetailsSummary { display: flex; flex-wrap: wrap; align-items: center; row-gap: 16px; }
 .videoDetailsPreview { max-width: 210px; }
-.videoDetailsPreview .thumbsImageContainer { border-radius: 12px; }
+.videoDetailsPreview .thumbsImageContainer { border-radius: var(--avideo-button-radius); }
 .videoDetailsCreator { flex: 1; min-width: 0; }
 .videoDetailsCreator .videoCreator { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .videoDetailsCreator .videoCreator::before,
@@ -65,7 +72,7 @@
 .videoDetailsMenus .tab-content { padding-top: 16px; }
 .videoDetailsMenus .list-group-horizontal { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .videoDetailsMenus .list-group-horizontal > .list-group-item,
-.videoDetailsMenus .list-group-horizontal > .btn { border-radius: 10px; margin: 0; white-space: normal; }
+.videoDetailsMenus .list-group-horizontal > .btn { border-radius: var(--avideo-button-radius); margin: 0; white-space: normal; }
 .videoDetailsMenus .videoDownloadOption { display: inline-flex; align-items: center; gap: 12px; padding: 12px 16px; text-align: left; max-width: 100%; }
 .videoDownloadOption > i { font-size: 22px; flex: 0 0 auto; }
 .videoDownloadText { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
@@ -78,7 +85,7 @@
 .videoDetailsMetadata > .row::before,
 .videoDetailsMetadata > .row::after,
 .videoDetailsMetadata > .row > .clearfix { display: none; }
-.videoDetailsMetadata .btn { border-radius: 16px; white-space: normal; }
+.videoDetailsMetadata .btn { border-radius: var(--avideo-button-radius); white-space: normal; }
 .videoDetailsMetadata .descriptionArea { line-height: 1.7; }
 .videoDetailsMetadata .descriptionArea img { max-width: 100%; height: auto; }
 .videoDetailsSectionTitle { margin: 0 0 18px; padding: 0; font-size: 18px; font-weight: 600; line-height: 1.4; }

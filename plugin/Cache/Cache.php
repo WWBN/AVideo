@@ -342,6 +342,10 @@ class Cache extends PluginAbstract {
             return true;
         }
         $script = str_replace('\\', '/', $_SERVER['SCRIPT_FILENAME'] ?? '');
+        // Publish policy edits and removals immediately, including for signed-out visitors.
+        if (str_ends_with($script, '/view/policies.php')) {
+            return true;
+        }
         // These pages expose current certificate validity or gift entitlements.
         // Serve authorization and revocation checks before any previously cached HTML.
         foreach (['/plugin/CertifyComplete/', '/plugin/Gift/'] as $directory) {

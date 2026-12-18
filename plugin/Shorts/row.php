@@ -94,24 +94,27 @@ if(!empty($Gobj->ShortsCustomTitle)){
         }
 
         isLoadingShorts = true;
-        var current = shortPage++;
+        var current = shortPage;
+        var search = <?php echo json_encode(getSearchVar(), JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE); ?>;
         $.ajax({
             url: webSiteRootURL + 'plugin/Shorts/row.json.php?current=' + current,
+            data: search ? {search: search} : {},
+            dataType: 'json',
             success: function (response) {
-                if (response.data.length === 0) {
+                if (!response || !response.data || !Object.keys(response.data).length) {
                     hasMoreShorts = false;
                     return;
                 }
-                //$('#carouselContent').show();
+                shortPage++;
                 var $carousel = $('#Shorts');
                 for (var key in response.data) {
                     var video = response.data[key];
-                    if (typeof video != 'object') {
+                    if (!video || !video.images) {
                         continue;
                     }
                     shortVideos.push(video);
                     populateCarouselPlayer(video);
-                    imageUrl = video.images.poster;
+                    var imageUrl = video.images.poster;
                     var newCarouselCell = $('<div>').addClass('carousel-cell');
                     var newCarouselCellContent = $('<div>')
                             .addClass('carousel-cell-content')
@@ -123,7 +126,13 @@ if(!empty($Gobj->ShortsCustomTitle)){
 
                 }
 
+            },
+            complete: function () {
                 isLoadingShorts = false;
+                // Never leave an empty heading or an unusable View all button after the first request.
+                var empty = shortVideos.length === 0;
+                $('#Shorts').addClass('shortsLoaded').prop('hidden', empty)
+                    .prev('.galleryTitle').prop('hidden', empty);
             }
         });
     }

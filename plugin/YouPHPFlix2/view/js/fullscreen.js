@@ -8,11 +8,10 @@ if (typeof flixFullScreen === 'undefined') {
     $(document).ready(function () {
         transformLinksToEmbed('a.canWatchPlayButton');
         $(document).on('keyup', function (evt) {
-            if (evt.keyCode == 27) {
+            if (evt.keyCode == 27 && typeof closeFlixFullScreen === 'function') {
                 closeFlixFullScreen();
             }
         });
-        $("body").addClass("Chat2StaticRight");
     });
 
     function transformLinksToEmbed(selector) {

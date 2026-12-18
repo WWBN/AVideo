@@ -33,6 +33,8 @@ if ($obj->BigVideoLive->value == Gallery::BigVideoLiveShowLiveOnly) {
         return '';
     }
 }
+// BigVideo.php starts the featured videos hidden when they share this space (discovery.js switches them).
+$global['galleryBigVideoLiveShown'] = true;
 $urlLiveNow = "{$global['webSiteRootURL']}liveNow?muted=1";
 $urlLiveNow = addQueryStringParameter($urlLiveNow, 'muted', 1);
 $urlLiveNow = addQueryStringParameter($urlLiveNow, 'isClosed', 1);
@@ -104,10 +106,16 @@ if (!empty($_REQUEST['catName'])) {
     }
 </style>
 <div class="container-fluid" id="BigVideoLive">
-    <div id="BigVideoLiveOverlay"></div>
-    <iframe id="BigVideoLiveIFrame" class="embed-responsive-item" scrolling="no" loading="lazy" style="border: none;" <?php echo Video::$iframeAllowAttributes; ?> src="<?php echo $urlLiveNow; ?>"></iframe>
+    <button type="button" id="BigVideoLiveOverlay" aria-label="<?php echo __('Play'); ?>">
+        <span class="galleryLiveCaption">
+            <span class="galleryLiveTitle"></span>
+            <span class="galleryLiveCreator"></span>
+            <span class="galleryLivePlay"><i class="fas fa-play" aria-hidden="true"></i> <?php echo __('Play'); ?></span>
+        </span>
+    </button>
+    <iframe id="BigVideoLiveIFrame" title="<?php echo __('Now playing'); ?>" class="embed-responsive-item" scrolling="no" loading="lazy" style="border: none;" <?php echo Video::$iframeAllowAttributes; ?> src="<?php echo $urlLiveNow; ?>"></iframe>
     <div id="BigVideoLiveClose">
-        <button type="button" class="btn btn-default btn-circle" onclick="BigVideoLiveFullscreen(false);" style="padding: 3px 0;">
+        <button type="button" class="btn btn-default btn-circle" aria-label="<?php echo __('Close'); ?>" onclick="BigVideoLiveFullscreen(false);" style="padding: 3px 0;">
             <i class="fas fa-times fa-2x"></i>
         </button>
     </div>
@@ -125,20 +133,38 @@ if (!empty($_REQUEST['catName'])) {
             $('#BigVideoLive').addClass('fullscreen');
             sendPlayerMessage('playerUnmute');
             sendPlayerMessage('open');
+            $('#BigVideoLiveClose button').trigger('focus');
         } else {
             $('#BigVideoLive').removeClass('fullscreen');
             sendPlayerMessage('userInactive');
             sendPlayerMessage('playerMute');
             sendPlayerMessage('close');
+            $('#BigVideoLiveOverlay').trigger('focus');
         }
     }
     $(document).ready(function() {
+        $(document).on('keydown.galleryLive', function (event) {
+            if (event.key === 'Escape' && $('#BigVideoLive').hasClass('fullscreen')) {
+                BigVideoLiveFullscreen(false);
+            }
+        });
         $('#BigVideoLiveOverlay').click(function() {
             BigVideoLiveFullscreen(true);
         });
     });
 
     window.addEventListener('message', event => {
+        var frame = document.getElementById('BigVideoLiveIFrame');
+        if (!frame || event.source !== frame.contentWindow || event.origin !== location.origin || !event.data) {
+            return;
+        }
+        if (event.data.posterURL && typeof event.data.posterURL === 'string') {
+            frame.parentElement.style.setProperty('--gallery-poster', 'url(' + JSON.stringify(event.data.posterURL) + ')');
+        }
+        if (event.data.title) {
+            $('#BigVideoLive .galleryLiveTitle').text(event.data.title);
+            $('#BigVideoLive .galleryLiveCreator').text(event.data.creator || '');
+        }
         switch (event.data.type) {
             case 'showBigVideo':
                 $('#BigVideoLive').slideDown();

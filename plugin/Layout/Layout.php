@@ -9,7 +9,19 @@ class Layout extends PluginAbstract
         'view/css/custom',
         'videos/cache/custom.css',
         'view/css/navbar.css',
+        'view/css/auth.css',
+        'view/css/ageVerification.css',
+        'view/css/directory.css',
+        'plugin/YouPHPFlix2/view/css/style.css',
+        'plugin/YouPHPFlix2/view/css/channel.css',
+        'view/css/videoDetails.css',
+        'view/css/videosList.css',
         'plugin/Gallery/style.css',
+        'plugin/Gallery/view/discovery.css',
+        // Its add-to-playlist button sits in card and featured-video details (4 KB); loaded late it re-wraps them.
+        'plugin/PlayLists/style.css',
+        // Flickity measures its cells when it starts: without this file they are measured as full-width blocks.
+        'node_modules/flickity/dist/flickity.min.css',
         'view/css/main.css',
     );
     static private $tags = array();

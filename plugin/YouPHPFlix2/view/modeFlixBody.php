@@ -19,6 +19,8 @@ $videoFound = false;
 
 <div id="carouselRows">
     <?php
+    require_once $global['systemRootPath'] . 'plugin/Gallery/discovery.php';
+    $showContinueWatching = ($obj->ContinueWatching ?? true) && galleryIsDiscoveryHome();
     unsetCurrentPage();
     $_REQUEST['rowCount'] = $obj->maxVideos;
 
@@ -26,14 +28,26 @@ $videoFound = false;
         $search = getSearchVar();
         if (empty($search)) {
             $plObj = AVideoPlugin::getDataObjectIfEnabled('PlayLists');
+            $dataFlickirty = new stdClass();
+            $dataFlickirty->wrapAround = true;
+            $dataFlickirty->pageDots = !empty($obj->pageDots);
+            $dataFlickirty->lazyLoad = 15;
+            $dataFlickirty->setGallerySize = false;
+            $dataFlickirty->cellAlign = 'left';
+            $dataFlickirty->groupCells = true;
+            if ($showContinueWatching) {
+                $videos = array_slice(galleryPersonalRows($obj)['ContinueWatching'] ?? [], 0, max(1, (int) $obj->maxVideos));
+                if ($videos) {
+                    $videoFound = true;
+                    ?>
+                    <div class="row topicRow" data-gallery-row="ContinueWatching">
+                        <h2><i class="fas fa-history" aria-hidden="true"></i> <?php echo __('Continue watching'); ?></h2>
+                        <?php include __DIR__ . '/row.php'; ?>
+                    </div>
+                    <?php
+                }
+            }
             if (!empty($plObj)) {
-                $dataFlickirty = new stdClass();
-                $dataFlickirty->wrapAround = true;
-                $dataFlickirty->pageDots = !empty($obj->pageDots);
-                $dataFlickirty->lazyLoad = 15;
-                $dataFlickirty->setGallerySize = false;
-                $dataFlickirty->cellAlign = 'left';
-                $dataFlickirty->groupCells = true;
                 if ($obj->PlayListAutoPlay) {
                     $dataFlickirty->autoPlay = 10000;
                 }
