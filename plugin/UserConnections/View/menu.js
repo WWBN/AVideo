@@ -22,6 +22,8 @@ $(function () {
 
     setConnectionMenuTop();
 
+    $('.connectionMenu-search input').on('input', filterConnectionList);
+    $('.connectionMenu-state button').on('click', loadConnectionsList);
     loadConnectionsList();
 
     adjustConnectionMenuPosition();
@@ -89,42 +91,86 @@ function adjustConnectionMenuPosition() {
     }
 }
 
-// Function to load connections list via AJAX
+function showConnectionListState(state) {
+    var $state = $('#connectionMenu-toolbar-overlay .connectionMenu-state');
+    $state.toggleClass('hidden', !state);
+    $state.children().addClass('hidden').filter('[data-state="' + state + '"]').removeClass('hidden');
+}
+
+function filterConnectionList() {
+    var query = $('.connectionMenu-search input').val().trim().toLocaleLowerCase();
+    var $rows = $('#connectionList > li');
+    var matches = 0;
+    $rows.each(function () {
+        var match = !query || $(this).find('.connectionMenu-name').text().toLocaleLowerCase().includes(query);
+        $(this).toggleClass('hidden', !match);
+        if (match) {
+            matches++;
+        }
+    });
+    $('#connectionList').scrollTop(0);
+    $('.connectionMenu-count').text(matches);
+    showConnectionListState(!$rows.length ? 'empty' : (matches ? '' : 'no-match'));
+}
+
+function createConnectionListItem(connection, labels) {
+    var name = String(connection.friend || '');
+    var id = Number(connection.friend_users_id);
+    var $row = $('<li class="connectionMenu-row">');
+    var $profile = $(connection.channelLink ? '<a>' : '<span>').addClass('connectionMenu-profile')
+        .attr('title', name).appendTo($row);
+    if (connection.channelLink) {
+        $profile.attr('href', connection.channelLink);
+    }
+    var $avatar = $('<span class="connectionMenu-avatar" aria-hidden="true">')
+        .text(Array.from(name.trim())[0] || '').appendTo($profile);
+    $('<img alt="" loading="lazy">').on('error', function () {
+        $(this).remove();
+    }).attr('src', webSiteRootURL + 'user/' + id + '/foto.png').appendTo($avatar);
+    $('<span class="connectionMenu-name h5">').text(name).appendTo($profile);
+
+    // Chat2 and YPTSocket supply their own handlers. Ignore text placeholders when disabled.
+    var $chat = $($.parseHTML(connection.chatButton || '')).filter('button, a');
+    $chat.addClass('connectionMenu-chat').attr({ 'aria-label': labels.chat, title: labels.chat })
+        .css('margin', '').appendTo($row);
+    var $presence = $($.parseHTML(connection.callButton || '')).filter('.users_id_online_label');
+    if ($presence.length) {
+        $row.addClass('connectionMenu-hasPresence');
+        $presence.find('.callerButton').attr('aria-label', labels.call);
+        $row.append($presence);
+    }
+    return $row[0];
+}
+
 function loadConnectionsList() {
+    var $list = $('#connectionList').empty().attr('aria-busy', 'true');
+    $('.connectionMenu-count').empty();
+    $('.connectionMenu-search').addClass('hidden');
+    showConnectionListState('loading');
     $.ajax({
-        url: webSiteRootURL + 'plugin/UserConnections/myConnections.json.php', // URL to fetch connections
+        url: webSiteRootURL + 'plugin/UserConnections/myConnections.json.php',
         method: 'GET',
         dataType: 'json',
         success: function (response) {
-            // Check if there are connections available
-            if (response && response.data && response.data.length > 0) {
-                var connectionsList = response.data;
-                var $connectionList = $('#connectionList');
-                $connectionList.empty(); // Clear existing list items
-
-                // Iterate through the connections and create list items
-                $.each(connectionsList, function (index, connection) {
-                    var listItem = `
-                        <li class="list-group-item d-flex justify-content-between align-items-center">
-                            <div class="btn-group btn-group-justified" role="group">
-                                <a href="${connection.channelLink}" class="btn btn-primary btn-xs">
-                                    <img src="${webSiteRootURL}user/${connection.friend_users_id}/foto.png" class="img img-responsive img-rounded pull-left" alt="User Photo">
-                                    <strong>${connection.friend}</strong>
-                                </a>
-                                ${connection.chatButton}
-                                ${connection.callButton}
-                            </div>
-                        </li>`;
-                    $connectionList.append(listItem);
-                });
-            } else {
-                // No connections found
-                $('#connectionList').html('<li class="list-group-item text-center">No connections available</li>');
+            if (!response || !Array.isArray(response.data)) {
+                showConnectionListState('error');
+                return;
             }
+            var labels = $list.data();
+            $list.append(response.data.map(function (connection) {
+                return createConnectionListItem(connection, labels);
+            }));
+            if (typeof setInitialOnlineStatus === 'function') {
+                setInitialOnlineStatus();
+            }
+            $('.connectionMenu-search').toggleClass('hidden', !response.data.length);
+            filterConnectionList();
         },
-        error: function (xhr, status, error) {
-            console.error('Error fetching connections:', error);
-            $('#connectionList').html('<li class="list-group-item text-center text-danger">Failed to load connections</li>');
+        error: function () {
+            showConnectionListState('error');
+        },
+        complete: function () {
+            $list.attr('aria-busy', 'false');
         }
     });
 }

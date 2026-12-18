@@ -28,9 +28,39 @@ $global['connectionAdded'] = 1;
             <path class="connectionMenu-close" d="M6 6l12 12M18 6 6 18"/>
         </svg>
     </button>
-    <div id="connectionMenu-toolbar-overlay">
-        <ul class="list-group blur-background" id="connectionList">
-            <!-- Dynamic list of connections will be populated here -->
-        </ul>
+    <div id="connectionMenu-toolbar-overlay" class="panel panel-default">
+        <header class="connectionMenu-header">
+            <h2 id="connectionMenu-title"><?php echo __('Friends'); ?></h2>
+            <span class="connectionMenu-count badge"></span>
+            <?php if (empty($advancedCustom->removeBrowserChannelLinkFromMenu)) { ?>
+                <a class="connectionMenu-browse" href="<?php echo $global['webSiteRootURL']; ?>channels"
+                    title="<?php echo __('Browse Channels'); ?>" data-toggle="tooltip" data-placement="bottom">
+                    <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
+                    <span class="sr-only"><?php echo __('Browse Channels'); ?></span>
+                </a>
+            <?php } ?>
+            <label class="connectionMenu-search hidden">
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                <input type="search" class="form-control" autocomplete="off"
+                    placeholder="<?php echo __('Search'); ?>" aria-label="<?php echo __('Search User'); ?>">
+            </label>
+        </header>
+        <ul id="connectionList" aria-labelledby="connectionMenu-title" aria-busy="true"
+            data-chat="<?php echo __('Chat'); ?>" data-call="<?php echo __('Call'); ?>"></ul>
+        <div class="connectionMenu-state" role="status">
+            <div data-state="loading"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i> <?php echo __('Loading...'); ?></div>
+            <div data-state="empty" class="hidden">
+                <i class="fa-solid fa-user-group connectionMenu-emptyIcon" aria-hidden="true"></i>
+                <p><?php echo __('No friends yet'); ?></p>
+                <?php if (empty($advancedCustom->removeBrowserChannelLinkFromMenu)) { ?>
+                    <a class="btn btn-primary" href="<?php echo $global['webSiteRootURL']; ?>channels"><?php echo __('Browse Channels'); ?></a>
+                <?php } ?>
+            </div>
+            <div data-state="no-match" class="hidden"><?php echo __('No results found!'); ?></div>
+            <div data-state="error" class="hidden">
+                <p><?php echo __('An error occurred'); ?></p>
+                <button class="btn btn-default" type="button"><?php echo __('Try again'); ?></button>
+            </div>
+        </div>
     </div>
 </nav>

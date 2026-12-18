@@ -1,17 +1,7 @@
-#connectionList > li{
-    padding: 5px;
-}
-
-#connectionList > li > div > div{
-    display: flex;
-}
-
-#connectionList > li > div > div > .label{
-    align-content: center;
-}
-
 #connectionMenu-toolbar {
-    --connection-menu-width: min(300px, calc(100vw - 52px));
+    --connection-menu-width: min(344px, calc(100vw - 52px));
+    --connection-subtle: color-mix(in srgb, currentColor 7%, transparent);
+    --connection-line: color-mix(in srgb, currentColor 12%, transparent);
     --connection-menu-duration: 240ms;
     position: fixed;
     z-index: 9999;
@@ -28,6 +18,12 @@
 }
 
 #connectionMenu-toolbar-overlay {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
     visibility: hidden;
     box-shadow: 4px 0 20px rgb(0 0 0 / 16%);
     transition: visibility 0s var(--connection-menu-duration);
@@ -38,17 +34,230 @@
     transition-delay: 0s;
 }
 
-#connectionMenu-toolbar-overlay .list-group {
-    height: 100vh;
-    height: 100dvh;
+.connectionMenu-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 9px;
+    padding: 16px 16px 14px;
+    border-bottom: 1px solid var(--connection-line);
+}
+
+.connectionMenu-header h2 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 650;
+    line-height: 1.4;
+    letter-spacing: -.025em;
+}
+
+.connectionMenu-count.badge {
+    padding: 5px 9px;
+    background: var(--connection-subtle);
+    color: inherit;
+    font-variant-numeric: tabular-nums;
+}
+
+.connectionMenu-search {
+    position: relative;
+    flex: 0 0 100%;
+    margin: 0;
+    font-weight: 400;
+}
+
+.connectionMenu-search i {
+    position: absolute;
+    left: 13px;
+    top: 50%;
+    transform: translateY(-50%);
+    opacity: .7;
+    pointer-events: none;
+}
+
+.connectionMenu-search .form-control {
+    height: 38px;
+    padding: 0 12px 0 36px;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    background: var(--connection-subtle);
+    color: inherit;
+    box-shadow: none;
+}
+
+.connectionMenu-search .form-control::placeholder {
+    color: inherit;
+    opacity: .9;
+}
+
+.connectionMenu-search .form-control:focus {
+    border-color: currentColor;
+}
+
+#connectionList {
+    list-style: none;
+    padding: 8px;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, currentColor 26%, transparent) transparent;
     margin: 0;
 }
 
-#connectionMenu-toolbar-overlay img {
-    width: 16px;
-    height: 16px;
-    margin-right: 5px;
+.connectionMenu-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    min-height: 64px;
+    padding: 10px 6px 10px 62px;
+    border-radius: 12px;
+}
+
+.connectionMenu-row:hover,
+.connectionMenu-row:focus-within {
+    background: var(--connection-subtle);
+}
+
+.connectionMenu-profile {
+    grid-area: 1 / 1 / 3 / 2;
+    min-width: 0;
+    color: inherit;
+    padding-right: 6px;
+}
+
+.connectionMenu-hasPresence .connectionMenu-profile {
+    grid-row: 1;
+    align-self: end;
+}
+
+.connectionMenu-row .connectionMenu-name {
+    display: block;
+    margin: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 15px;
+    line-height: 1.4;
+    font-weight: 600;
+}
+
+.connectionMenu-avatar {
+    position: absolute;
+    left: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--connection-subtle);
+    overflow: hidden;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.connectionMenu-avatar img {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Keep the socket's live visibility rules for the two labels and the call button. */
+.connectionMenu-row .users_id_online_label {
+    display: contents;
+}
+
+.connectionMenu-row .users_id_online_label .label {
+    grid-area: 2 / 1;
+    align-self: start;
+    padding: 0;
+    text-align: left;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.6;
+    animation: none;
+}
+
+.connectionMenu-row .label::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: 1px;
+    background: currentColor;
+    opacity: .55;
+}
+
+.connectionMenu-row .label-success::before {
+    background: var(--bs-success, #22b573);
+    opacity: 1;
+}
+
+.connectionMenu-browse,
+.connectionMenu-row .btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: inherit;
+    background: var(--connection-subtle);
+    box-shadow: none;
+    text-shadow: none;
+    font-size: 15px;
+    line-height: 36px;
+    text-align: center;
+}
+
+.connectionMenu-browse {
+    margin-left: auto;
+}
+
+.connectionMenu-row .btn {
+    margin-left: 5px;
+}
+
+.connectionMenu-row .connectionMenu-chat {
+    grid-area: 1 / 2 / 3 / 3;
+}
+
+.connectionMenu-row .callerButton {
+    grid-area: 1 / 3 / 3 / 4;
+}
+
+.connectionMenu-browse:hover,
+.connectionMenu-row .btn:hover {
+    color: inherit;
+    background: color-mix(in srgb, currentColor 16%, transparent);
+    text-decoration: none;
+}
+
+.connectionMenu-state {
+    margin: auto;
+    padding: 20px;
+    text-align: center;
+}
+
+.connectionMenu-state .connectionMenu-emptyIcon {
+    display: block;
+    margin: 0 auto 16px;
+    width: 64px;
+    line-height: 64px;
+    font-size: 24px;
+    background: var(--connection-subtle);
+    border-radius: 50%;
+}
+
+.connectionMenu-state p {
+    margin: 0 0 16px;
+    font-size: 16px;
+    font-weight: 600;
 }
 
 .connectionMenu-toolbar-toggle.btn {
