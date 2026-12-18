@@ -36,6 +36,17 @@ class AgeVerificationDidit
         ];
     }
 
+    /** AVideo encryptString() wraps OpenSSL's base64 output in a second base64 layer. */
+    public static function looksEncrypted($value)
+    {
+        $encoded = base64_decode(trim($value), true);
+        if ($encoded === false || strlen($encoded) < 64) {
+            return false;
+        }
+        $bytes = base64_decode($encoded, true);
+        return $bytes !== false && strlen($bytes) % 16 === 0 && base64_encode($bytes) === $encoded;
+    }
+
     public static function policyHash(array $config)
     {
         return hash('sha256', json_encode([$config['workflow'], hash('sha256', $config['key']),
@@ -90,6 +101,9 @@ class AgeVerificationDidit
     /** Fixed origin, TLS verified, no redirects, cookies or provider error bodies in logs. */
     protected static function api($method, $path, array $config, $data = null)
     {
+        if (self::looksEncrypted($config['key'])) {
+            throw new RuntimeException('Re-enter the original Didit API key on this installation');
+        }
         $ch = curl_init(self::API_ROOT . $path);
         $headers = ['x-api-key: ' . $config['key'], 'Content-Type: application/json', 'Accept: application/json'];
         if ($method === 'POST' && $path === 'session/' && !empty($data['vendor_data'])) {
@@ -161,7 +175,7 @@ class AgeVerificationDidit
     public static function handle($action)
     {
         $config = self::getConfig();
-        if (empty($config['key']) || !self::isUUID($config['workflow'])) {
+        if (empty($config['key']) || self::looksEncrypted($config['key']) || !self::isUUID($config['workflow'])) {
             return ['error' => true, 'status' => 'required', 'msg' => __('Age verification is not ready yet. Please contact the site administrator.')];
         }
         $users_id = intval(User::getId());
@@ -619,7 +633,7 @@ class AgeVerificationDidit
     {
         $now = $now ?? time();
         $timestamp = $headers['HTTP_X_TIMESTAMP'] ?? '';
-        if ($secret === '' || !is_string($timestamp) || !ctype_digit($timestamp) || abs($now - (int) $timestamp) > 300) {
+        if ($secret === '' || self::looksEncrypted($secret) || !is_string($timestamp) || !ctype_digit($timestamp) || abs($now - (int) $timestamp) > 300) {
             return false;
         }
         $body = json_decode($raw);
