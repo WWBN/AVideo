@@ -10,110 +10,121 @@
     align-content: center;
 }
 
-#connectionMenu-toolbar-overlay{
-    box-shadow: 0 0 20px 15px rgba(0, 0, 0, 0.5);
+#connectionMenu-toolbar {
+    --connection-menu-width: min(300px, calc(100vw - 52px));
+    --connection-menu-duration: 240ms;
+    position: fixed;
+    z-index: 9999;
+    top: 0;
+    left: calc(-1 * var(--connection-menu-width));
+    width: var(--connection-menu-width);
+    height: 100vh;
+    height: 100dvh;
+    transition: left var(--connection-menu-duration) ease-out;
 }
 
-#connectionMenu-toolbar-toggle{
-    box-shadow: 10px 0 15px -5px rgba(0, 0, 0, 1);
+#connectionMenu-toolbar.active {
+    left: 0;
 }
 
-#connectionMenu-toolbar > .connectionMenu-toolbar-toggle > .button{
-    margin-bottom: 0;
-    font-weight: 400;
-    text-align: center;
-    white-space: nowrap;
-    vertical-align: middle;
-    -ms-touch-action: manipulation;
-    touch-action: manipulation;
-    cursor: pointer;
-    background-image: none;
-    border: 1px solid transparent;
-    -webkit-user-select: none;
-    -moz-user-select: none;
-    -ms-user-select: none;
-    user-select: none;
-    padding: 5px;
-    font-size: 18px;
-    line-height: 1.3333333;
-    transition:all 0.2s linear;
-    width: 70px;
-    display: none;
+#connectionMenu-toolbar-overlay {
+    visibility: hidden;
+    box-shadow: 4px 0 20px rgb(0 0 0 / 16%);
+    transition: visibility 0s var(--connection-menu-duration);
 }
 
-#connectionMenu-toolbar.active > .connectionMenu-toolbar-toggle > .button{
-    width: 50px;
+#connectionMenu-toolbar.active #connectionMenu-toolbar-overlay {
+    visibility: visible;
+    transition-delay: 0s;
 }
 
-#connectionMenu-toolbar-overlay img{
-    width: 16px; 
-    height: 16px; 
+#connectionMenu-toolbar-overlay .list-group {
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+    margin: 0;
+}
+
+#connectionMenu-toolbar-overlay img {
+    width: 16px;
+    height: 16px;
     margin-right: 5px;
 }
 
-#connectionMenu-toolbar > .connectionMenu-toolbar-toggle > .inactiveIcon{
-    margin: 10px;
-}
-#connectionMenu-toolbar:hover > .connectionMenu-toolbar-toggle > .button,
-#connectionMenu-toolbar.active > .connectionMenu-toolbar-toggle .button{
-    display: block;
-}
-#connectionMenu-toolbar:hover > .connectionMenu-toolbar-toggle > .inactiveIcon,
-#connectionMenu-toolbar.active > .connectionMenu-toolbar-toggle .inactiveIcon,
-#connectionMenu-toolbar .showWhenActive{
-    display: none;
-}
-
-#connectionMenu-toolbar.active .hideWhenActive{
-    display: none;
-}
-#connectionMenu-toolbar.active .showWhenActive{
-    display: block;
-}
-
-#connectionMenu-toolbar .connectionMenu-toolbar-toggle{
+.connectionMenu-toolbar-toggle.btn {
     position: absolute;
-    left: 300px;
-    z-index: 9999;
-    padding: 0;
-    border-radius: 0 35px 35px 0;
-    border-left: none;
-    opacity: 0.5;
-    top: 300px;
+    top: min(300px, calc(100% - 48px));
+    left: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 46px;
+    height: 44px;
+    padding: 0 4px 0 0;
+    border: 0;
+    border-radius: 0 14px 14px 0;
+    background-image: linear-gradient(to bottom, rgb(255 255 255 / 10%), transparent);
+    box-shadow: 0 2px 5px rgb(0 0 0 / 12%), 0 5px 16px rgb(0 0 0 / 14%);
+    transition: box-shadow 160ms ease, background-color 160ms ease;
 }
 
-#connectionMenu-toolbar #connectionMenu-toolbar-overlay .list-group{
-    height: 100vh;
-    overflow-y: auto;
-    top: 0;
+/* Vertical grip for repositioning the tab. */
+.connectionMenu-toolbar-toggle::before {
+    content: "";
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 -6px, 0 6px;
+    opacity: .55;
+    cursor: grab;
 }
 
-#connectionMenu-toolbar:hover > .connectionMenu-toolbar-toggle,
-#connectionMenu-toolbar.active > .connectionMenu-toolbar-toggle{
-    left: 300px;
+.connectionMenu-toolbar-toggle.btn:hover,
+.connectionMenu-toolbar-toggle.btn[aria-expanded="true"] {
+    box-shadow: 0 3px 8px rgb(0 0 0 / 16%), 0 6px 20px rgb(0 0 0 / 18%);
+}
+
+.connectionMenu-toolbar-toggle.btn:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -5px;
+}
+
+.connectionMenu-toolbar-toggle.ui-draggable-dragging,
+.connectionMenu-toolbar-toggle.ui-draggable-dragging::before {
+    cursor: grabbing;
+}
+
+.connectionMenu-toolbar-toggle svg {
+    pointer-events: none;
+}
+
+.connectionMenu-friends,
+.connectionMenu-close {
+    transform-origin: center;
+    transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.connectionMenu-close,
+.connectionMenu-toolbar-toggle[aria-expanded="true"] .connectionMenu-friends {
+    opacity: 0;
+    transform: rotate(-30deg) scale(.75);
+}
+
+.connectionMenu-toolbar-toggle[aria-expanded="true"] .connectionMenu-close {
     opacity: 1;
+    transform: none;
 }
 
-#connectionMenu-toolbar > div#connectionMenu-toolbar-overlay > div.list-group > a:nth-child(1){
-    border-top-left-radius: 0;
-}
-
-#connectionMenu-toolbar > .connectionMenu-toolbar-toggle:hover .button,
-#connectionMenu-toolbar.active > .connectionMenu-toolbar-toggle .button{
-    opacity: 1;
-}
-
-#connectionMenu-toolbar{
-    width: 300px;
-    position: fixed;
-    height: 100vh;
-    left: -300px;
-    top: 0;
-    transition:left 0.3s ease-in-out;
-    z-index: 9999;
-}
-#connectionMenu-toolbar.active{
-    left: 0;
+@media (prefers-reduced-motion: reduce) {
+    #connectionMenu-toolbar,
+    #connectionMenu-toolbar-overlay,
+    .connectionMenu-toolbar-toggle.btn,
+    .connectionMenu-friends,
+    .connectionMenu-close {
+        transition: none;
+    }
 }
 
 .connectionMenu-grayscale{
@@ -149,5 +160,3 @@
 .connectionMenu-readable-font{
     font-family: Verdana,Arial,Helvetica,sans-serif !important;
 }
-
-    

@@ -4,6 +4,7 @@ var connectionMenuJustDrag = false;
 $(function () {
     // Enable dragging of the toolbar toggle button
     $("#connectionMenu-toolbar-toggle").draggable({
+        cancel: false, // jQuery UI excludes native buttons by default.
         axis: "y",
         containment: 'window',
         scroll: false,
@@ -38,10 +39,16 @@ $(function () {
         }
     });
 
-    // Close connection menu when clicking outside of it
+    var $toolbar = $('#connectionMenu-toolbar');
     $(document).on('click', function (event) {
-        if (!$(event.target).closest('#connectionMenu-toolbar, #connectionMenu-toolbar-toggle').length) {
-            $('#connectionMenu-toolbar').removeClass('active');
+        if ($toolbar.hasClass('active') && !$(event.target).closest($toolbar).length) {
+            toggleConnectionMenu();
+        }
+    });
+    $toolbar.on('keydown', function (event) {
+        if (event.key === 'Escape' && $toolbar.hasClass('active')) {
+            toggleConnectionMenu();
+            $('#connectionMenu-toolbar-toggle').trigger('focus');
         }
     });
 });
@@ -50,14 +57,8 @@ function toggleConnectionMenu() {
     if (connectionMenuJustDrag) {
         return false;
     }
-    $('#connectionMenu-toolbar').toggleClass('active');
-    if ($('#connectionMenu-toolbar').hasClass('active')) {
-        $('#connectionMenu-toolbar-overlay').show();
-    } else {
-        setTimeout(() => {
-            $('#connectionMenu-toolbar-overlay').fadeOut();
-        }, 600);
-    }
+    var expanded = $('#connectionMenu-toolbar').toggleClass('active').hasClass('active');
+    $('#connectionMenu-toolbar-toggle').attr('aria-expanded', String(expanded));
 }
 
 function setConnectionMenuTop() {
@@ -70,7 +71,6 @@ function setConnectionMenuTop() {
 
     var connectionMenuTop = getCookie('connectionMenu-toolbar-toggle-top');
     if (!empty(connectionMenuTop)) {
-        console.log('setConnectionMenuTop', connectionMenuTop);
         $("#connectionMenu-toolbar-toggle").css("top", connectionMenuTop + 'px');
     }
     $("#connectionMenu-toolbar-toggle").show();
