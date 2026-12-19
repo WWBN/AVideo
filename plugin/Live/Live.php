@@ -46,6 +46,8 @@ class Live extends PluginAbstract
     // wrong live passwords allowed per live and client (same budget as the Meet passcode check)
     const PASSWORD_ATTEMPTS_LIMIT = 10;
     const PASSWORD_ATTEMPTS_WINDOW = 300;
+    // seconds the last good stats replace a failed request to the stats page
+    const LAST_GOOD_STATS_LIFETIME = 300;
     // lives whose submitted password already took an attempt in this request (index.php checks again in the included view)
     private static $passwordAttemptsCounted = [];
 
@@ -1567,8 +1569,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
         if (!empty($force_recreate) || !empty($_REQUEST['debug'])) {
             //_error_log("Live::getStatsObject[$live_servers_id] 5: forced to be recreated done " . json_encode(debug_backtrace()));
         }
-        //var_dump(__LINE__, $xml);
-        $global['isStatsAccessible'][$live_servers_id] = !empty($xml);
+        // createCacheStatsObject() already set $global['isStatsAccessible'], do not guess it again from $xml
         return $xml;
     }
 
@@ -1610,6 +1611,8 @@ Click <a href=\"{link}\">here</a> to join our live.";
         } else if (!empty($_REQUEST['debug'])) {
             _error_log("Live::getStatsObject $data ");
         }
+        // an empty response only tells that we could not read the stats, not that nobody is streaming
+        $isStatsAccessible = !empty($statsResponse['body']);
         $previousLibxmlState = libxml_use_internal_errors(true);
         $xml = simplexml_load_string($data);
         if ($xml === false) {
@@ -1619,10 +1622,45 @@ Click <a href=\"{link}\">here</a> to join our live.";
         libxml_use_internal_errors($previousLibxmlState);
         $xml = json_encode($xml);
         $xml = _json_decode($xml);
-        $getStatsObject[$live_servers_id] = $xml;
+        $isStatsAccessible = $isStatsAccessible && !empty($xml);
+        if ($isStatsAccessible) {
+            $this->saveLastGoodStats($live_servers_id, $xml);
+        } else {
+            $lastGoodStats = $this->getLastGoodStats($live_servers_id);
+            if (!empty($lastGoodStats)) {
+                _error_log("Live::getStatsObject stats not readable, using the last good stats live_servers_id = ($live_servers_id)", AVideoLog::$WARNING);
+                $xml = $lastGoodStats;
+            }
+        }
         $cacheHandler->setCache($xml);
-        $global['isStatsAccessible'][$live_servers_id] = !empty($xml);
+        // keep it false on a failed request, otherwise the running lives are saved as finished
+        $global['isStatsAccessible'][$live_servers_id] = $isStatsAccessible;
         return $xml;
+    }
+
+    /**
+     * Stats of the last successful request. It is in the live/ cache, so on_publish and on_publish_done delete it.
+     * The time is saved with it because CacheHandler ignores the lifetime for bots and after some cache reads.
+     */
+    private function saveLastGoodStats($live_servers_id, $xml)
+    {
+        $cacheHandler = new LiveCacheHandler();
+        $cacheHandler->setSuffix("live_servers_id_{$live_servers_id}_lastGoodStats");
+        $cacheHandler->setCache((object) ['time' => time(), 'stats' => $xml]);
+    }
+
+    private function getLastGoodStats($live_servers_id)
+    {
+        $cacheHandler = new LiveCacheHandler();
+        $cache = $cacheHandler->getCache("live_servers_id_{$live_servers_id}_lastGoodStats", self::LAST_GOOD_STATS_LIFETIME);
+        if (empty($cache)) {
+            return false;
+        }
+        $cache = _json_decode($cache);
+        if (!is_object($cache) || empty($cache->time) || empty($cache->stats) || $cache->time < time() - self::LAST_GOOD_STATS_LIFETIME) {
+            return false;
+        }
+        return $cache->stats;
     }
 
     static function isStatsAccessible($live_servers_id)
