@@ -209,6 +209,7 @@ function isSSRFBlockedSpecialPurposeIP($ip)
             ['198.18.0.0', 15],     // RFC 2544 benchmarking
             ['198.51.100.0', 24],   // RFC 5737 TEST-NET-2
             ['203.0.113.0', 24],    // RFC 5737 TEST-NET-3
+            ['224.0.0.0', 4],       // IPv4 multicast
         ];
         foreach ($blockedRanges as $range) {
             $mask = (0xFFFFFFFF << (32 - $range[1])) & 0xFFFFFFFF;
@@ -227,13 +228,25 @@ function isSSRFBlockedSpecialPurposeIP($ip)
     if (substr($packed, 0, 12) === str_repeat("\x00", 12)) {
         return true;
     }
+    // Non-public IPv6 destinations not covered by PHP's private/reserved filters.
+    if ($packed[0] === "\xff" // multicast
+        || substr($packed, 0, 8) === "\x01" . str_repeat("\x00", 7) // discard-only 100::/64
+        || substr($packed, 0, 8) === "\x01" . str_repeat("\x00", 6) . "\x01" // dummy 100:0:0:1::/64
+        || substr($packed, 0, 6) === "\x00\x64\xff\x9b\x00\x01" // local-use translation 64:ff9b:1::/48
+        || substr($packed, 0, 6) === "\x20\x01\x00\x02\x00\x00" // benchmarking 2001:2::/48
+        || (substr($packed, 0, 2) === "\x3f\xff" && ord($packed[2]) < 0x10) // documentation 3fff::/20
+        || substr($packed, 0, 2) === "\x5f\x00") { // segment routing 5f00::/16
+        return true;
+    }
     // Inspect embedded endpoints as bytes: compressed 6to4 can skip the regex normalization,
     // and Teredo deliberately keeps its IPv6 address for fetching and DNS pinning.
     if (substr($packed, 0, 2) === "\x20\x02") {
-        return isSSRFBlockedSpecialPurposeIP(inet_ntop(substr($packed, 2, 4)));
+        $endpoint = inet_ntop(substr($packed, 2, 4));
+    } elseif (substr($packed, 0, 4) === "\x20\x01\x00\x00") {
+        $endpoint = inet_ntop(~substr($packed, 12, 4));
     }
-    if (substr($packed, 0, 4) === "\x20\x01\x00\x00") {
-        return isSSRFBlockedSpecialPurposeIP(inet_ntop(~substr($packed, 12, 4)));
+    if (isset($endpoint)) {
+        return isPrivateOrLoopbackIP($endpoint) || isSSRFBlockedSpecialPurposeIP($endpoint);
     }
     // RFC 3849 IPv6 documentation range 2001:db8::/32.
     return substr($packed, 0, 4) === "\x20\x01\x0d\xb8";
@@ -2021,37 +2034,35 @@ function isValidM3U8Link($url, $skipFileNameCheck = false, $timeout = 3, $requir
     if (!isValidURL($url)) {
         return false;
     }
-    if ($requireSSRFSafe && !isSSRFSafeURL($url)) {
-        _error_log('isValidM3U8Link blocked by SSRF protection ' . $url);
-        return false;
-    }
-    if (preg_match('/.m3u8$/i', $url)) {
-        if (empty($skipFileNameCheck)) {
+    $byName = empty($skipFileNameCheck) && preg_match('/.m3u8$/i', $url);
+    $maxBytes = 2 * 1024 * 1024;
+    if ($requireSSRFSafe && !$byName && function_exists('curl_init')) {
+        // Validate and pin once, keeping the normal first-request cookie and Docker handling.
+        $content = url_get_contents($url, '', $timeout, maxBytes: $maxBytes);
+    } else {
+        if ($requireSSRFSafe && !isSSRFSafeURL($url)) {
+            // Host only: the path or query can carry keys.
+            _error_log('isValidM3U8Link blocked by SSRF protection for host ' . parse_url($url, PHP_URL_HOST));
+            return false;
+        }
+        if ($byName) {
             return true;
         }
-    }
-    // Check the content length without downloading the file
-    if ($requireSSRFSafe) {
-        // SECURITY: get_headers() follows redirects without re-checking them, so a safe URL could
-        // redirect it to an internal host. Stop at the first response; url_get_contents() below
-        // follows the redirects itself and re-validates every hop.
-        $options = stream_context_get_options(stream_context_get_default());
-        $options['http']['follow_location'] = 0;
-        $headers = get_headers($url, 1, stream_context_create($options));
-    } else {
-        $headers = get_headers($url, 1);
-    }
-    $contentLength = isset($headers['Content-Length']) ? intval($headers['Content-Length']) : 0;
-
-    // If the content size is greater than 2MB, return false
-    if ($contentLength > 2 * 1024 * 1024) {
-        return false;
+        if ($requireSSRFSafe) {
+            // Without cURL, header checks must not follow unchecked redirects.
+            $options = stream_context_get_options(stream_context_get_default());
+            $options['http']['follow_location'] = 0;
+            $headers = get_headers($url, 1, stream_context_create($options));
+        } else {
+            $headers = get_headers($url, 1);
+        }
+        if (intval($headers['Content-Length'] ?? 0) > $maxBytes) {
+            return false;
+        }
+        $content = url_get_contents($url, '', $timeout, false, false, (bool) $requireSSRFSafe);
     }
 
-    // Fetch the first few KB of the content
-    $content = url_get_contents($url, '', $timeout, false, false, false);
-
-    if (!empty($content)) {
+    if (!empty($content) && (!$requireSSRFSafe || strlen($content) <= $maxBytes)) {
         if (preg_match('/<html/i', $content)) {
             return false;
         }
@@ -2162,7 +2173,7 @@ function shouldVerifySSLCertificates($default = false)
     return !empty($default);
 }
 
-function url_get_contents($url, $ctx = "", $timeout = 0, $debug = false, $mantainSession = false, $requireSSRFSafe = true, $verifyTLS = false, $failOnError = false)
+function url_get_contents($url, $ctx = "", $timeout = 0, $debug = false, $mantainSession = false, $requireSSRFSafe = true, $verifyTLS = false, $failOnError = false, $maxRedirects = 5, $maxBytes = 0, $sendSessionCookie = true)
 {
     global $global, $mysqlHost, $mysqlUser, $mysqlPass, $mysqlDatabase, $mysqlPort;
     if ($verifyTLS || $failOnError) {
@@ -2183,10 +2194,13 @@ function url_get_contents($url, $ctx = "", $timeout = 0, $debug = false, $mantai
     // already-rewritten URL broke every self-request (e.g. Encoder login) when running
     // in Docker. The original $url is still same-origin, so isSSRFSafeURL()'s own
     // webSiteRootURL same-origin shortcut correctly allows it here.
-    if ($requireSSRFSafe && isValidURL($url) && !isSSRFSafeURL($url)) {
-        _error_log(($verifyTLS || $failOnError) ? 'Verified remote request blocked by SSRF protection' : 'url_get_contents blocked by SSRF protection ' . $url);
+    $ssrfResolvedIP = null;
+    $checkRemoteURL = $requireSSRFSafe && isValidURL($url);
+    if ($checkRemoteURL && !isSSRFSafeURL($url, $ssrfResolvedIP)) {
+        _error_log(($verifyTLS || $failOnError) ? 'Verified remote request blocked by SSRF protection' : 'url_get_contents blocked by SSRF protection for host ' . parse_url($url, PHP_URL_HOST));
         return false;
     }
+    $requestedURL = $url; // Host the caller asked for, before the Docker rewrite below.
     if (!$verifyTLS && isDocker() && str_starts_with($url, $global['webSiteRootURL'])) {
         // this is a docker and it is pointing to the local host, so we need to change
         $url = str_replace($global['webSiteRootURL'], 'http://localhost/', $url);
@@ -2201,12 +2215,24 @@ function url_get_contents($url, $ctx = "", $timeout = 0, $debug = false, $mantai
         return $response;
     }
 
-    $agent = getSelfUserAgent();
-
     if (isSameDomainAsMyAVideo($url) || $mantainSession) {
-        $session_cookie = session_name() . '=' . session_id();
+        // A remote redirect back to the site must not acquire the caller's session.
+        if ($sendSessionCookie) {
+            $session_cookie = session_name() . '=' . session_id();
+        }
         _session_write_close();
     }
+
+    // The cookie check also matches CDN hosts and other ports. Only the validator's
+    // empty pin identifies the site itself. Without streams, use the same redirect
+    // loop for the site after Docker rewriting and session handling above.
+    if ($checkRemoteURL && empty($ctx) && function_exists('curl_init')
+        && (!empty($ssrfResolvedIP) || !ini_get('allow_url_fopen') || $maxBytes > 0)) {
+        $pinnedContent = ssrfPinnedFetch($url, $ssrfResolvedIP, $timeout, $maxRedirects, $verifyTLS, $failOnError, $maxBytes, $session_cookie ?? '');
+        return $pinnedContent !== false ? remove_utf8_bom((string) $pinnedContent) : false;
+    }
+
+    $agent = getSelfUserAgent();
     if (empty($ctx)) {
         $opts = [
             'http' => [
@@ -2265,7 +2291,7 @@ function url_get_contents($url, $ctx = "", $timeout = 0, $debug = false, $mantai
             // Without this loop, PHP would never follow any redirect at all (because
             // we disabled follow_location above), breaking legitimate HTTP->HTTPS
             // upgrades. This gives us both safety and correct behavior.
-            for ($redirectCount = 0; $redirectCount <= 5; $redirectCount++) {
+            for ($redirectCount = 0; $redirectCount <= $maxRedirects; $redirectCount++) {
                 $fetched = $debug
                     ? file_get_contents($currentUrl, false, $context)
                     : @file_get_contents($currentUrl, false, $context);
@@ -2285,6 +2311,9 @@ function url_get_contents($url, $ctx = "", $timeout = 0, $debug = false, $mantai
                     }
                 }
                 if ($redirectTarget) {
+                    if ($redirectCount >= $maxRedirects) {
+                        return false;
+                    }
                     $redirectTarget = ssrfResolveRedirectURL($currentUrl, $redirectTarget);
                     if (empty($redirectTarget)) {
                         _error_log(($verifyTLS || $failOnError) ? 'Verified remote request: invalid redirect' : "url_get_contents: invalid redirect from {$currentUrl}");
@@ -2315,8 +2344,12 @@ function url_get_contents($url, $ctx = "", $timeout = 0, $debug = false, $mantai
                     // Same-origin URLs ($redirectHopIP empty) and custom stream
                     // contexts fall through to the file_get_contents path as before.
                     if (!empty($redirectHopIP) && empty($ctx) && function_exists('curl_init')) {
-                        $pinnedContent = ssrfPinnedFetch($redirectTarget, $redirectHopIP, !empty($timeout) ? $timeout : 0, 5, $verifyTLS, $failOnError);
+                        $pinnedContent = ssrfPinnedFetch($redirectTarget, $redirectHopIP, !empty($timeout) ? $timeout : 0, $maxRedirects - $redirectCount - 1, $verifyTLS, $failOnError);
                         return $pinnedContent !== false ? remove_utf8_bom((string) $pinnedContent) : false;
+                    }
+                    // Compare the first hop with the requested host: in Docker it was rewritten to localhost.
+                    if (empty($ctx) && !empty($session_cookie) && !isSameDomain($redirectCount === 0 ? $requestedURL : $currentUrl, $redirectTarget)) {
+                        stream_context_set_option($context, 'http', 'header', "User-Agent: {$agent}\r\n");
                     }
                     $currentUrl = $redirectTarget;
                     continue;
@@ -4687,6 +4720,82 @@ function ssrfExtractEmbeddedIPv4($ip)
 }
 
 /**
+ * Returns every address a host name resolves to: A and AAAA records from DNS plus the
+ * system resolver's addresses (which also include the hosts file). A connection may use any
+ * of them, so isSSRFSafeURL() has to check them all, not only gethostbyname()'s first one.
+ *
+ * @param string $host Host name (not an IP literal).
+ * @return string[] Unique addresses; empty when the name does not resolve.
+ */
+function ssrfResolveHostAddresses($host)
+{
+    $addresses = [];
+    if (function_exists('dns_get_record')) {
+        $records = @dns_get_record($host, DNS_A | DNS_AAAA);
+        if (is_array($records)) {
+            foreach ($records as $record) {
+                if (!empty($record['ip'])) {
+                    $addresses[] = $record['ip'];
+                } elseif (!empty($record['ipv6'])) {
+                    $addresses[] = $record['ipv6'];
+                }
+            }
+        }
+    }
+    // DNS and the system resolver can disagree (e.g. hosts-file overrides). Check both,
+    // preferring the system answer for the pin. Only ask one system resolver per host.
+    $systemAddresses = [];
+    if (function_exists('socket_addrinfo_lookup') && function_exists('socket_addrinfo_explain')) {
+        foreach (@socket_addrinfo_lookup($host) ?: [] as $info) {
+            $address = socket_addrinfo_explain($info)['ai_addr'];
+            $ip = $address['sin6_addr'] ?? $address['sin_addr'] ?? null;
+            if ($ip !== null) {
+                $systemAddresses[] = $ip;
+            }
+        }
+    } elseif (function_exists('gethostbynamel')) {
+        $systemAddresses = @gethostbynamel($host) ?: [];
+    } elseif (function_exists('gethostbyname')) {
+        $ipv4 = gethostbyname($host);
+        if ($ipv4 !== $host) {
+            $systemAddresses[] = $ipv4;
+        }
+    }
+    // Prefer IPv4 within the system answers (or DNS if those are empty). A DNS-only
+    // A record must not displace an IPv6 hosts-file override. Still check both sets.
+    $all = array_merge($systemAddresses, $addresses);
+    foreach ($systemAddresses ?: $addresses as $address) {
+        if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            array_unshift($all, $address);
+            break;
+        }
+    }
+    return array_values(array_unique($all));
+}
+
+/**
+ * CURLOPT_RESOLVE entry pinning $host:$port to $ip, or null when $host is already an IP
+ * literal (nothing to resolve). Return false if libcurl cannot pin IPv6.
+ */
+function ssrfCurlResolveEntry($host, $port, $ip)
+{
+    if (empty($ip) || filter_var(trim($host, '[]'), FILTER_VALIDATE_IP)) {
+        return null;
+    }
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+        $curl = curl_version();
+        if (!($curl['features'] & CURL_VERSION_IPV6)) {
+            return false;
+        }
+        // Older libcurl expects the raw IPv6 address and can silently ignore a bracketed pin.
+        if ($curl['version_number'] >= 0x073900) { // 7.57.0
+            $ip = "[{$ip}]";
+        }
+    }
+    return "{$host}:{$port}:{$ip}";
+}
+
+/**
  * Validates if a URL is safe from Server-Side Request Forgery (SSRF) attacks.
  * This function checks:
  * 1. Only http:// and https:// schemes are allowed
@@ -4725,18 +4834,18 @@ function isSSRFSafeURL($url, &$resolvedIP = null)
     $host = strtolower($host);
     $hostForValidation = trim($host, '[]');
 
-    // Allow requests to the same origin as webSiteRootURL (hostname + port must both match).
+    // Allow requests to the same origin as webSiteRootURL (scheme, host and effective port).
     // Checking hostname only is insufficient: an attacker can reach arbitrary internal ports
     // on the same host by using the site's public hostname with a non-standard port.
     if (!empty($global['webSiteRootURL'])) {
         $siteHost   = strtolower(parse_url($global['webSiteRootURL'], PHP_URL_HOST));
         $siteScheme = strtolower(parse_url($global['webSiteRootURL'], PHP_URL_SCHEME) ?: 'http');
-        $sitePort   = (int)(parse_url($global['webSiteRootURL'], PHP_URL_PORT) ?: ($siteScheme === 'https' ? 443 : 80));
+        $sitePort   = (int)(parse_url($global['webSiteRootURL'], PHP_URL_PORT) ?? ($siteScheme === 'https' ? 443 : 80));
 
         $urlScheme = strtolower(parse_url($url, PHP_URL_SCHEME) ?: 'http');
-        $urlPort   = (int)(parse_url($url, PHP_URL_PORT) ?: ($urlScheme === 'https' ? 443 : 80));
+        $urlPort   = (int)(parse_url($url, PHP_URL_PORT) ?? ($urlScheme === 'https' ? 443 : 80));
 
-        if ($host === $siteHost && $urlPort === $sitePort) {
+        if ($urlScheme === $siteScheme && $host === $siteHost && $urlPort === $sitePort) {
             _error_log("isSSRFSafeURL: allowing same-origin request to {$host}:{$urlPort} (matches webSiteRootURL)");
             return true;
         }
@@ -4758,70 +4867,77 @@ function isSSRFSafeURL($url, &$resolvedIP = null)
     // Resolve hostname to IP to check for DNS rebinding attacks.
     // $resolvedIP (out-param) is set to the final validated IP so callers can
     // pin the DNS resolution (e.g. via CURLOPT_RESOLVE) and eliminate TOCTOU races.
-    $ip = $hostForValidation;
-    if (!filter_var($hostForValidation, FILTER_VALIDATE_IP)) {
-        // It's a hostname, resolve it
-        $dnsResolved = gethostbyname($hostForValidation);
-        if ($dnsResolved === $hostForValidation) {
+    // A host name can resolve to several A/AAAA addresses and the connection may use
+    // any of them, so every address must pass; one refused address refuses the URL.
+    $candidateIPs = [$hostForValidation];
+    $isHostname = !filter_var($hostForValidation, FILTER_VALIDATE_IP);
+    if ($isHostname) {
+        $candidateIPs = ssrfResolveHostAddresses($hostForValidation);
+        if (empty($candidateIPs)) {
             // DNS resolution failed
             _error_log("isSSRFSafeURL: DNS resolution failed for: {$host}");
             return false;
         }
-        $ip = $dnsResolved;
     }
 
-    // Remove IPv6 brackets if present
-    $ip = trim($ip, '[]');
+    $validatedIP = null;
+    foreach ($candidateIPs as $candidateIP) {
+        $ip = trim($candidateIP, '[]');
 
-    // Check if it's a valid IP after resolution
-    if (!filter_var($ip, FILTER_VALIDATE_IP)) {
-        _error_log("isSSRFSafeURL: invalid IP after resolution: {$ip}");
-        return false;
-    }
-
-    // Normalize IPv4-mapped IPv6 (RFC 4291, ::ffff:0:0/96) and NAT64 well-known-prefix
-    // (RFC 6052, 64:ff9b::/96) addresses to their plain embedded IPv4 form. Both are
-    // matched on the parsed 128-bit value (not a dotted-quad-only regex), so hex-group
-    // and fully-expanded spellings of the same address (e.g. ::ffff:7f00:1 or
-    // 64:ff9b::a9fe:a9fe for cloud metadata) can't bypass the check the way a
-    // dotted-quad-only regex would — and PHP's own FILTER_FLAG_NO_PRIV_RANGE/
-    // NO_RES_RANGE do not reliably reject these prefixes either.
-    $embeddedIPv4 = ssrfExtractEmbeddedIPv4($ip);
-    if ($embeddedIPv4 !== null) {
-        _error_log("isSSRFSafeURL: normalized {$ip} to {$embeddedIPv4}");
-        $ip = $embeddedIPv4;
-    } elseif (preg_match('/^2002:([0-9a-f]{1,4}):([0-9a-f]{1,4}):/i', $ip, $sixToFour)) {
-        $embedded = long2ip((hexdec($sixToFour[1]) << 16) | hexdec($sixToFour[2]));
-        _error_log("isSSRFSafeURL: normalized 6to4 {$ip} to {$embedded}");
-        $ip = $embedded;
-    } elseif (preg_match('/^2001:0{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i', $ip, $teredo)) {
-        // Teredo (RFC 4380): the client IPv4 is bitwise-NOT obfuscated in the last 32 bits.
-        // The tunnel itself still runs over IPv6, so we don't rewrite $ip — we just refuse
-        // to treat the address as safe when the obfuscated client endpoint is private.
-        $teredoClientIp = long2ip((~((hexdec($teredo[1]) << 16) | hexdec($teredo[2]))) & 0xFFFFFFFF);
-        if (isPrivateOrLoopbackIP($teredoClientIp) || isLoopbackIP($teredoClientIp)) {
-            _error_log("isSSRFSafeURL: blocked Teredo {$ip} embedding private client IP {$teredoClientIp}");
+        // Check if it's a valid IP after resolution
+        if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+            _error_log("isSSRFSafeURL: invalid IP after resolution: {$ip}");
             return false;
         }
-    }
 
-    if (isLoopbackIP($ip)) {
-        _error_log("isSSRFSafeURL: blocked loopback IP: {$ip}");
-        return false;
-    }
+        // Normalize IPv4-mapped IPv6 (RFC 4291, ::ffff:0:0/96) and NAT64 well-known-prefix
+        // (RFC 6052, 64:ff9b::/96) addresses to their plain embedded IPv4 form. Both are
+        // matched on the parsed 128-bit value (not a dotted-quad-only regex), so hex-group
+        // and fully-expanded spellings of the same address (e.g. ::ffff:7f00:1 or
+        // 64:ff9b::a9fe:a9fe for cloud metadata) can't bypass the check the way a
+        // dotted-quad-only regex would — and PHP's own FILTER_FLAG_NO_PRIV_RANGE/
+        // NO_RES_RANGE do not reliably reject these prefixes either.
+        $embeddedIPv4 = ssrfExtractEmbeddedIPv4($ip);
+        if ($embeddedIPv4 !== null) {
+            _error_log("isSSRFSafeURL: normalized {$ip} to {$embeddedIPv4}");
+            $ip = $embeddedIPv4;
+        } elseif (preg_match('/^2002:([0-9a-f]{1,4}):([0-9a-f]{1,4}):/i', $ip, $sixToFour)) {
+            $embedded = long2ip((hexdec($sixToFour[1]) << 16) | hexdec($sixToFour[2]));
+            _error_log("isSSRFSafeURL: normalized 6to4 {$ip} to {$embedded}");
+            $ip = $embedded;
+        } elseif (preg_match('/^2001:0{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i', $ip, $teredo)) {
+            // Teredo (RFC 4380): the client IPv4 is bitwise-NOT obfuscated in the last 32 bits.
+            // The tunnel itself still runs over IPv6, so we don't rewrite $ip — we just refuse
+            // to treat the address as safe when the obfuscated client endpoint is private.
+            $teredoClientIp = long2ip((~((hexdec($teredo[1]) << 16) | hexdec($teredo[2]))) & 0xFFFFFFFF);
+            if (isPrivateOrLoopbackIP($teredoClientIp) || isLoopbackIP($teredoClientIp)) {
+                _error_log("isSSRFSafeURL: blocked Teredo {$ip} embedding private client IP {$teredoClientIp}");
+                return false;
+            }
+        }
 
-    // Block all private and reserved IP ranges using the shared IP helper.
-    // This includes RFC1918, link-local, unspecified, IPv6 private/reserved, and
-    // cloud metadata ranges such as 169.254.169.254.
-    if (isPrivateOrLoopbackIP($ip)) {
-        _error_log("isSSRFSafeURL: blocked private/reserved IP: {$ip}");
-        return false;
-    }
+        if (isLoopbackIP($ip)) {
+            _error_log("isSSRFSafeURL: blocked loopback IP: {$ip}");
+            return false;
+        }
 
-    // CGNAT, Azure platform channel, TEST-NET/benchmarking and ::a.b.c.d, not covered by the filter flags above.
-    if (isSSRFBlockedSpecialPurposeIP($ip)) {
-        _error_log("isSSRFSafeURL: blocked special-purpose IP: {$ip}");
-        return false;
+        // Block all private and reserved IP ranges using the shared IP helper.
+        // This includes RFC1918, link-local, unspecified, IPv6 private/reserved, and
+        // cloud metadata ranges such as 169.254.169.254.
+        if (isPrivateOrLoopbackIP($ip)) {
+            _error_log("isSSRFSafeURL: blocked private/reserved IP: {$ip}");
+            return false;
+        }
+
+        // CGNAT, Azure platform channel, TEST-NET/benchmarking and ::a.b.c.d, not covered by the filter flags above.
+        if (isSSRFBlockedSpecialPurposeIP($ip)) {
+            _error_log("isSSRFSafeURL: blocked special-purpose IP: {$ip}");
+            return false;
+        }
+
+        // Check embedded IPv4 endpoints, but connect to the actual DNS answer (e.g. NAT64).
+        // Preserve the historical normalized output for IP literals.
+        $validatedIP ??= $isHostname ? $candidateIP : $ip;
     }
 
     // Block cloud metadata endpoints by hostname (defence-in-depth alongside the IP check)
@@ -4838,7 +4954,7 @@ function isSSRFSafeURL($url, &$resolvedIP = null)
     }
 
     // Expose the validated IP to the caller for DNS pinning.
-    $resolvedIP = $ip;
+    $resolvedIP = $validatedIP;
     return true;
 }
 
@@ -4860,22 +4976,25 @@ function isSSRFSafeURL($url, &$resolvedIP = null)
  *
  * @param string      $url        URL that has already passed isSSRFSafeURL().
  * @param string|null $resolvedIP IP populated by isSSRFSafeURL(); null triggers fallback.
- * @param int         $timeout    cURL timeout in seconds (0 = no limit).
- * @param int         $maxRedirects Maximum number of redirects to follow.
+ * @param int         $timeout    cURL timeout in seconds (0 uses the socket idle timeout).
+ * @param int         $maxRedirects Redirects remaining across both transports.
+ * @param int         $maxBytes   Optional maximum response size for playlist checks.
+ * @param string|null $firstCookie First-hop cookie from url_get_contents(), empty for no cookie,
+ *                                 null when site-specific request setup is still needed.
  * @return string|false           Response body, or false on failure.
  */
-function ssrfPinnedFetch($url, $resolvedIP = null, $timeout = 0, $maxRedirects = 5, $verifyTLS = false, $failOnError = false)
+function ssrfPinnedFetch($url, $resolvedIP = null, $timeout = 0, $maxRedirects = 5, $verifyTLS = false, $failOnError = false, $maxBytes = 0, $firstCookie = null)
 {
     // Same-origin URLs pass isSSRFSafeURL via the early-return shortcut without
     // resolving DNS, so $resolvedIP stays null. Fall back to url_get_contents()
     // to keep Docker loopback rewriting and session-cookie handling intact.
-    if (empty($resolvedIP)) {
-        return url_get_contents($url, '', $timeout, false, false, true, $verifyTLS, $failOnError);
+    if (empty($resolvedIP) && $firstCookie === null) {
+        return url_get_contents($url, '', $timeout, false, false, true, $verifyTLS, $failOnError, $maxRedirects, $maxBytes);
     }
 
     if (!function_exists('curl_init')) {
         _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : "ssrfPinnedFetch: cURL unavailable, DNS pinning disabled for {$url}");
-        return url_get_contents($url, '', $timeout, false, false, true, $verifyTLS, $failOnError);
+        return url_get_contents($url, '', $timeout, false, false, true, $verifyTLS, $failOnError, $maxRedirects);
     }
 
     $currentUrl = $url;
@@ -4888,7 +5007,7 @@ function ssrfPinnedFetch($url, $resolvedIP = null, $timeout = 0, $maxRedirects =
         $port   = (int)($parsed['port'] ?? ($scheme === 'https' ? 443 : 80));
 
         if (empty($host) || !in_array($scheme, ['http', 'https'])) {
-            _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : "ssrfPinnedFetch: invalid URL {$currentUrl}");
+            _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : 'ssrfPinnedFetch: invalid URL');
             return false;
         }
 
@@ -4900,13 +5019,32 @@ function ssrfPinnedFetch($url, $resolvedIP = null, $timeout = 0, $maxRedirects =
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $verifyTLS ? 2 : 0);
         curl_setopt($ch, CURLOPT_USERAGENT,      getSelfUserAgent());
         curl_setopt($ch, CURLOPT_HEADER,         true);
+        if ($redirectCount === 0 && !empty($firstCookie)) {
+            curl_setopt($ch, CURLOPT_COOKIE, $firstCookie);
+        }
         if ($timeout > 0) {
             curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
+        } elseif (($idleTimeout = (int) ini_get('default_socket_timeout')) > 0) {
+            // Same limit file_get_contents() applies without a timeout: give up on a
+            // connection or a transfer that stays idle that long, instead of waiting forever.
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, $idleTimeout);
+            curl_setopt($ch, CURLOPT_LOW_SPEED_LIMIT, 1);
+            curl_setopt($ch, CURLOPT_LOW_SPEED_TIME, $idleTimeout);
+        }
+        if ($maxBytes > 0) {
+            curl_setopt($ch, CURLOPT_MAXFILESIZE, $maxBytes);
+            // Older libcurl only checks MAXFILESIZE when Content-Length is available.
+            curl_setopt($ch, CURLOPT_NOPROGRESS, false);
+            curl_setopt($ch, CURLOPT_PROGRESSFUNCTION, static function ($ch, $total, $downloaded) use ($maxBytes) {
+                return $downloaded > $maxBytes ? 1 : 0;
+            });
         }
         // Pin DNS: cURL uses this map instead of resolving the hostname again,
-        // eliminating the window between isSSRFSafeURL's gethostbyname() and connect().
-        if (!empty($currentIP)) {
-            curl_setopt($ch, CURLOPT_RESOLVE, ["{$host}:{$port}:{$currentIP}"]);
+        // eliminating the window between isSSRFSafeURL()'s resolution and connect().
+        $resolveEntry = ssrfCurlResolveEntry($host, $port, $currentIP);
+        if ($resolveEntry === false || ($resolveEntry !== null && !curl_setopt($ch, CURLOPT_RESOLVE, [$resolveEntry]))) {
+            curl_close($ch);
+            return false;
         }
 
         $response   = curl_exec($ch);
@@ -4916,7 +5054,7 @@ function ssrfPinnedFetch($url, $resolvedIP = null, $timeout = 0, $maxRedirects =
         curl_close($ch);
 
         if ($response === false) {
-            _error_log(($verifyTLS || $failOnError) ? "Verified pinned request failed: {$curlError}" : "ssrfPinnedFetch: cURL error for {$currentUrl}: {$curlError}");
+            _error_log(($verifyTLS || $failOnError) ? "Verified pinned request failed: {$curlError}" : "ssrfPinnedFetch: cURL error for {$host}: {$curlError}");
             return false;
         }
 
@@ -4924,18 +5062,22 @@ function ssrfPinnedFetch($url, $resolvedIP = null, $timeout = 0, $maxRedirects =
         $body = substr($response, $headerSize);
 
         if ($httpCode >= 300 && $httpCode < 400) {
-            if ($redirectCount >= $maxRedirects) {
-                _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : "ssrfPinnedFetch: too many redirects for {$url}");
+            if (!preg_match('/^Location:\s*(.+)$/im', $responseHeaders, $m)) {
+                // url_get_contents() returned the first response body when there was no hop to follow.
+                if ($redirectCount === 0 && $firstCookie !== null && !$failOnError) {
+                    return $body;
+                }
+                _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : "ssrfPinnedFetch: redirect {$httpCode} without Location for {$host}");
                 return false;
             }
-            if (!preg_match('/^Location:\s*(.+)$/im', $responseHeaders, $m)) {
-                _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : "ssrfPinnedFetch: redirect {$httpCode} without Location for {$currentUrl}");
+            if ($redirectCount >= $maxRedirects) {
+                _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : "ssrfPinnedFetch: too many redirects for {$host}");
                 return false;
             }
 
             $redirectUrl = ssrfResolveRedirectURL($currentUrl, trim($m[1]));
             if (empty($redirectUrl)) {
-                _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : "ssrfPinnedFetch: invalid redirect Location from {$currentUrl}");
+                _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : "ssrfPinnedFetch: invalid redirect Location from {$host}");
                 return false;
             }
 
@@ -4945,12 +5087,15 @@ function ssrfPinnedFetch($url, $resolvedIP = null, $timeout = 0, $maxRedirects =
             }
             $nextIP = null;
             if (!isSSRFSafeURL($redirectUrl, $nextIP)) {
-                _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : "ssrfPinnedFetch: blocked unsafe redirect from {$currentUrl} to {$redirectUrl}");
+                _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : "ssrfPinnedFetch: blocked unsafe redirect from {$host}");
                 return false;
             }
 
             if (empty($nextIP)) {
-                return url_get_contents($redirectUrl, '', $timeout, false, false, true, $verifyTLS, $failOnError);
+                // A Docker self-request becomes localhost again. Preserve its explicit session
+                // only across consecutive site hops, never after a pinned remote hop.
+                $keepSession = empty($currentIP) && !empty($firstCookie);
+                return url_get_contents($redirectUrl, '', $timeout, false, $keepSession, true, $verifyTLS, $failOnError, $maxRedirects - $redirectCount - 1, $maxBytes, $keepSession);
             }
 
             $currentUrl = $redirectUrl;
@@ -4964,7 +5109,7 @@ function ssrfPinnedFetch($url, $resolvedIP = null, $timeout = 0, $maxRedirects =
         return $body;
     }
 
-    _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : "ssrfPinnedFetch: too many redirects for {$url}");
+    _error_log(($verifyTLS || $failOnError) ? 'Verified pinned request failed' : 'ssrfPinnedFetch: too many redirects');
     return false;
 }
 
@@ -5037,8 +5182,12 @@ function ssrfPinnedFetchToFile($url, $destPath, $resolvedIP = null, $timeout = 0
         if ($remainingTimeoutMs !== null) {
             curl_setopt($ch, CURLOPT_TIMEOUT_MS, $remainingTimeoutMs);
         }
-        if (!empty($currentIP)) {
-            curl_setopt($ch, CURLOPT_RESOLVE, ["{$host}:{$port}:{$currentIP}"]);
+        $resolveEntry = ssrfCurlResolveEntry($host, $port, $currentIP);
+        if ($resolveEntry === false || ($resolveEntry !== null && !curl_setopt($ch, CURLOPT_RESOLVE, [$resolveEntry]))) {
+            curl_close($ch);
+            fclose($fp);
+            @unlink($destPath);
+            return false;
         }
 
         curl_exec($ch);

@@ -13,9 +13,27 @@ function gethostbyname($host)
     return $addresses[$host] ?? \gethostbyname($host);
 }
 
+// isSSRFSafeURL() checks every A/AAAA address: answer the fixture names from the map above only.
+function gethostbynamel($host)
+{
+    $address = gethostbyname($host);
+    return $address === $host ? \gethostbynamel($host) : [$address];
+}
+
+function socket_addrinfo_lookup($host)
+{
+    // Resolve only the fixture's numeric address when the sockets extension is loaded.
+    return \socket_addrinfo_lookup(gethostbyname($host));
+}
+
+function dns_get_record($host, $type)
+{
+    return gethostbyname($host) === $host ? \dns_get_record($host, $type) : [];
+}
+
 // Loads the production SSRF helpers into this namespace: other tests define global isSSRFSafeURL() stubs.
 $ssrfSource = str_replace("\r\n", "\n", file_get_contents(dirname(__DIR__, 2) . '/objects/functions.php'));
-foreach (['isPrivateOrLoopbackIP', 'isLoopbackIP', 'isSSRFBlockedSpecialPurposeIP', 'ssrfExtractEmbeddedIPv4', 'isSSRFSafeURL'] as $ssrfFunctionName) {
+foreach (['isPrivateOrLoopbackIP', 'isLoopbackIP', 'isSSRFBlockedSpecialPurposeIP', 'ssrfExtractEmbeddedIPv4', 'ssrfResolveHostAddresses', 'isSSRFSafeURL'] as $ssrfFunctionName) {
     if (!function_exists(__NAMESPACE__ . '\\' . $ssrfFunctionName)) {
         if (!preg_match('/\nfunction ' . $ssrfFunctionName . '\(.*?\n}\n/s', $ssrfSource, $ssrfMatch)) {
             // A missing helper is reported by the assertions below, not as a load error.
