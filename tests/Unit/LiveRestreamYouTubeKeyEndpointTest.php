@@ -18,6 +18,15 @@ class Fixture
     public static $provider;
     public static $logs;
     public static $statuses;
+    public static $historyUsersId;
+    public static $historyKey;
+    public static $streamTitle;
+}
+class LiveTransmitionHistory
+{
+    public function __construct($id) {}
+    public function getUsers_id() { return Fixture::$historyUsersId; }
+    public function getKey() { return Fixture::$historyKey; }
 }
 class AVideoLog
 {
@@ -25,10 +34,15 @@ class AVideoLog
 }
 class LiveTransmition
 {
+    public static function keyExists($key)
+    {
+        return ['users_id' => 5, 'title' => Fixture::$streamTitle ?: 'Fixture', 'stream_title_is_custom' => !empty(Fixture::$streamTitle)];
+    }
     public static function getFromDbByUser($user) { return ['title' => 'Fixture', 'description' => '', 'users_id' => $user, 'live_servers_id' => 1]; }
 }
 class Live
 {
+    public static function getBroadcastTitleHTML($key, $row) { return $row['title']; }
     public static function getPosterThumbsImage($user, $server) { return 'https://example.test/poster.jpg'; }
 }
 class ObjectYPT
@@ -70,6 +84,9 @@ class LiveRestreamYouTubeKeyEndpointTest extends TestCase
         Fixture::$posts = Fixture::$saves = Fixture::$statuses = [];
         Fixture::$provider = 'youtube';
         Fixture::$logs = [];
+        Fixture::$historyUsersId = 5;
+        Fixture::$historyKey = 'abc-2';
+        Fixture::$streamTitle = '';
         Fixture::$answer = json_encode(['error' => false, 'broadcast_id' => 'oldVideo123', 'stream_key' => 'FAKE_KEY', 'reused_broadcast' => true, 'broadcast_status_check_supported' => true]);
         if (!\function_exists(__NAMESPACE__ . '\\invokeOAuthEndpoint')) {
             $endpointSource = str_replace("\r\n", "\n", file_get_contents(dirname(__DIR__, 2) . '/plugin/Live/view/Live_restreams/getLiveKey.json.php'));
@@ -105,6 +122,35 @@ class LiveRestreamYouTubeKeyEndpointTest extends TestCase
         Fixture::$posts = [];
         $this->runRequest(['liveTransmitionHistory_id' => 124, 'reuseBroadcast' => 1]);
         $this->assertArrayNotHasKey('reuse_broadcast_id', Fixture::$posts[0][1]);
+    }
+
+    public function testStreamWithItsOwnTitleSendsItAsPlainTextOnlyForTheOwnersHistory(): void
+    {
+        Fixture::$historyKey = 'abc';
+        $this->runRequest(['liveTransmitionHistory_id' => 123]);
+        $this->assertSame('Fixture', Fixture::$posts[0][1]['title']);
+
+        Fixture::$posts = [];
+        Fixture::$historyKey = 'abc-2';
+        $this->runRequest(['liveTransmitionHistory_id' => 123]);
+        $this->assertSame('Fixture', Fixture::$posts[0][1]['title']);
+
+        Fixture::$posts = [];
+        Fixture::$streamTitle = 'Dance &amp; Music';
+        $this->runRequest(['liveTransmitionHistory_id' => 123]);
+        $this->assertSame('Dance & Music', Fixture::$posts[0][1]['title']);
+
+        // a history row of another user never changes the title
+        Fixture::$posts = [];
+        Fixture::$historyUsersId = 6;
+        $this->runRequest(['liveTransmitionHistory_id' => 123]);
+        $this->assertSame('Fixture', Fixture::$posts[0][1]['title']);
+
+        // without a history id the stream is unknown: default title
+        Fixture::$posts = [];
+        Fixture::$historyUsersId = 5;
+        $this->runRequest([]);
+        $this->assertSame('Fixture', Fixture::$posts[0][1]['title']);
     }
 
     public function testManualStartAndOlderBrokerKeepTheirPreviousContract(): void

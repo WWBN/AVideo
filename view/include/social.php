@@ -1,6 +1,7 @@
 <?php
 global $socialAdded, $global;
 $titleSocial = @$title;
+$liveShareTitle = null;
 $urlShort = @$url;
 
 if (empty($video['id']) && !empty(getVideos_id())) {
@@ -19,12 +20,13 @@ if (!empty($video['id'])) {
 
 if(empty($urlShort)){
     $live = isLive();
-    if(!empty($live)){
+    if (!empty($live['key'])) {
         $livet = LiveTransmition::getFromRequest();
-        $titleSocial = $livet['title'];
-        $urlShort = Live::getLinkToLiveFromUsers_idAndLiveServer($livet['users_id'], $livet['live_servers_id'], $livet['live_index'], $live['live_schedule'] );
+        $liveShareTitle = Live::getTitleTextFromKey($live['key'], $livet['title']);
+        $url = $urlShort = Live::getLinkToLiveFromUsers_idAndLiveServer($livet['users_id'], $live['live_servers_id'], $live['live_index'], $live['live_schedule']);
     }
-    //var_dump($livet['users_id'], $livet['live_servers_id'], $livet['live_index'], $live['live_schedule'] , $urlShort, $titleSocial,  $live, $livet, debug_backtrace());exit;
+} elseif (empty($video['id']) && is_string($titleSocial) && str_contains($titleSocial, '&zwnj;') && class_exists('Live')) {
+    $liveShareTitle = Live::getTitleTextFromHTML($titleSocial);
 }
 if(empty($urlShort)){
     echo '<!-- could not create social URL -->';
@@ -34,8 +36,7 @@ if (empty($advancedCustom)) {
     $advancedCustom = AVideoPlugin::getObjectData("CustomizeAdvanced");
 }
 
-$titleSocial = getSEOTitle($titleSocial);
-$titleSocial = str_replace('#', '', $titleSocial);
+$titleSocial = $liveShareTitle === null ? str_replace('#', '', getSEOTitle($titleSocial)) : rawurlencode($liveShareTitle);
 //$originalURL = $urlSocial;
 $urlSocial = urlencode($url);
 //set the $urlSocial and the $titleSocial before include this

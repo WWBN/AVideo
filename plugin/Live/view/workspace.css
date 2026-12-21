@@ -55,3 +55,179 @@
         padding: 10px 8px;
     }
 }
+
+/* Individual Stream Titles (plugin/Live/tabs/tabStreamTitles.php, view/streamTitles.js) */
+.liveStreamTitles {
+    --live-stream-titles-border: rgba(128, 128, 128, 0.25);
+    --live-stream-titles-live: #d9534f;
+    --live-stream-titles-saved: rgba(92, 184, 92, 0.22);
+}
+
+.liveStreamTitles-help {
+    margin-top: 0;
+}
+
+.liveStreamTitles-list {
+    margin: 0;
+}
+
+.liveStreamTitles-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    border: 1px solid var(--live-stream-titles-border);
+    border-radius: 8px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.4s ease;
+    animation: liveStreamTitlesIn 0.35s ease both;
+}
+
+.liveStreamTitles-item + .liveStreamTitles-item {
+    margin-top: 8px;
+}
+
+.liveStreamTitles-item:nth-child(2) { animation-delay: 0.05s; }
+.liveStreamTitles-item:nth-child(3) { animation-delay: 0.1s; }
+.liveStreamTitles-item:nth-child(4) { animation-delay: 0.15s; }
+.liveStreamTitles-item:nth-child(n+5) { animation-delay: 0.2s; }
+
+.liveStreamTitles-item.is-live {
+    box-shadow: inset 3px 0 0 var(--live-stream-titles-live);
+}
+
+.liveStreamTitles-item.is-editing {
+    border-color: currentColor;
+}
+
+.liveStreamTitles-item.is-saved {
+    background-color: var(--live-stream-titles-saved);
+}
+
+.liveStreamTitles-thumb {
+    position: relative;
+    flex: 0 0 112px;
+    width: 112px;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 6px;
+    background-color: var(--live-stream-titles-border);
+}
+
+.liveStreamTitles-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.3s ease;
+}
+
+.liveStreamTitles-thumb img.is-broken {
+    visibility: hidden;
+}
+
+.liveStreamTitles-thumb:hover img,
+.liveStreamTitles-thumb:focus-visible img {
+    transform: scale(1.06);
+}
+
+.liveStreamTitles-item.is-live .liveStreamTitles-thumb::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--live-stream-titles-live);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+    animation: liveStreamTitlesPulse 1.6s ease-in-out infinite;
+}
+
+.liveStreamTitles-body {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.liveStreamTitles-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+.liveStreamTitles-label,
+.liveStreamTitles-hint {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.liveStreamTitles-view {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.liveStreamTitles-textWrap {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.liveStreamTitles-text {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.liveStreamTitles-item.is-custom .liveStreamTitles-text {
+    font-weight: 600;
+}
+
+.liveStreamTitles-state {
+    display: block;
+}
+
+.liveStreamTitles-actions {
+    flex: 0 0 auto;
+    display: flex;
+}
+
+@keyframes liveStreamTitlesIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes liveStreamTitlesPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+@media (max-width: 479px) {
+    .liveStreamTitles-item {
+        align-items: flex-start;
+        gap: 8px;
+        padding: 8px;
+    }
+
+    .liveStreamTitles-thumb {
+        flex-basis: 80px;
+        width: 80px;
+    }
+
+    .liveStreamTitles-view {
+        flex-wrap: wrap;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .liveStreamTitles-item,
+    .liveStreamTitles-item.is-live .liveStreamTitles-thumb::after {
+        animation: none;
+    }
+
+    .liveStreamTitles-item,
+    .liveStreamTitles-thumb img {
+        transition: none;
+    }
+}

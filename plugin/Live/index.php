@@ -122,6 +122,9 @@ $global['doNotLoadPlayer'] = 1;
 
 $_page = new Page(array('Live'));
 $_page->setExtraStyles(array('plugin/Live/view/workspace.css'));
+if (!empty(AVideoPlugin::getDataObject('Live')->allowMultipleLivesPerUser) && LiveStreamTitle::isTableInstalled()) {
+    $_page->setExtraScripts(array('plugin/Live/view/streamTitles.js'));
+}
 include $global['systemRootPath'] . 'view/bootstrap/fileinput.php';
 ?>
 <div class="container-fluid">

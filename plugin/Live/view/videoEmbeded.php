@@ -14,7 +14,7 @@ if (!empty($_GET['c'])) {
 $customizedAdvanced = AVideoPlugin::getObjectDataIfEnabled('CustomizeAdvanced');
 
 $livet = LiveTransmition::getFromRequest();
-setLiveKey($livet['key'], Live::getLiveServersIdRequest(), @$_REQUEST['live_index']);
+$embedLiveKey = setLiveKey($livet['key'], Live::getLiveServersIdRequest(), @$_REQUEST['live_index']);
 
 Live::checkIfPasswordIsGood($livet['key']);
 
@@ -27,6 +27,8 @@ if(empty($livet['live_schedule'])){
 if (!$lt->userCanSeeTransmition()) {
     forbiddenPage("You are not allowed see this streaming");
 }
+// the stream of the requested live_index, not the latest one of the user
+$liveTitle = htmlspecialchars(Live::getTitleTextFromKey(!empty($embedLiveKey['key']) ? $embedLiveKey['key'] : $livet['key'], (string) @$livet['title']), ENT_QUOTES, 'UTF-8');
 $uuid = LiveTransmition::keyNameFix($livet['key']);
 $p = AVideoPlugin::loadPlugin("Live");
 $objSecure = AVideoPlugin::loadPluginIfEnabled('SecureVideosDirectory');

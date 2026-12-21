@@ -176,6 +176,7 @@ if (User::canStream()) {
             success: function(response) {
                 //console.log('getStatsMenu processLiveStats', response);
                 processLiveStats(response);
+                updateLiveTitlesFromServerStats(response);
                 if (avideoSocketIsActive()) {
                     //console.log('getStatsMenu: Socket is enabled we will not process ajax result');
                     return false;
@@ -186,6 +187,52 @@ if (User::canStream()) {
                         getStatsMenu(true);
                     }, timeOut);
                 }
+            }
+        });
+    }
+
+    /*
+     * The title of a live can change while it is on (Live panel, Individual Stream Titles).
+     * processApplication() never touches a card that is already on the page, so the title is
+     * refreshed here, and only from this server response: socket peers can send live callbacks too.
+     */
+    function updateLiveTitlesFromServerStats(response) {
+        var applications = [];
+        if (response && Array.isArray(response.applications)) {
+            applications = applications.concat(response.applications);
+        }
+        var count = 0;
+        while (response && typeof response[count] !== 'undefined') {
+            if (Array.isArray(response[count].applications)) {
+                applications = applications.concat(response[count].applications);
+            }
+            count++;
+        }
+        applications.forEach(function(application) {
+            if (!application || typeof application.className !== 'string' || typeof application.htmlExtra !== 'string') {
+                return;
+            }
+            // inert document: nothing in the card loads or runs
+            var inertDocument = document.implementation.createHTMLDocument('');
+            var newTitle = $(inertDocument.body).append($.parseHTML(application.htmlExtra, inertDocument)).find('.title').first();
+            if (!newTitle.length) {
+                return;
+            }
+            var newTitleHTML = newTitle.html();
+            $(document.getElementsByClassName(application.className)).find('.title').each(function() {
+                if ($(this).html() !== newTitleHTML) {
+                    $(this).html(newTitleHTML);
+                }
+            });
+            if (typeof application.href === 'string') {
+                var href = application.href.split('#')[0].replace(/\/+$/, '');
+                var text = $('<div></div>').html(newTitleHTML).text().replace(/\u200C/g, '').replace(/\s+/g, ' ').trim();
+                $('[data-live-title-link]').each(function() {
+                    var link = String($(this).attr('data-live-title-link') || '').split('#')[0].replace(/\/+$/, '');
+                    if (link && link === href && text && $(this).text() !== text) {
+                        $(this).text(text);
+                    }
+                });
             }
         });
     }

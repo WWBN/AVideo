@@ -165,7 +165,7 @@ if (!empty($_GET['p'])) {
         } elseif (!empty($_GET['p']) && $_GET['p'] === $user->getPassword()) {
             _error_log("NGINX ON Publish get LiveTransmitionHistory");
             $lth = new LiveTransmitionHistory();
-            $lth->setTitle($obj->row['title']);
+            $lth->setTitle(Live::getBroadcastTitleHTML($_POST['name'], $obj->row));
             $lth->setDescription($obj->row['description']);
             $lth->setKey($_POST['name']);
             $lth->setDomain(@$_REQUEST['domain']);
@@ -201,7 +201,9 @@ if (!empty($_GET['p'])) {
         _error_log("NGINX ON Publish pre-authorization found, processing...");
 
         // Check if key matches
-        $obj->row = LiveTransmition::keyExists($streamKey);
+        // The authorization cache uses the base key. History needs the published index.
+        $publishedKey = LiveStreamTitle::getCustomizableIndexFromKey($_POST['name']) !== '' ? $_POST['name'] : $streamKey;
+        $obj->row = LiveTransmition::keyExists($publishedKey);
 
         if (!empty($obj->row) && $obj->row['users_id'] == $preAuth['users_id']) {
             _error_log("NGINX ON Publish pre-authorization valid for user: {$preAuth['users_id']}");
@@ -216,9 +218,9 @@ if (!empty($_GET['p'])) {
                 // Valid authorization - create LiveTransmitionHistory
                 _error_log("NGINX ON Publish creating LiveTransmitionHistory from pre-auth");
                 $lth = new LiveTransmitionHistory();
-                $lth->setTitle($obj->row['title']);
+                $lth->setTitle(Live::getBroadcastTitleHTML($publishedKey, $obj->row));
                 $lth->setDescription($obj->row['description']);
-                $lth->setKey($streamKey);
+                $lth->setKey($publishedKey);
                 $lth->setDomain(@$_REQUEST['domain']);
                 $lth->setUsers_id($user->getBdId());
                 $lth->setLive_servers_id($live_servers_id);

@@ -3406,6 +3406,13 @@ class API extends PluginAbstract
             $rows = LiveTransmitionHistory::getActiveLiveFromUser($parameters['users_id'], '', '', 100);
 
             foreach ($rows as $value) {
+                // An active row can predate a change of the default title.
+                if (LiveStreamTitle::getOrdinaryIndexFromKey($value['key']) !== '') {
+                    $current = LiveTransmition::keyExists($value['key'], false);
+                    if ($current && (int) $current['users_id'] === (int) $value['users_id']) {
+                        $value['title'] = Live::getBroadcastTitleHTML($value['key'], $current);
+                    }
+                }
                 $value['live_transmitions_history_id'] = $value['id'];
                 $value['joinURL'] = LiveTransmitionHistory::getLinkToLive($value['id']);
                 $value['isPrivate'] = LiveTransmitionHistory::isPrivate($value['id']);

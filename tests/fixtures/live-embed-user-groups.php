@@ -133,6 +133,7 @@ class Live {
     public static function getLiveServersIdRequest() { return 0; }
     public static function checkIfPasswordIsGood($key) { State::$events[] = "password"; }
     public static function getRegularPosterImage(...$arguments) { return "poster.jpg"; }
+    public static function getTitleTextFromKey($key, $title = "") { return (string) $title; }
     public static function getLiveTransmitionObjectFromKey($key) {
         $row = State::$rows[$key] ?? null;
         if (!$row) { return false; }

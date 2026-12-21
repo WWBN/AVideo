@@ -82,8 +82,20 @@ if (AVideoPlugin::isEnabledByName('WebRTC')) {
                         <div class="col-sm-6">
 
                             <div class="form-group" id="LiveTitleField">
-                                <label for="title"><?php echo __("Title"); ?>:</label>
-                                <input type="text" class="form-control" id="title" value="<?php echo $trasnmition['title'] ?>">
+                                <?php
+                                if (!empty($objLive->allowMultipleLivesPerUser) && LiveStreamTitle::isTableInstalled()) {
+                                ?>
+                                    <label for="title"><?php echo __("Default title"); ?>:</label>
+                                    <input type="text" class="form-control" id="title" value="<?php echo $trasnmition['title'] ?>" aria-describedby="LiveTitleFieldHelp">
+                                    <small class="help-block" id="LiveTitleFieldHelp"><?php echo __("Used by every stream that has no title of its own (see Individual Stream Titles)."); ?></small>
+                                <?php
+                                } else {
+                                ?>
+                                    <label for="title"><?php echo __("Title"); ?>:</label>
+                                    <input type="text" class="form-control" id="title" value="<?php echo $trasnmition['title'] ?>">
+                                <?php
+                                }
+                                ?>
                             </div>
                             <div class="form-group" id="LivePasswordProtect">
                                 <label for="password_livestream"><?php echo __("Password Protect"); ?>:</label>
@@ -191,6 +203,9 @@ if (AVideoPlugin::isEnabledByName('WebRTC')) {
                     <button type="button" class="btn btn-success btn-block btnSaveStream" id="btnSaveStream"><i class="fas fa-save"></i> <?php echo __("Save Stream Settings"); ?></button>
                 </div>
             </div>
+            <?php
+            include $global['systemRootPath'] . 'plugin/Live/tabs/tabStreamTitles.php';
+            ?>
         </div>
         <div id="tabUserGroups" class="tab-pane fade">
 

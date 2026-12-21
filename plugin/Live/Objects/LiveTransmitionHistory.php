@@ -551,7 +551,7 @@ class LiveTransmitionHistory extends ObjectYPT
             }
         }
         // ORDER BY also uses $key — bind it as a parameter to prevent injection.
-        $sql .= " ORDER BY (lth.`key` = ?) DESC, lth.created DESC LIMIT 1";
+        $sql .= " ORDER BY (CAST(lth.`key` AS BINARY) = ?) DESC, lth.created DESC LIMIT 1";
         $formats .= 's';
         $values[] = (string) $key;
 
@@ -726,7 +726,7 @@ class LiveTransmitionHistory extends ObjectYPT
             $bindFormats = 's';
             $bindValues = [$key . '%'];
         }else{
-            $sql .= " `key` = ? ";
+            $sql .= " CAST(`key` AS BINARY) = ? ";
             $bindFormats = 's';
             $bindValues = [$key];
         }
@@ -941,7 +941,7 @@ class LiveTransmitionHistory extends ObjectYPT
                 if ($activeLive['key'] == $this->key) {
                     //_error_log("LiveTransmitionHistory::save: active live found $this->key, $this->live_servers_id " . json_encode($activeLive));
                     foreach ($activeLive as $key => $value) {
-                        if (empty($this->$key)) {
+                        if (empty($this->$key) && !($key === 'title' && $this->title === '0')) {
                             @$this->$key = $value;
                             //$this->properties[$key] = $value;
                         }

@@ -88,6 +88,18 @@ if (empty($parametersJson) || empty($parametersJson->{'restream.ypt.me'})) {
     // Sent by restreamer.json.php (getLiveKeyBroadcastReuseQuery()); older restreamers do not
     // send it and keep getting a new broadcast every time.
     $liveTransmitionHistory_id = intval($_REQUEST['liveTransmitionHistory_id'] ?? 0);
+    if ($liveTransmitionHistory_id > 0) {
+        // Resolve only a stream that still belongs to the destination owner.
+        $restreamHistory = new LiveTransmitionHistory($liveTransmitionHistory_id);
+        if ((int) $restreamHistory->getUsers_id() === (int) $Live_restreams->getUsers_id()) {
+            $historyKey = $restreamHistory->getKey();
+            $stream = LiveTransmition::keyExists($historyKey);
+            if ($stream && (int) $stream['users_id'] === (int) $Live_restreams->getUsers_id()) {
+                // sent to YouTube/Facebook as plain text
+                $array['title'] = html_entity_decode(Live::getBroadcastTitleHTML($historyKey, $stream), ENT_QUOTES, 'UTF-8');
+            }
+        }
+    }
     $checkBroadcast = isset($_REQUEST['checkYouTubeBroadcast']);
     if ($checkBroadcast) {
         $broadcastId = $_REQUEST['checkYouTubeBroadcast'];

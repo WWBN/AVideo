@@ -3,6 +3,7 @@
 require_once dirname(__FILE__) . '/../../../videos/configuration.php';
 require_once dirname(__FILE__) . '/../../../objects/bootGrid.php';
 require_once dirname(__FILE__) . '/../../../objects/user.php';
+require_once dirname(__FILE__) . '/LiveStreamTitle.php';
 
 class LiveTransmition extends ObjectYPT {
 
@@ -141,7 +142,8 @@ class LiveTransmition extends ObjectYPT {
         return true;
     }
 
-    public static function getFromDbByUser($user_id, $refreshCache = false, $allowOnlineIndex = false) {
+    // Metadata edits must not calculate the next index: that polls stats and can finish streams.
+    public static function getSettingsByUser($user_id, $refreshCache = false) {
         global $global;
         if (!self::isTableInstalled(static::getTableName())) {
             _error_log("Save error, table " . static::getTableName() . " does not exists", AVideoLog::$ERROR);
@@ -152,6 +154,11 @@ class LiveTransmition extends ObjectYPT {
         $res = sqlDAL::readSql($sql, "i", [$user_id], $refreshCache);
         $data = sqlDAL::fetchAssoc($res);
         sqlDAL::close($res);
+        return $data ?: false;
+    }
+
+    public static function getFromDbByUser($user_id, $refreshCache = false, $allowOnlineIndex = false) {
+        $data = self::getSettingsByUser($user_id, $refreshCache);
         if (!empty($data)) {
             $latest = LiveTransmitionHistory::getLatest($data['key']);
             if(!empty($latest)){
@@ -295,6 +302,7 @@ class LiveTransmition extends ObjectYPT {
         if (Live::isAdaptiveTransmition($key)) {
             return false;
         }
+        $keyWithIndex = $key;
         $key = Live::cleanUpKey($key);
         // Security: parameterized query to prevent SQL injection via stream key.
         $sql = "SELECT u.*, lt.*, lt.password as live_password FROM " . static::getTableName() . " lt "
@@ -320,10 +328,20 @@ class LiveTransmition extends ObjectYPT {
                 if (!isset($row['live_servers_id'])) {
                     $row['live_servers_id'] = Live::getLiveServersIdRequest();
                 }
+                // one user, several simultaneous streams: each <key>-<index> may have its own title
+                // (on_publish, history, recordings and the live lists all read it from here)
+                $row['default_title'] = $row['title'];
+                $row['stream_title_is_custom'] = 0;
+                $streamTitle = LiveStreamTitle::getCustomTitleHTMLFromKey($row['users_id'], $keyWithIndex);
+                if ($streamTitle !== '') {
+                    $row['title'] = $streamTitle;
+                    $row['stream_title_is_custom'] = 1;
+                }
                 if(AVideoPlugin::isEnabledByName('PlayLists')){
                     $ps = Playlists_schedules::iskeyPlayListScheduled($key);
                     if(!empty($ps)){
-                        $row['title'] = Playlists_schedules::getDynamicTitle($row['title']);
+                        $row['title'] = Playlists_schedules::getDynamicTitle($row['default_title']);
+                        $row['stream_title_is_custom'] = 0;
                     }
                 }
                 if(AVideoPlugin::isEnabledByName('Rebroadcaster')){
@@ -331,6 +349,7 @@ class LiveTransmition extends ObjectYPT {
                     if(!empty($rb) && !empty($rb['videos_id'])){
                         $video = new Video('', '', $rb['videos_id']);
                         $row['title'] = $video->getTitle();
+                        $row['stream_title_is_custom'] = 0;
                     }
                 }
             }

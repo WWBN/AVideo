@@ -42,11 +42,13 @@ function getMetaTagsContentVideoType($sourceFileURL)
     return "video/mp4";
 }
 
-function generateMetaTags($videoType, $modifiedDate, $createdDate, $title, $description, $pageURL, $pageURLEmbed,  $duration_in_seconds, $sourceFileURL, $imgPath, $imgURL, $extraMetatags = array(), $canonicalURL='')
+function generateMetaTags($videoType, $modifiedDate, $createdDate, $title, $description, $pageURL, $pageURLEmbed,  $duration_in_seconds, $sourceFileURL, $imgPath, $imgURL, $extraMetatags = array(), $canonicalURL='', $plainLiveTitle = false)
 {
     global $global, $config, $advancedCustom;
     $ogType = determineOgType($videoType);
-    $title = str_replace('"', '', $title);
+    if (!$plainLiveTitle) {
+        $title = str_replace('"', '', $title);
+    }
     $description = str_replace('"', '', $description);
     if (empty($customizePluginDescription)) {
         if (AVideoPlugin::isEnabledByName('Customize')) {
@@ -110,8 +112,8 @@ function generateMetaTags($videoType, $modifiedDate, $createdDate, $title, $desc
     }
 
     $metaTags[] = "<meta property='og:type' content='{$ogType}' />";
-    if ($title) {
-        $title = getSEOTitle(html2plainText($title));
+    if ($title || ($plainLiveTitle && $title === '0')) {
+        $title = $plainLiveTitle ? htmlspecialchars($title, ENT_QUOTES, 'UTF-8') : getSEOTitle(html2plainText($title));
         $metaTags[] = "<meta property=\"og:title\" content=\"{$title}\" />";
         $metaTags[] = "<meta name=\"twitter:title\" content=\"{$title}\"/>";
     }
@@ -420,16 +422,12 @@ function getOpenGraphLive()
     $users_id = $liveT['users_id'];
     $poster = Live::getRegularPosterImage($users_id, $isLive['live_servers_id'], $isLive['live_schedule'], 0);
     $liveStreamObject = new LiveStreamObject($isLive['cleanKey'], $isLive['live_servers_id'], $isLive['live_index'], 0);
-    echo PHP_EOL . "<!-- OpenGraph Live users_id={$users_id} ".json_encode($isLive)." -->" . PHP_EOL;
     $videoType = '';
     $modifiedDate = '';
     $createdDate = '';
-    $title = $liveT['title'];
-    if(empty($title)){
-        Live::getTitleFromUsers_Id($users_id);
-    }
-
-    if(empty($title)){
+    // the stream of this page (several simultaneous lives of one user can each have their own title)
+    $title = Live::getTitleTextFromKey(empty($isLive['key']) ? $isLive['cleanKey'] : $isLive['key'], $liveT['title']);
+    if ($title === '') {
         echo PHP_EOL . "<!-- OpenGraph title is empty -->" . PHP_EOL;
     }
 
@@ -442,5 +440,5 @@ function getOpenGraphLive()
     $imgPath = $global['systemRootPath'] . $poster;
     $extraMetatags = array();
     //var_dump(debug_backtrace());
-    return  generateMetaTags($videoType, $modifiedDate, $createdDate, $title, $description, $pageURL, $pageURLEmbed,  $duration_in_seconds, $sourceFileURL, $imgPath, $imgURL, $extraMetatags);
+    return generateMetaTags($videoType, $modifiedDate, $createdDate, $title, $description, $pageURL, $pageURLEmbed, $duration_in_seconds, $sourceFileURL, $imgPath, $imgURL, $extraMetatags, '', true);
 }

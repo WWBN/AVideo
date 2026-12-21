@@ -30,7 +30,11 @@ if (!empty($_GET['c'])) {
 
 $livet = LiveTransmition::getFromRequest();
 //var_dump($livet, $_REQUEST);exit;
-setLiveKey($livet['key'], Live::getLiveServersIdRequest(), @$_REQUEST['live_index']);
+$playerLiveKey = setLiveKey($livet['key'], Live::getLiveServersIdRequest(), @$_REQUEST['live_index']);
+// The stream the player plays (the index of the URL). $livet['key_with_index'] comes from the latest
+// history row of the user, so with several simultaneous lives it can be another stream (it showed the
+// title of live 1 on the page of live 4).
+$playerStreamKey = !empty($playerLiveKey['key']) ? $playerLiveKey['key'] : $livet['key_with_index'];
 Live::checkIfPasswordIsGood($livet['key']);
 
 if (empty($livet['live_schedule'])) {
@@ -56,8 +60,8 @@ $u = new User(0, $_GET['u'], false);
 $user_id = $u->getBdId();
 $video['users_id'] = $user_id;
 
-$liveTitle = Live::getTitleFromKey($livet['key_with_index'], $livet['title']);
-$liveDescription = Live::getDescriptionFromKey($livet['key_with_index'], $livet['description']);
+$liveTitle = Live::getTitleFromKey($playerStreamKey, $livet['title']);
+$liveDescription = Live::getDescriptionFromKey($playerStreamKey, $livet['description']);
 $liveImg = User::getPhoto($user_id);
 $liveUrl = Live::getLinkToLiveFromUsers_id($user_id);
 
@@ -116,7 +120,10 @@ if (isHTMLEmpty($sideAd)) {
 }
 // to fix the unfinished lives
 $liveInfo = Live::getInfo($livet['key'], Live::getLiveServersIdRequest());
-$_page = new Page(array('Live'));
+// plain text first: safeString() (in getSEOTitle()) deletes an escaped &amp; instead of decoding it
+$livePageTitle = Live::getTitleTextFromHTML($liveTitle);
+$liveTitleLink = Live::getLinkToLiveFromUsers_idAndLiveServer($user_id, $playerLiveKey['live_servers_id'] ?? Live::getLiveServersIdRequest(), $playerLiveKey['live_index'] ?? '', intval(@$_REQUEST['live_schedule']));
+$_page = new Page(array($livePageTitle === '' ? 'Live' : htmlspecialchars($livePageTitle, ENT_QUOTES, 'UTF-8')));
 $_page->setExtraScripts(
     array(
         'view/js/webui-popover/jquery.webui-popover.min.js',
@@ -193,7 +200,7 @@ if (!empty($advancedCustomUser->showChannelBannerOnModeYoutube)) {
                     <?php } else { ?>
                         <i class="fas fa-video"></i>
                     <?php } ?>
-                    <span class="title_liveKey_<?php echo htmlspecialchars($livet['key'], ENT_QUOTES, 'UTF-8') ?>"><?php echo getSEOTitle($liveTitle); ?></span>
+                    <span data-live-title-link="<?php echo htmlspecialchars((string) $liveTitleLink, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($livePageTitle, ENT_QUOTES, 'UTF-8'); ?></span>
                     <small class="text-muted"><?php echo $liveInfo['displayTime']; ?></small>
                 </h1>
             <?php
@@ -202,7 +209,7 @@ if (!empty($advancedCustomUser->showChannelBannerOnModeYoutube)) {
                 include $global['systemRootPath'] . 'view/include/videoDetailsShareButton.php';
             }
             echo AVideoPlugin::getWatchActionButton(0);
-            Live::getLiveControls($livet['key_with_index'], $livet['live_servers_id']);
+            Live::getLiveControls($playerStreamKey, !empty($playerLiveKey['live_servers_id']) ? $playerLiveKey['live_servers_id'] : $livet['live_servers_id']);
             $videoDetails['actions'] = _ob_get_clean();
 
             $link = Live::getLinkToLiveFromUsers_id($user_id);

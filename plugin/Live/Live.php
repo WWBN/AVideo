@@ -90,7 +90,7 @@ class Live extends PluginAbstract
 
     public function getPluginVersion()
     {
-        return "15.3";
+        return "15.5";
     }
 
     public function getLivePanel()
@@ -392,10 +392,12 @@ class Live extends PluginAbstract
             $class,
         ];
 
-        $newContent = str_replace($search, $replace, $global['getLiveApplicationModelArray']['content']);
-        $newContentExtra = str_replace($search, $replace, $global['getLiveApplicationModelArray']['contentExtra']);
-        $newContentExtraVideoPage = str_replace($search, $replace, $global['getLiveApplicationModelArray']['contentExtraVideoPage']);
-        $newContentVideoListItem = str_replace($search, $replace, $global['getLiveApplicationModelArray']['contentListem']);
+        // Do not expand template placeholders that occur in a title or another replacement.
+        $fields = array_combine($search, $replace);
+        $newContent = strtr($global['getLiveApplicationModelArray']['content'], $fields);
+        $newContentExtra = strtr($global['getLiveApplicationModelArray']['contentExtra'], $fields);
+        $newContentExtraVideoPage = strtr($global['getLiveApplicationModelArray']['contentExtraVideoPage'], $fields);
+        $newContentVideoListItem = strtr($global['getLiveApplicationModelArray']['contentListem'], $fields);
 
         $hasPPVLive = false;
         if (AVideoPlugin::isEnabledByName('PayPerViewLive')) {
@@ -2052,7 +2054,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
                     $row = LiveTransmition::keyExists($live['key']);
                     if (!empty($row)) {
                         $lth = new LiveTransmitionHistory();
-                        $lth->setTitle($row['title']);
+                        $lth->setTitle(self::getBroadcastTitleHTML($live['key'], $row));
                         $lth->setDescription($row['description']);
                         $lth->setKey($live['key']);
                         $lth->setUsers_id($row['users_id']);
@@ -2713,6 +2715,25 @@ Click <a href=\"{link}\">here</a> to join our live.";
         return $description;
     }
 
+    /**
+     * Undecorated, HTML-escaped title for history and consumers of a keyExists() row. No "(index)":
+     * every single-stream user publishes on <key>-1, and recordings/restreams always got the plain title.
+     */
+    public static function getBroadcastTitleHTML($key, $row)
+    {
+        $title = (string) ($row['title'] ?? '');
+        if (!empty($row['scheduled']) || !empty($row['stream_title_is_custom'])) {
+            return $title;
+        }
+        if (LiveStreamTitle::getOrdinaryIndexFromKey($key) === '' && $key !== ($row['key'] ?? '')) {
+            return $title;
+        }
+        if (!self::hasVisibleTitleText($title)) {
+            $title = self::getChannelTitleFromLiveRow($row);
+        }
+        return $title;
+    }
+
     static function getTitleFromKey($key, $title = '')
     {
         if (empty($key)) {
@@ -2735,12 +2756,26 @@ Click <a href=\"{link}\">here</a> to join our live.";
                 return $video->getTitle();
             }
         }
-        if (empty($title)) {
+        $Char = "&zwnj;";
+        $isCustomStreamTitle = !empty($row['stream_title_is_custom']);
+        // History can contain an earlier title or an already numbered default.
+        if (empty($row['scheduled']) && LiveStreamTitle::getOrdinaryIndexFromKey($key) !== '') {
             $title = $row['title'];
         }
-        $Char = "&zwnj;";
-        if (str_contains($title, $Char)) {
-            return $title;
+        if (!$isCustomStreamTitle && is_string($title) && str_contains($title, $Char)) {
+            // already decorated by a previous call
+            if (self::hasVisibleTitleText(preg_replace('/<small\b[^>]*>.*?<\/small>/is', '', $title))) {
+                return $title;
+            }
+            $title = '';
+        }
+        // priority: the title of this stream (Individual Stream Titles), the title given by the caller
+        // (usually the default one), the default title, the channel name
+        if ($isCustomStreamTitle || empty($title)) {
+            $title = $row['title'];
+        }
+        if (!self::hasVisibleTitleText($title)) {
+            $title = self::getChannelTitleFromLiveRow($row);
         }
         $title = "{$Char}{$title}";
         //var_dump($title);
@@ -2760,13 +2795,56 @@ Click <a href=\"{link}\">here</a> to join our live.";
         }
 
         $parameters = self::getLiveParametersFromKey($key);
-        $playlists_id_live = $parameters['playlists_id_live'];
         $live_index = $parameters['live_index'];
-        if (!empty($live_index) && $live_index !== 'false') {
-            $title .= " <small class=\"text-muted pull-right\">({$live_index})</small>";
+        // streams sharing the default title are told apart by their number; a stream with its own title is not
+        if (!$isCustomStreamTitle && !empty($live_index) && $live_index !== 'false') {
+            $title .= " <small class=\"text-muted pull-right\">(" . htmlspecialchars($live_index, ENT_QUOTES, 'UTF-8') . ")</small>";
         }
 
         return $title;
+    }
+
+    /**
+     * Same title as getTitleFromKey(), as plain text (page title, Open Graph, share text).
+     */
+    public static function getTitleTextFromKey($key, $title = '')
+    {
+        return self::getTitleTextFromHTML(self::getTitleFromKey($key, $title));
+    }
+
+    public static function getTitleTextFromHTML($title)
+    {
+        $title = preg_replace('/<!--.*?-->/s', '', (string) $title);
+        $title = html_entity_decode(strip_tags($title), ENT_QUOTES, 'UTF-8');
+        $title = str_replace("\u{200C}", '', $title);
+        $title = preg_replace('/\s+/u', ' ', $title);
+        return trim((string) $title);
+    }
+
+    private static function hasVisibleTitleText($title)
+    {
+        if (!is_string($title) || $title === '') {
+            return false;
+        }
+        $text = html_entity_decode(strip_tags($title), ENT_QUOTES, 'UTF-8');
+        return preg_match('/[^\s\p{Cf}]/u', $text) === 1;
+    }
+
+    /**
+     * Used when a live has no title at all, so it is never listed as an empty or number-only title.
+     */
+    private static function getChannelTitleFromLiveRow($row)
+    {
+        $name = '';
+        if (self::hasVisibleTitleText($row['channelName'] ?? '')) {
+            $name = $row['channelName'];
+        } elseif (!empty($row['users_id'])) {
+            $name = User::getNameIdentificationById($row['users_id']);
+        }
+        if (!self::hasVisibleTitleText($name)) {
+            $name = __('Live');
+        }
+        return htmlspecialchars(html_entity_decode(strip_tags($name), ENT_QUOTES, 'UTF-8'), ENT_QUOTES, 'UTF-8');
     }
 
     public static function isApplicationListed($key, $listItIfIsAdminOrOwner = true)
@@ -3452,10 +3530,10 @@ Click <a href=\"{link}\">here</a> to join our live.";
         return self::getLivePosterImageRelativePath($users_id, $live_servers_id, 0, $playlists_id_live, $live_index, $format, $live_schedule_id, true);
     }
 
-    public static function getLivePosterImageRelativePath($users_id, $live_servers_id, $ppv_schedule_id, $playlists_id_live = 0, $live_index = '', $format = 'jpg', $live_schedule_id = 0, $returnURL = false)
+    public static function getLivePosterImageRelativePath($users_id, $live_servers_id, $ppv_schedule_id, $playlists_id_live = 0, $live_index = '', $format = 'jpg', $live_schedule_id = 0, $returnURL = false, $resolveServer = true)
     {
         global $global;
-        if (empty($live_servers_id)) {
+        if ($resolveServer && empty($live_servers_id)) {
             $live_servers_id = self::getCurrentLiveServersId();
         }
         $live_schedule_id = intval($live_schedule_id);
@@ -4597,7 +4675,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $category = Category::getCategory($lt['categories_id']);
         $MediaMetadata = new stdClass();
 
-        $MediaMetadata->title = $lt['title'];
+        $MediaMetadata->title = html_entity_decode(self::getBroadcastTitleHTML($key, $lt), ENT_QUOTES, 'UTF-8');
         $MediaMetadata->artist = User::getNameIdentificationById($lt['users_id']);
         $MediaMetadata->album = $category['name'];
         $MediaMetadata->artwork = array();

@@ -254,6 +254,7 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `tests/Unit/LiveOnPublishRestreamInBackgroundTest.php`, `LiveRestreamProfilesTest.php`,
   `tests/live-restream-kill-stale-log-regression.php` and `tests/live-restream-start-concurrency-regression.php`
   (Linux, isolated container).
+- **Live titles with simultaneous streams** (`allowMultipleLivesPerUser`, streams `<key>-<live_index>`): `live_transmitions.title` is the default; Live 15.4 table `live_stream_titles` (`LiveStreamTitle`) holds an optional title per user+index, applied only inside `LiveTransmition::keyExists()` (never for schedule/playlist/Rebroadcaster keys), so resolve a stream title through `keyExists()`/`Live::getTitleFromKey()`/`getTitleTextFromKey()`, not from `live_transmitions`. `getFromDbByUser()`/`getFromRequest()` `key_with_index` is the latest history row of the user (any of the streams): for the stream being watched use `setLiveKey(..., $_REQUEST['live_index'])['key']` (the live 4 page showed live 1 metadata). Do not call `deleteStatsNotifications(true)` for a metadata change: `clearCache()` runs `Live::checkAllFromStats()`, which can finish streams still starting. Covered by `tests/Unit/LiveStreamTitleTest.php`.
 - **WebRTC2RTMP server** (`plugin/WebRTC/`, closed-source binary on port 3000, started by the
   Scheduler cron through `WebRTC::executeEveryMinute()`): it reads
   `/etc/letsencrypt/live/<domain>/fullchain.pem` only at startup, so after certbot renews it keeps

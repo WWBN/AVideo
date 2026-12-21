@@ -40,6 +40,10 @@ class Fixture
     public static $pageCacheWrites = 0;
 }
 class CachedLivePageRead extends \RuntimeException {}
+class LiveStreamTitle
+{
+    public static function getCustomTitleHTMLFromKey($users_id, $key) { return ""; }
+}
 class ObjectYPT
 {
     public static function getCache(...$arguments) { throw new CachedLivePageRead('A previously cached live page would be served'); }
@@ -223,6 +227,7 @@ class Live {
     public static function postrollPosterExists(...$arguments) { return false; }
     public static function getRegularPosterImage(...$arguments) { return "videos/live-poster.jpg"; }
     public static function getTitleFromUsers_Id($users_id) { return ""; }
+    public static function getTitleTextFromKey($key, $title = "") { return (string) $title; }
     public static function getLiveServersIdRequest() { return Fixture::$liveServersId; }
     public static function getCurrentLiveServersId() { return 0; }
     public static function isLiveAndIsReadyFromKey(...$arguments) { return false; }
