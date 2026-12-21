@@ -8201,7 +8201,7 @@ if (!class_exists('Video')) {
                 'thumbnailUrl' => $image->default['url'],
                 'contentURL' => Video::getLink($videos_id, $video->getClean_title()),
                 'embedURL' => Video::getLink($videos_id, $video->getClean_title(), true),
-                'uploadDate' => date('c', strtotime($video->getCreated())),
+                'uploadDate' => date('c', convertDatabaseDateToUnixTime($video->getCreated()) ?: strtotime($video->getCreated())),
                 'description' => $MetaDescription
             ];
 
