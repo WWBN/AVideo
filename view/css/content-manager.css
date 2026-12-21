@@ -1277,3 +1277,178 @@ body.compact .content-actions > .content-disclosure[open] {
         white-space: nowrap;
     }
 }
+
+/* Pinned "More options" actions (view/js/videoManagerPinnedActions.js). A pinned action is the menu's own element
+   moved into the row actions; its pin button stays in the menu. Rows without pins look exactly as before. */
+.content-actions > .btn.manager-action-shortcut {
+    width: 100%;
+    margin: 0;
+}
+
+.content-actions > .btn.manager-action-shortcut.manager-action-icon-only {
+    font-size: 0;
+    gap: 0;
+}
+
+.content-actions > .btn.manager-action-icon-only > :is(i, .fa, .fas, .far, .fab, .fa-solid, .fa-regular, .fa-brands, .glyphicon) {
+    font-size: 12px;
+}
+
+/* No icon, or the same icon as another shortcut of the row: the text stays and only this button may wrap. */
+.content-actions > .btn.manager-action-shortcut:not(.manager-action-icon-only) {
+    grid-column: span 2;
+    height: auto;
+    min-height: 32px;
+    padding: 4px 8px;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Compact mode is a flex line: a shortcut takes its own size like the other buttons (menu buttons are btn-block). */
+body.compact .content-actions > .btn.manager-action-shortcut {
+    width: auto;
+    max-width: 100%;
+    flex: 0 0 auto;
+}
+
+body.compact .content-actions > .btn.manager-action-shortcut:not(.manager-action-icon-only) {
+    height: auto;
+    min-height: 26px;
+}
+
+@media (min-width: 992px) {
+    /* Compact mode keeps one line, except in rows that have shortcuts and do not fit. */
+    body.compact .content-actions.manager-has-shortcuts:not(:has(> .content-disclosure[open])) {
+        flex-wrap: wrap;
+    }
+}
+
+.content-actions .content-disclosure-panel.manager-pins-ready {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: 6px;
+}
+
+.content-actions .content-disclosure-panel.manager-pins-ready > * {
+    grid-column: 1 / -1;
+    margin-top: 0;
+}
+
+/* A plugin line break (VideoDocuments) would be an empty grid row: the grid already separates the items. */
+.content-actions .content-disclosure-panel.manager-pins-ready > br {
+    display: none;
+}
+
+.content-actions .content-disclosure-panel.manager-pins-ready > .manager-action-pinnable {
+    grid-column: 1;
+}
+
+.content-actions .content-disclosure-panel.manager-pins-ready > .manager-action-pin:not(.is-pinned) {
+    grid-column: 2;
+}
+
+.content-actions .manager-action-pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 32px;
+    min-height: 28px;
+    margin: 0;
+    border-radius: 8px;
+    white-space: normal;
+    text-align: left;
+}
+
+.content-actions .manager-action-pin-label:empty,
+.content-actions .manager-action-pin-state:empty {
+    display: none;
+}
+
+.content-actions .manager-action-pin > .fa-thumbtack {
+    font-size: 12px;
+    opacity: 0.6;
+    transform: rotate(35deg);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.content-actions .manager-action-pin:hover > .fa-thumbtack,
+.content-actions .manager-action-pin:focus-visible > .fa-thumbtack {
+    opacity: 1;
+    transform: none;
+}
+
+.content-actions .manager-action-pin.is-pinned {
+    justify-content: flex-start;
+    border-style: dashed;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.content-actions .manager-action-pin.is-pinned > .fa-thumbtack {
+    opacity: 1;
+    transform: none;
+}
+
+.content-actions .manager-action-pin-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.content-actions .manager-action-pin-state {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.8;
+}
+
+.content-actions .manager-action-pin[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.content-actions .manager-action-pin[aria-busy="true"],
+.content-actions .manager-pins-restore[aria-busy="true"] {
+    cursor: progress;
+}
+
+.content-actions .manager-pins-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+    font-size: 11px;
+    line-height: 1.35;
+    text-align: left;
+}
+
+.content-actions .manager-pins-note-text {
+    flex: 1 1 12em;
+    min-width: 0;
+    opacity: 0.8;
+}
+
+.content-actions .manager-pins-note.is-limit .manager-pins-note-text {
+    font-weight: 600;
+    opacity: 1;
+}
+
+.content-actions .manager-pins-note .manager-pins-restore {
+    padding: 0;
+    font-size: 11px;
+    white-space: normal;
+}
+
+.content-actions .manager-pins-note [hidden],
+.content-actions .manager-pins-note[hidden] {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .content-actions .manager-action-pin > .fa-thumbtack {
+        transition: none;
+    }
+}

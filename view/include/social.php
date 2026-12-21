@@ -3,11 +3,14 @@ global $socialAdded, $global;
 $titleSocial = @$title;
 $liveShareTitle = null;
 $urlShort = @$url;
+// $video may become a Video object below, which cannot be read as an array afterwards.
+$socialVideosId = 0;
 
 if (empty($video['id']) && !empty(getVideos_id())) {
     $video['id'] = getVideos_id();
 }
 if (!empty($video['id'])) {
+    $socialVideosId = $video['id'];
     $url = Video::getLinkToVideo($video['id']);
     $urlShort = Video::getLinkToVideo($video['id'], '', false, Video::$urlTypeShort, [], true);
     if (!empty($video['title'])) {
@@ -25,7 +28,7 @@ if(empty($urlShort)){
         $liveShareTitle = Live::getTitleTextFromKey($live['key'], $livet['title']);
         $url = $urlShort = Live::getLinkToLiveFromUsers_idAndLiveServer($livet['users_id'], $live['live_servers_id'], $live['live_index'], $live['live_schedule']);
     }
-} elseif (empty($video['id']) && is_string($titleSocial) && str_contains($titleSocial, '&zwnj;') && class_exists('Live')) {
+} elseif (empty($socialVideosId) && is_string($titleSocial) && str_contains($titleSocial, '&zwnj;') && class_exists('Live')) {
     $liveShareTitle = Live::getTitleTextFromHTML($titleSocial);
 }
 if(empty($urlShort)){

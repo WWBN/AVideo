@@ -26,7 +26,7 @@
     },
     {
         "element": "#grid .content-actions",
-        "intro": "Edit opens the full video editor. The icons that follow are playback, copying the embed link/code, status, featured placement, likes/dislikes and deletion when available; hover over an icon for its action. More Options (...) is always last: Title and Description is a quick editor for just those fields, plus thumbnails, downloads and enabled plugin tools.",
+        "intro": "Edit opens the full video editor. The icons that follow are playback, copying the embed link/code, status, featured placement, likes/dislikes and deletion when available; hover over an icon for its action. More Options (...) is always last: Title and Description is a quick editor for just those fields, plus thumbnails, downloads and enabled plugin tools. Use the pin button next to an action in More Options to show it beside the icons of every video where it is available (up to 3 for your account); click it again to unpin, or use Restore default.",
         "position": "left"
     },
     {

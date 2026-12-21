@@ -17,6 +17,7 @@ include $global['systemRootPath'] . 'view/bootstrap/fileinput.php';
 <link href="<?php echo getURL('view/css/content-manager.css'); ?>" rel="stylesheet" />
 <link href="<?php echo getURL('view/css/video-editor.css'); ?>" rel="stylesheet" />
 <script src="<?php echo getURL('view/js/video-editor.js'); ?>"></script>
+<script src="<?php echo getURL('view/js/videoManagerPinnedActions.js'); ?>"></script>
 <?php
 if (AVideoPlugin::isEnabledByName("VideoTags")) {
 ?>

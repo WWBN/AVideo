@@ -1,6 +1,7 @@
 <?php
 global $statusThatShowTheCompleteMenu;
 require_once $global['systemRootPath'] . 'objects/video.php';
+require_once $global['systemRootPath'] . 'objects/VideoManagerPinnedActions.php';
 
 $video_id = $_REQUEST['video_id'];
 if (!empty($video_id) && Video::canEdit($video_id)) {
@@ -2388,15 +2389,17 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                     // editor from this user, the quick editor becomes the primary Edit instead.
                     var quickEditURL = webSiteRootURL + 'view/managerVideosLight.php?videos_id=' + row.id;
                     var primaryEditBtn = editBtn;
-                    var _edit = '<button type="button" class="btn btn-default btn-sm btn-xs btn-block edit-simple" onclick="avideoModalIframe(\'' + quickEditURL + '\')"><i class="fas fa-heading"></i> <?php echo __('Title and Description'); ?></button>';
+                    // data-manager-action makes a menu action pinnable (view/js/videoManagerPinnedActions.js); plugins
+                    // opt in by adding the same attribute, with their own "<Plugin>.<action>" key, to a simple button.
+                    var _edit = '<button type="button" class="btn btn-default btn-sm btn-xs btn-block edit-simple" data-manager-action="core.titleDescription" onclick="avideoModalIframe(\'' + quickEditURL + '\')"><i class="fas fa-heading"></i> <?php echo __('Title and Description'); ?></button>';
                     <?php if (!empty($advancedCustom->hideEditAdvancedFromVideosManager) && !User::isAdmin()) { ?>
                         primaryEditBtn = '<button type="button" class="btn btn-primary btn-xs edit-simple content-action-primary" onclick="avideoModalIframe(\'' + quickEditURL + '\')" data-toggle="tooltip" title="<?php echo __('Title and Description'); ?>"><i class="fa-solid fa-pen-to-square"></i> <?php echo __('Edit'); ?></button>';
                         _edit = '';
                     <?php } ?>
-                    var _thumbnail = '<button type="button" class="btn btn-default btn-block btn-sm btn-xs edit-thumbs" onclick="avideoModalIframe(webSiteRootURL +\'view/managerVideosLight.php?image=1&videos_id=' + row.id + '\')"   data-toggle="tooltip" title="<?php echo __('Custom Thumbnail'); ?>"><i class="far fa-image"></i> <?php echo __('Custom Thumbnail'); ?></button>';
+                    var _thumbnail = '<button type="button" class="btn btn-default btn-block btn-sm btn-xs edit-thumbs" data-manager-action="core.thumbnail" onclick="avideoModalIframe(webSiteRootURL +\'view/managerVideosLight.php?image=1&videos_id=' + row.id + '\')"   data-toggle="tooltip" title="<?php echo __('Custom Thumbnail'); ?>"><i class="far fa-image"></i> <?php echo __('Custom Thumbnail'); ?></button>';
                     var _download = '';
                     if (downloadhighest) {
-                        _download = '<a href=' + downloadhighest + ' class="btn btn-default btn-sm btn-xs  btn-block downloadhigest" data-toggle="tooltip" title="<?php echo __('Download'); ?>"><i class="fas fa-download"></i> <?php echo __('Download'); ?></a>';
+                        _download = '<a href="' + downloadhighest + '" class="btn btn-default btn-sm btn-xs  btn-block downloadhigest" data-manager-action="core.download" data-toggle="tooltip" title="<?php echo __('Download'); ?>"><i class="fas fa-download"></i> <?php echo __('Download'); ?></a>';
                     }
 
                     var menuDebugComment = menuDebug.length ? ('<!-- ' + menuDebug.join(' | ') + ' -->') : '';
@@ -2632,6 +2635,27 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         pushGridColumn(null, { data: null, orderable: false, className: 'controls', width: '220px', render: function(data, type, row) { return videoManagerFormatters.commands(null, row); } });
         var createdColumnIndex = gridColumns.length - 2; // "created" is always the column right before "commands"
 
+        // Pinned "More options" actions of this account, read once per page (objects/VideoManagerPinnedActions.php).
+        // Guarded: without view/js/videoManagerPinnedActions.js the list still works, with every action in the menu.
+        var hasVideoManagerPinnedActions = typeof window.videoManagerPinnedActions !== 'undefined';
+        hasVideoManagerPinnedActions && videoManagerPinnedActions.init(<?php echo json_encode([
+            'root' => '#grid',
+            'max' => VideoManagerPinnedActions::MAX_ACTIONS,
+            'pinned' => VideoManagerPinnedActions::get(User::getId()),
+            'usersId' => intval(User::getId()),
+            'saveURL' => $global['webSiteRootURL'] . 'objects/videosManagerPinnedActions.json.php',
+            'labels' => [
+                'pin' => __('Pin %s on all videos', true),
+                'unpin' => __('Unpin %s from all videos', true),
+                'unpinShort' => __('Unpin', true),
+                'hint' => sprintf(__('Pin up to %d actions to show them on every video where they are available.', true), VideoManagerPinnedActions::MAX_ACTIONS),
+                'limit' => sprintf(__('You can pin up to %d actions. Unpin one in this menu or use Restore default to free a space.', true), VideoManagerPinnedActions::MAX_ACTIONS),
+                'restore' => __('Restore default', true),
+                'restoreTitle' => __('Remove all pinned actions, including actions no longer available', true),
+                'saveError' => __('Your pinned actions could not be saved. Please try again.', true),
+            ],
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>);
+
         // $('#grid').bootgrid('reload'|'getCurrentRows'|'getCurrentPage'|'search', ...) calls (this page,
         // plugin/CDN/Storage, plugin/YPTStorage, plugin/CustomizeAdvanced, plugin/User_Controll and the
         // generic "bootgridReload" AJAX action in view/js/script.js) are translated onto this DataTable by
@@ -2761,6 +2785,9 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                 $(this).attr('aria-label', this.title);
             });
             $(".tooltip").tooltip("hide");
+            if (hasVideoManagerPinnedActions) {
+                videoManagerPinnedActions.apply();
+            }
             if ($('.videoPlaylist').length > 50) {
                 console.log("You are listing too many videos we will not process the playlist");
             } else {
