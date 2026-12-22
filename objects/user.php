@@ -3,6 +3,7 @@ require_once __DIR__ . DIRECTORY_SEPARATOR . 'autoload.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'UserAccountMutationLock.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'PlaybackAccess.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'AgeVerification.php';
+require_once __DIR__ . DIRECTORY_SEPARATOR . 'SessionSignIn.php';
 
 if (empty($global['systemRootPath'])) {
     $global['systemRootPath'] = '../';
@@ -1328,6 +1329,13 @@ if (typeof gtag !== \"function\") {
     public const FAILED_LOGIN_WINDOW = 900;
     private static $failedLoginState = [];
     private static $loginCheckedPassword = false;
+    private $signInMethod;
+
+    /** Label the next successful sign-in from a known web login flow. */
+    public function setSignInMethod(?array $method)
+    {
+        $this->signInMethod = $method;
+    }
 
     /** Verify this credential pair without trusting or changing the current session. */
     public function getVerifiedCredentialsUserId($encodedPass = false, $checkLoginAttempts = false)
@@ -1409,6 +1417,15 @@ if (typeof gtag !== \"function\") {
             return self::USER_NOT_VERIFIED;
         } elseif ($user) {
             $_SESSION['user'] = $user;
+            unset($_SESSION['signInMethod']);
+            if (!empty($this->signInMethod)) {
+                $_SESSION['signInMethod'] = ['users_id' => (int) $user['id']] + $this->signInMethod;
+                $this->signInMethod = null;
+            } elseif (!$noPass && !$encodedPass && !$ignoreEmailVerification
+                && is_string($this->password) && strpos($this->password, '_user_hash_') !== 0) {
+                // The bootstrap may authenticate a form submission before login.json.php runs.
+                $_SESSION['signInMethod'] = ['users_id' => (int) $user['id'], 'method' => 'password'];
+            }
             $this->setLastLogin($_SESSION['user']['id']);
             $rememberme = 0;
 
@@ -1693,6 +1710,7 @@ if (typeof gtag !== \"function\") {
         self::unsetUserCookie();
         //session_regenerate_id(true);
         ObjectYPT::deleteAllSessionCache();
+        unset($_SESSION['signInMethod']);
         unset($_SESSION['user']);
         unset($_SESSION['swapUser']);
         _error_log('[SESSION_DEBUG] user:logoff script=' . ($_SERVER['SCRIPT_NAME'] ?? '') . ' ip=' . getRealIpAddr() . ' trace=' . json_encode(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 8)));

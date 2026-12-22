@@ -69,6 +69,7 @@ try {
         User::logoff();
     }
     $userObject = new User($result['users_id']);
+    $userObject->setSignInMethod(SessionSignIn::social($identity['provider'], $identity['email'], $identity['email_verified']));
     // LoginControl 2FA (onUserSignIn) and the account checks run inside login(), as for the other social logins.
     $status = $userObject->login(true);
     if ($status === User::USER_NOT_VERIFIED) {

@@ -198,7 +198,7 @@ function loadSocialLoginUserFixture()
     $methods = extractProductionMethods('objects/user.php', ['__construct', 'load', 'getUserDb', 'getEmail', 'getIsAdmin', 'getPhotoURL',
         'setPhotoURL', 'setEmail', 'setName', 'setIsAdmin', 'setEmailVerified', 'getEmailVerified', 'getIs_company', 'save',
         'userExists', 'createUserIfNotExists', 'getSocialLoginUserId', 'getVerifiedCredentialsUserId', 'addExternalOptions',
-        'setExternalOptions', 'getExternalOption', 'decodeExternalOption', 'login', 'find', 'setLastLogin']);
+        'setExternalOptions', 'getExternalOption', 'decodeExternalOption', 'setSignInMethod', 'login', 'find', 'setLastLogin']);
     eval('namespace ' . __NAMESPACE__ . ';
         #[\\AllowDynamicProperties]
         class User {

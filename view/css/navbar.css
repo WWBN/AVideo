@@ -1677,6 +1677,26 @@ body:has(#rightProfileBtnGroup.open) #showThemeIframeDiv {
 #mainNavBar #rightProfileBtnGroup .profileMenuEmail:empty {
     display: none;
 }
+#mainNavBar #rightProfileBtnGroup .profileMenuSignIn {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+    margin-top: 5px;
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+#mainNavBar #rightProfileBtnGroup .profileMenuSignIn > span {
+    font-weight: 600;
+}
+#mainNavBar #rightProfileBtnGroup .profileMenuSignIn i {
+    margin-inline-end: 3px;
+}
+#mainNavBar #rightProfileBtnGroup .profileMenuSignIn bdi {
+    opacity: .8;
+}
 
 #mainNavBar #rightProfileBtnGroup > .profileMenu li > a {
     padding: 7px 10px;

@@ -137,6 +137,7 @@ if (!empty($_GET['type'])) {
             throw new Exception(__('Permission denied'));
         }
         $userObject = new User($users_id);
+        $userObject->setSignInMethod(SessionSignIn::fromProfile($_GET['type'], $userProfile));
         $userObject->login(true);
         $adapter->disconnect();
 

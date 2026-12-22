@@ -85,6 +85,17 @@ if (empty($advancedCustomUser->doNotShowRightProfile) && (User::isLogged() || em
                                 <div class="profileMenuIdentity">
                                     <strong class="profileMenuName"><?php echo User::getNameIdentification(); ?></strong>
                                     <small class="profileMenuEmail"><?php echo User::getMail(); ?></small>
+                                    <?php if ($signIn = SessionSignIn::current($_SESSION)) { ?>
+                                        <small class="profileMenuSignIn">
+                                            <span><i class="<?php echo $signIn['icon']; ?>" aria-hidden="true"></i> <?php
+                                                echo $signIn['provider'] === null ? __('Signed in with password')
+                                                    : str_replace('%s', $signIn['provider'], __('Signed in with %s'));
+                                            ?></span>
+                                            <?php if ($signIn['email'] !== '') { ?>
+                                                <bdi dir="ltr"><?php echo htmlspecialchars($signIn['email'], ENT_QUOTES, 'UTF-8'); ?></bdi>
+                                            <?php } ?>
+                                        </small>
+                                    <?php } ?>
                                 </div>
                             </li>
                             <li>

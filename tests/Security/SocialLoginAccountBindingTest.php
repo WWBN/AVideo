@@ -3,6 +3,7 @@
 namespace Tests\Security;
 
 require_once dirname(__DIR__) . '/fixtures/social-login-user.php';
+require_once dirname(__DIR__, 2) . '/objects/SessionSignIn.php';
 
 use PHPUnit\Framework\TestCase;
 use Tests\Security\SocialLoginFixtures\User;
@@ -168,6 +169,73 @@ class SocialLoginAccountBindingTest extends TestCase
             $this->assertSame($before[$field], UserStore::$rows[3][$field], $field);
         }
         $this->assertSame($before['externalOptions'] + ['socialLoginFacebook' => '333'], UserStore::$rows[3]['externalOptions']);
+    }
+
+    public function testSignInLabelBelongsOnlyToTheAuthenticatedSession()
+    {
+        $user = new User(2);
+        $user->setSignInMethod(\SessionSignIn::social('github', 'verified@example.org', true));
+        $this->assertSame(User::USER_LOGGED, $user->login(true));
+        $label = \SessionSignIn::current($_SESSION);
+        $this->assertSame('GitHub', $label['provider']);
+        $this->assertSame('v***@example.org', $label['email']);
+        $this->assertStringNotContainsString('verified@example.org', json_encode($_SESSION['signInMethod']));
+        $this->assertNull(\SessionSignIn::current(['swapUser' => ['id' => 1]] + $_SESSION));
+        $this->assertNull(\SessionSignIn::current(['user' => ['id' => 3]] + $_SESSION));
+        $this->assertNull(\SessionSignIn::current(['user' => ['id' => 2]]));
+
+        // A no-op login on an existing session cannot replace its sign-in source.
+        $other = new User(3);
+        $other->setSignInMethod(['method' => 'password']);
+        $other->login(true);
+        $this->assertSame($label, \SessionSignIn::current($_SESSION));
+        unset($_SESSION['user']);
+        $this->assertSame(User::USER_LOGGED, (new User(2))->login(true));
+        $this->assertNull(\SessionSignIn::current($_SESSION));
+    }
+
+    public function testPasswordLoginOnlySetsTheIndicatorOnSuccess()
+    {
+        $GLOBALS['advancedCustom']->enableOldPassHashCheck = false;
+        UserStore::$rows[2]['password'] = md5('sample');
+        foreach (['wrong', 'sample'] as $pass) {
+            $user = new User(0, 'alice_streamer', $pass);
+            $user->login();
+            $label = \SessionSignIn::current($_SESSION);
+            if ($pass === 'wrong') {
+                $this->assertNull($label);
+            } else {
+                $this->assertSame(['provider' => null, 'icon' => 'fas fa-key', 'email' => ''], $label);
+            }
+        }
+    }
+
+    public function testSocialLabelRequiresVerifiedEmailAndKnownProvider()
+    {
+        $profile = (object) ['email' => 'alex@example.org'];
+        foreach ([null, false, 'different@example.org'] as $flag) {
+            $profile->emailVerified = $flag;
+            $this->assertSame('', \SessionSignIn::fromProfile('Google', $profile)['maskedEmail']);
+        }
+        $profile->emailVerified = $profile->email;
+        $this->assertSame('a***@example.org', \SessionSignIn::fromProfile('Google', $profile)['maskedEmail']);
+        $this->assertSame('***@example.org', \SessionSignIn::social('facebook', 'a@example.org', true)['maskedEmail']);
+        $this->assertNull(\SessionSignIn::fromProfile('password', $profile));
+        $this->assertNull(\SessionSignIn::social('unknown', '', false));
+        $this->assertSame('', \SessionSignIn::social('facebook', 'alex@example.org', false)['maskedEmail']);
+        $this->assertSame('', \SessionSignIn::social('facebook', 'invalid', true)['maskedEmail']);
+    }
+
+    public function testRestoredOrExternalCredentialsDoNotClaimPasswordSignIn()
+    {
+        foreach ([['sample', true, false], ['sample', false, true], ['_user_hash_sample', false, false]] as $case) {
+            [$credential, $encoded, $external] = $case;
+            $_SESSION = ['signInMethod' => ['users_id' => 2, 'method' => 'facebook']];
+            UserStore::$rows[2]['password'] = md5($credential);
+            $user = new User(0, 'alice_streamer', $credential);
+            $this->assertSame(User::USER_LOGGED, $user->login(false, $encoded, $external));
+            $this->assertNull(\SessionSignIn::current($_SESSION));
+        }
     }
 
     public function testPasswordlessLoginKeepsTheSelectedIdDespiteEmailAliasCollision()
