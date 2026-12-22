@@ -1,0 +1,161 @@
+<?php
+
+require_once __DIR__ . '/LoginAVideoProtocol.php';
+
+/** HTTP side of the plugin: broker URL, provider list, JWKS and the code exchange, with caches. */
+class LoginAVideoBroker
+{
+    const PROVIDERS_CACHE = 3600;
+    const JWKS_CACHE = 3600;
+    const JWKS_REFETCH_COOLDOWN = 300;
+
+    /** Providers shown when the broker does not answer. */
+    const DEFAULT_PROVIDERS = [
+        ['id' => 'google', 'label' => 'Google', 'icon' => 'fab fa-google', 'color' => '#ea4335', 'avideo_plugin' => 'LoginGoogle'],
+        ['id' => 'facebook', 'label' => 'Facebook', 'icon' => 'fab fa-facebook-f', 'color' => '#1877f2', 'avideo_plugin' => 'LoginFacebook'],
+        ['id' => 'apple', 'label' => 'Apple', 'icon' => 'fab fa-apple', 'color' => '#000000', 'avideo_plugin' => 'LoginApple'],
+        ['id' => 'linkedin', 'label' => 'LinkedIn', 'icon' => 'fab fa-linkedin-in', 'color' => '#0a66c2', 'avideo_plugin' => 'LoginLinkedin'],
+        ['id' => 'microsoft', 'label' => 'Microsoft', 'icon' => 'fab fa-microsoft', 'color' => '#2f2f2f', 'avideo_plugin' => ''],
+    ];
+
+    /** The site's own login plugin for a provider; when it is enabled the broker button is hidden. */
+    const OWN_PLUGINS = [
+        'google' => 'LoginGoogle',
+        'facebook' => 'LoginFacebook',
+        'apple' => 'LoginApple',
+        'linkedin' => 'LoginLinkedin',
+        'twitter' => 'LoginTwitter',
+        'yahoo' => 'LoginYahoo',
+    ];
+
+    /**
+     * Broker base URL without trailing slash. $global['loginAVideoBrokerURL'] in videos/configuration.php points a
+     * development site to another broker; it is also the expected token issuer.
+     */
+    public static function brokerURL()
+    {
+        global $global;
+        if (!empty($global['loginAVideoBrokerURL']) && is_string($global['loginAVideoBrokerURL']) && preg_match('#^https?://[^/?\#]+(/[^?\#]*)?$#i', $global['loginAVideoBrokerURL'])) {
+            return rtrim($global['loginAVideoBrokerURL'], '/');
+        }
+        return LoginAVideoProtocol::DEFAULT_BROKER;
+    }
+
+    /** The default broker is public; only an overridden (development) broker may live on a private network. */
+    private static function requireSSRFSafe()
+    {
+        return self::brokerURL() === LoginAVideoProtocol::DEFAULT_BROKER;
+    }
+
+    public static function site()
+    {
+        global $global;
+        return $global['webSiteRootURL'];
+    }
+
+    /** @return array[] providers to show, without the ones whose own AVideo login plugin is enabled */
+    public static function getButtons()
+    {
+        $buttons = [];
+        foreach (self::getProviders() as $id => $provider) {
+            $plugins = array_filter(array_unique([self::OWN_PLUGINS[$id] ?? '', $provider['avideo_plugin']]));
+            foreach ($plugins as $plugin) {
+                if (AVideoPlugin::isEnabledByName($plugin)) {
+                    continue 2;
+                }
+            }
+            $buttons[$id] = $provider;
+        }
+        return $buttons;
+    }
+
+    public static function getProviders()
+    {
+        $name = 'LoginAVideoProviders_' . md5(self::brokerURL());
+        $cached = ObjectYPT::getCacheGlobal($name, self::PROVIDERS_CACHE, true, true, true);
+        $providers = LoginAVideoProtocol::normalizeProviders(self::cachedArray($cached));
+        if (!empty($providers)) {
+            return $providers;
+        }
+        $body = self::get(self::brokerURL() . '/providers.json');
+        // An empty list is authoritative. Recheck on the next request as providers come online.
+        if (LoginAVideoProtocol::hasEmptyProviderList($body)) {
+            return [];
+        }
+        $providers = LoginAVideoProtocol::normalizeProviders($body);
+        if (!empty($providers)) {
+            ObjectYPT::setCacheGlobal($name, json_encode(['providers' => array_values($providers)]), true, true);
+            return $providers;
+        }
+        return LoginAVideoProtocol::normalizeProviders(['providers' => self::DEFAULT_PROVIDERS]);
+    }
+
+    /**
+     * Trusted keys: the copy embedded in the plugin (brokerKeys.json) plus the broker's JWKS (cached 1 h). When the
+     * token names a kid we do not have, the JWKS is fetched again, at most once every 5 minutes.
+     */
+    public static function getJwks($kid = '')
+    {
+        $embedded = @file_get_contents(dirname(__DIR__) . '/brokerKeys.json');
+        $name = 'LoginAVideoJwks_' . md5(self::brokerURL());
+        $remote = self::cachedArray(ObjectYPT::getCacheGlobal($name, self::JWKS_CACHE, true, true, true));
+        $jwks = LoginAVideoProtocol::mergeJwks($embedded, $remote);
+        if ($kid !== '' && LoginAVideoProtocol::jwksHasKid($jwks, $kid)) {
+            return $jwks;
+        }
+        $cooldown = 'LoginAVideoJwksRefetch_' . md5(self::brokerURL());
+        if (empty($remote) || !ObjectYPT::getCacheGlobal($cooldown, self::JWKS_REFETCH_COOLDOWN, true, true, true)) {
+            ObjectYPT::setCacheGlobal($cooldown, '1', true, true);
+            $body = self::get(self::brokerURL() . '/.well-known/jwks.json');
+            $fetched = LoginAVideoProtocol::mergeJwks($body);
+            if (!empty($fetched['keys'])) {
+                ObjectYPT::setCacheGlobal($name, json_encode($fetched), true, true);
+                $jwks = LoginAVideoProtocol::mergeJwks($embedded, $fetched);
+            }
+        }
+        return $jwks;
+    }
+
+    /**
+     * Exchanges the single-use code for the signed token (server to server, TLS verified, no redirects).
+     * @return array ['token' => string] or ['error' => string]
+     */
+    public static function exchangeCode($code)
+    {
+        $context = stream_context_create([
+            'http' => [
+                'method' => 'POST',
+                'header' => "Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json\r\nUser-Agent: " . getSelfUserAgent() . "\r\n",
+                'content' => http_build_query(['code' => (string) $code, 'site' => self::site()], '', '&'),
+                'timeout' => 10,
+                'ignore_errors' => true,
+                'follow_location' => 0,
+            ],
+        ]);
+        $body = url_get_contents(self::brokerURL() . '/token', $context, 10, false, false, self::requireSSRFSafe(), shouldVerifySSLCertificates(true), false, 0, 65536, false);
+        $json = is_string($body) ? json_decode($body, true) : null;
+        if (!is_array($json)) {
+            return ['error' => 'broker_unavailable'];
+        }
+        if (!empty($json['token']) && is_string($json['token'])) {
+            return ['token' => $json['token']];
+        }
+        return ['error' => isset($json['error']) && is_string($json['error']) ? $json['error'] : 'invalid_response'];
+    }
+
+    private static function get($url)
+    {
+        $body = url_get_contents($url, '', 5, false, false, self::requireSSRFSafe(), shouldVerifySSLCertificates(true), true, 0, 262144, false);
+        return is_string($body) ? $body : '';
+    }
+
+    private static function cachedArray($cached)
+    {
+        if (is_string($cached)) {
+            $cached = json_decode($cached, true);
+        } elseif (is_object($cached)) {
+            $cached = json_decode(json_encode($cached), true);
+        }
+        return is_array($cached) ? $cached : [];
+    }
+}

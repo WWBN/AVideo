@@ -74,7 +74,8 @@ if (!empty($_GET['type'])) {
     } else {
         $login = AVideoPlugin::getLogin();
         foreach ($login as $value) {
-            if(!is_object($value['loginObject'])){
+            // Form plugins (LoginAVideo, LoginLDAP, LoginWordPress...) add a string (an include path) to this list.
+            if (!is_array($value) || !isset($value['loginObject']) || !is_object($value['loginObject'])) {
                 //_error_log('Error on getLogin: '. json_encode($value), AVideoLog::$ERROR);
                 continue;
             }

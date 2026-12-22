@@ -38,6 +38,10 @@ if (!empty($_GET['type'])) {
     } else {
         $login = AVideoPlugin::getLogin();
         foreach ($login as $value) {
+            // Form plugins (LoginAVideo, LoginLDAP, LoginWordPress...) add a string (an include path) to this list.
+            if (!is_array($value) || !isset($value['loginObject']) || !is_object($value['loginObject'])) {
+                continue;
+            }
             $obj = $value['loginObject']->getDataObject();
             if ($value['parameters']->type === $_GET['type']) {
                 $id = $obj->id;

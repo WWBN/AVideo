@@ -1,0 +1,88 @@
+/* YPT Login buttons: follow view/css/auth.css (.authSocial grid) and the provider brand color. */
+.loginAVideoCard > .panel-body {
+    padding-top: 6px;
+    padding-bottom: 14px;
+}
+
+.loginAVideoCard .authDivider {
+    margin-top: 10px;
+}
+
+.loginAVideoButtons .btn.loginAVideoButton {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--loginavideo-color, #555) 55%, var(--auth-line, rgba(127, 127, 127, .3)));
+    background: color-mix(in srgb, var(--loginavideo-color, #555) 12%, transparent);
+    color: inherit;
+    text-decoration: none;
+}
+
+.loginAVideoButtons .btn.loginAVideoButton > i {
+    color: var(--loginavideo-color, currentColor);
+}
+
+/* Black brands (Apple, Microsoft) follow the text color, so they stay visible on light and dark themes. */
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"],
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="microsoft"] {
+    border-color: color-mix(in srgb, currentColor 35%, transparent);
+    background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"] > i,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="microsoft"] > i {
+    color: currentColor;
+}
+
+.loginAVideoButtons .btn.loginAVideoButton:hover,
+.loginAVideoButtons .btn.loginAVideoButton:focus {
+    background: var(--loginavideo-color, #555);
+    border-color: var(--loginavideo-color, #555);
+    color: #fff;
+}
+
+.loginAVideoButtons .btn.loginAVideoButton:hover > i,
+.loginAVideoButtons .btn.loginAVideoButton:focus > i {
+    color: #fff;
+}
+
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"]:hover,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"]:focus,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="microsoft"]:hover,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="microsoft"]:focus {
+    border-color: currentColor;
+    background: color-mix(in srgb, currentColor 16%, transparent);
+    color: inherit;
+}
+
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"]:hover > i,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"]:focus > i,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="microsoft"]:hover > i,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="microsoft"]:focus > i {
+    color: inherit;
+}
+
+.loginAVideoButtons .btn.loginAVideoButton:focus-visible {
+    outline: 2px solid var(--auth-accent, var(--loginavideo-color, currentColor));
+    outline-offset: 2px;
+}
+
+.loginAVideoButtons .btn.loginAVideoButton.loginAVideoBusy {
+    pointer-events: none;
+    opacity: .7;
+}
+
+@media (max-width: 400px) {
+    .loginAVideoButtons {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .loginAVideoButtons .btn.loginAVideoButton {
+        transition: none;
+    }
+
+    .loginAVideoButtons .btn.loginAVideoButton:hover {
+        transform: none;
+    }
+}

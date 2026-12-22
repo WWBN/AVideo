@@ -1,0 +1,36 @@
+<?php
+/**
+ * Starts a login through the YPT Login broker: keeps a random state and nonce in the AVideo session and sends the
+ * browser to https://auth.ypt.me/start. The broker always returns to plugin/LoginAVideo/callback.php of this site.
+ */
+require_once dirname(__FILE__) . '/../../videos/configuration.php';
+require_once __DIR__ . '/Objects/LoginAVideoBroker.php';
+
+if (!AVideoPlugin::isEnabledByName('LoginAVideo')) {
+    forbiddenPage(__('This login is disabled'));
+}
+header('Referrer-Policy: no-referrer');
+header('Cache-Control: no-store');
+
+$provider = isset($_GET['provider']) && is_string($_GET['provider']) ? $_GET['provider'] : '';
+$providers = LoginAVideoBroker::getButtons();
+if (!isset($providers[$provider])) {
+    header('Location: ' . $global['webSiteRootURL'] . 'user?error=' . urlencode(__('This login is disabled')));
+    exit;
+}
+
+enforceRateLimit('loginAVideo_start', 30, 300);
+
+$redirectUri = isset($_GET['redirectUri']) && is_string($_GET['redirectUri']) && isSafeRedirectURL($_GET['redirectUri'])
+    ? $_GET['redirectUri']
+    : $global['webSiteRootURL'];
+
+_session_start();
+if (!isset($_SESSION['loginAVideo']) || !is_array($_SESSION['loginAVideo'])) {
+    $_SESSION['loginAVideo'] = [];
+}
+$tokens = LoginAVideoProtocol::newPending($_SESSION['loginAVideo'], $provider, $redirectUri, time());
+_session_write_close();
+
+header('Location: ' . LoginAVideoProtocol::startURL(LoginAVideoBroker::brokerURL(), $provider, $global['webSiteRootURL'], $tokens['state'], $tokens['nonce']));
+exit;
