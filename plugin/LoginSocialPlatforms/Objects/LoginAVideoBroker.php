@@ -88,7 +88,7 @@ class LoginAVideoBroker
 
     private static function availableProviders($review)
     {
-        $selected = self::selectedProviders(AVideoPlugin::getObjectData('LoginAVideo'));
+        $selected = self::selectedProviders(AVideoPlugin::getObjectData('LoginSocialPlatforms'));
         if ($selected === []) {
             return [];
         }

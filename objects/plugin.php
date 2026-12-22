@@ -135,6 +135,10 @@ class Plugin extends ObjectYPT
 
     public static function getPluginByName($name)
     {
+        // Both names represent the same plugin, including after a demo backup restores the legacy row.
+        if ($name === 'LoginSocialPlatforms' || $name === 'LoginAVideo') {
+            return static::getPluginByUUID('f55a724a-cc5c-4c47-aaf3-d29f44695aee');
+        }
         global $global, $getPluginByName;
         if (empty($getPluginByName)) {
             $getPluginByName = [];
@@ -305,7 +309,7 @@ class Plugin extends ObjectYPT
         'BTCPayments', 'BulkEmbed', 'Cache', 'CDN', 'CloneSite', 'CookieAlert', 'CustomizeAdvanced', 'CustomizeUser',
         'DiscordNotify', 'FirstPageChannelList', 'FloatVideo', 'Gallery', 'Hotkeys', 'ImageGallery', 'JustWatch',
         'Layout', 'Live', 'LiveLinks', 'LoginAVideo', 'LoginApple', 'LoginControl', 'LoginFacebook', 'LoginGoogle', 'LoginLinkedin',
-        'LoginTwitter', 'LoginWordPress', 'LoginYahoo', 'MaintenanceMode', 'Meet', 'MobileManager', 'MobileYPT',
+        'LoginSocialPlatforms', 'LoginTwitter', 'LoginWordPress', 'LoginYahoo', 'MaintenanceMode', 'Meet', 'MobileManager', 'MobileYPT',
         'MonetizeUsers', 'NextButton', 'OptionsTest', 'PayPalYPT', 'Permissions', 'PHPBB3', 'PlayerSkins', 'PlayLists',
         'PredefinedCategory', 'RazorPayYPT', 'ReportVideo', 'Scheduler', 'SeekButton', 'Shorts', 'SlackBot',
         'SlackNotify', 'SocialMediaPublisher', 'StripeYPT', 'TheaterButton', 'TopMenu', 'User_Location',
@@ -582,6 +586,9 @@ class Plugin extends ObjectYPT
     public static function getOrCreatePluginByName($name, $statusIfCreate = 'inactive')
     {
         global $global;
+        if ($name === 'LoginAVideo') {
+            $name = 'LoginSocialPlatforms';
+        }
         if (self::getPluginByName($name) === false) {
             $pluginFile = $global['systemRootPath'] . "plugin/{$name}/{$name}.php";
             if (file_exists($pluginFile)) {

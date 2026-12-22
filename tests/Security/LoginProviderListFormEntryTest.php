@@ -5,7 +5,7 @@ namespace Tests\Security;
 use PHPUnit\Framework\TestCase;
 
 /**
- * AVideoPlugin::getLogin() returns Hybridauth entries (arrays) and, for form plugins such as LoginAVideo, LoginLDAP
+ * AVideoPlugin::getLogin() returns Hybridauth entries (arrays) and, for form plugins such as LoginSocialPlatforms, LoginLDAP
  * and LoginWordPress, include paths (strings). The provider lookup loops of objects/login.json.php and
  * plugin/MobileManager/oauth2.php must skip the strings: indexing a string with 'loginObject' is a fatal TypeError on
  * PHP 8, which broke Google/Facebook/Apple login whenever a form plugin sorted before the provider plugin.
@@ -45,7 +45,7 @@ class LoginProviderListFormEntryTest extends TestCase
             }
         };
         $login = [
-            '/var/www/plugin/LoginAVideo/view/loginButtons.php',
+            '/var/www/plugin/LoginSocialPlatforms/view/loginButtons.php',
             ['parameters' => (object) ['type' => 'Facebook'], 'loginObject' => $plugin],
             '/var/www/plugin/LoginLDAP/view/login.php',
             ['parameters' => (object) ['type' => 'Google'], 'loginObject' => $plugin],

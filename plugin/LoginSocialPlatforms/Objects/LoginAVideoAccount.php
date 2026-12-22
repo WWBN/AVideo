@@ -198,7 +198,7 @@ class LoginAVideoAccount
     private function security($message)
     {
         if ($this->log) {
-            call_user_func($this->log, 'LoginAVideo: ' . $message);
+            call_user_func($this->log, 'LoginSocialPlatforms: ' . $message);
         }
     }
 }

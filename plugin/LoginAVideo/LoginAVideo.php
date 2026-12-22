@@ -1,63 +1,12 @@
 <?php
+// Existing installations can still have LoginAVideo in plugins.dirName or in the enabled-plugin cache.
+require_once dirname(__DIR__) . '/LoginSocialPlatforms/LoginSocialPlatforms.php';
 
-require_once $global['systemRootPath'] . 'plugin/Plugin.abstract.php';
-require_once __DIR__ . '/Objects/LoginAVideoBroker.php';
-
-class LoginAVideo extends PluginAbstract
+class LoginAVideo extends LoginSocialPlatforms
 {
-    public function getTags()
+    public function hidePlugin()
     {
-        return [
-            PluginTags::$FREE,
-            PluginTags::$LOGIN,
-        ];
-    }
-
-    public function getDescription()
-    {
-        $str = __('Choose which sign-in providers to offer through YPT Login (auth.ypt.me). All are selected by default. Only available providers appear, and separate login plugins keep their own buttons.');
-        $str .= '<br><span class="text-warning"><i class="fas fa-exclamation-triangle"></i> '
-            . __('Facebook, Apple and Microsoft give each app its own user IDs. If this site later switches to its own login app for one of them, only users with the same verified email will find their account again.')
-            . '</span>';
-        $str .= '<br><small>' . __('Administrator accounts must sign in with username and password.') . '</small>';
-        return $str;
-    }
-
-    public function getName()
-    {
-        return 'LoginAVideo';
-    }
-
-    public function getUUID()
-    {
-        return 'f55a724a-cc5c-4c47-aaf3-d29f44695aee';
-    }
-
-    public function getPluginVersion()
-    {
-        return '1.1';
-    }
-
-    public function getEmptyDataObject()
-    {
-        $settings = new stdClass();
-        foreach (LoginAVideoBroker::PROVIDER_LABELS as $label) {
-            $field = 'enable' . $label;
-            $settings->$field = true;
-            $this->addDataObjectHelper($field, $label);
-        }
-        return $settings;
-    }
-
-    public function getLogin()
-    {
-        if (isAVideoMobileApp()) {
-            // The mobile app login (plugin/MobileManager/oauth2.php) is not handled by the broker yet.
-            return [];
-        }
-        if (LoginAVideoBroker::selectedProviders($this->getDataObject()) === []) {
-            return [];
-        }
-        return __DIR__ . '/view/loginButtons.php';
+        // The canonical plugin is listed once, with the original UUID and settings.
+        return true;
     }
 }

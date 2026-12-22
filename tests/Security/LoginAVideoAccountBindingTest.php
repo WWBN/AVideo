@@ -2,7 +2,7 @@
 
 namespace Tests\Security;
 
-require_once dirname(__DIR__, 2) . '/plugin/LoginAVideo/Objects/LoginAVideoAccount.php';
+require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginAVideoAccount.php';
 
 use PHPUnit\Framework\TestCase;
 

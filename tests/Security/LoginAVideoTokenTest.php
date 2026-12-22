@@ -2,7 +2,7 @@
 
 namespace Tests\Security;
 
-require_once dirname(__DIR__, 2) . '/plugin/LoginAVideo/Objects/LoginAVideoProtocol.php';
+require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginAVideoProtocol.php';
 
 use Firebase\JWT\JWT;
 use PHPUnit\Framework\TestCase;
