@@ -15,7 +15,7 @@ class LoginSocialPlatforms extends PluginAbstract
 
     public function getDescription()
     {
-        $str = __('Formerly LoginAVideo. Choose which sign-in providers to offer through YPT Login (auth.ypt.me). All are selected by default. Only available providers appear, and separate login plugins keep their own buttons.');
+        $str = __('Choose which sign-in providers to offer through YPT Login (auth.ypt.me). All are selected by default. Only available providers appear, and separate login plugins keep their own buttons.');
         $str .= '<br><span class="text-warning"><i class="fas fa-exclamation-triangle"></i> '
             . __('Facebook, Apple and Microsoft give each app its own user IDs. If this site later switches to its own login app for one of them, only users with the same verified email will find their account again.')
             . '</span>';

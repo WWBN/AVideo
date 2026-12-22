@@ -8,7 +8,7 @@ use Firebase\JWT\JWT;
 use PHPUnit\Framework\TestCase;
 
 /**
- * LoginAVideo (YPT Login broker): the token returned by https://auth.ypt.me/token is the only proof of the identity.
+ * LoginSocialPlatforms (YPT Login broker): the token returned by https://auth.ypt.me/token is the only proof of the identity.
  * It must be refused unless it is signed by a broker key, issued by the broker, for this exact site, still valid and
  * bound to the nonce of this login attempt; the state of an attempt can be used once.
  */

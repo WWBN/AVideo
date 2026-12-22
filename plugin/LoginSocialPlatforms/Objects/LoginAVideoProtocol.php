@@ -9,7 +9,7 @@ use Firebase\JWT\JWT;
  * Site side of the YPT Login protocol, without AVideo dependencies so it can be tested on its own.
  *
  *  1. start.php: newPending() keeps state + nonce + redirectUri in the AVideo session, startURL() goes to the broker.
- *  2. The broker returns to plugin/LoginAVideo/callback.php?code=&state= (GET).
+ *  2. The broker returns to plugin/LoginSocialPlatforms/callback.php?code=&state= (GET).
  *  3. callback.php: takePending() (single use, 10 min), exchange the code server to server, verifyToken().
  */
 class LoginAVideoProtocol
@@ -82,7 +82,7 @@ class LoginAVideoProtocol
 
     public static function callbackPath()
     {
-        return 'plugin/LoginAVideo/callback.php';
+        return 'plugin/LoginSocialPlatforms/callback.php';
     }
 
     /**

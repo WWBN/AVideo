@@ -6,33 +6,58 @@ use PHPUnit\Framework\TestCase;
 
 class LoginAVideoProvidersTest extends TestCase
 {
-    public function testRenamedPluginKeepsOneInstallationAndLegacyEntryPoints()
+    public function testRenamedPluginLoadsRestoredRowsAndUsesOneDirectory()
     {
         require_once dirname(__DIR__) . '/fixtures/social-login-user.php';
         $methods = \Tests\Security\SocialLoginFixtures\extractProductionMethods(
-            'objects/plugin.php', ['getPluginByName', 'getOrCreatePluginByName']
+            'objects/plugin.php', ['canonicalPluginRow', 'getPluginByName', 'getPluginByUUID', 'getOrCreatePluginByName', 'getAllEnabled']
         );
         eval('namespace Tests\\Security\\SocialPlatformsFixture; class Plugin {
+            private const SOCIAL_LOGIN_UUID = "f55a724a-cc5c-4c47-aaf3-d29f44695aee";
             public static $row;
-            public static function getPluginByUUID($uuid) {
-                return self::$row["uuid"] === $uuid ? self::$row : false;
-            }
-        ' . $methods . '}');
+            public static function getTableName() { return "plugins"; }
+        ' . $methods . '}
+        class sqlDAL {
+            public static function readSql($sql, $formats, $values, $refresh) { return $values[0]; }
+            public static function fetchAssoc($uuid) { return Plugin::$row["uuid"] === $uuid ? Plugin::$row : false; }
+            public static function close($res) {}
+        }
+        class AVideoPlugin {
+            public static function isPluginOnByDefault($uuid) { return false; }
+        }
+        class ObjectYPT {
+            public static function getCache(...$args) { return [(object) Plugin::$row]; }
+        }
+        function isCommandLineInterface() { return false; }');
         $model = \Tests\Security\SocialPlatformsFixture\Plugin::class;
         $root = dirname(__DIR__, 2) . '/plugin/';
-        foreach (['LoginAVideo', 'LoginSocialPlatforms'] as $storedName) {
-            $model::$row = [
-                'uuid' => 'f55a724a-cc5c-4c47-aaf3-d29f44695aee',
-                'name' => $storedName, 'dirName' => $storedName, 'status' => 'inactive',
-                'object_data' => '{"enableFacebook":false}',
-            ];
-            foreach (['LoginAVideo', 'LoginSocialPlatforms'] as $lookup) {
-                $this->assertSame($model::$row, $model::getOrCreatePluginByName($lookup, 'active'));
+        global $getAllEnabledRows, $getPluginByUUID, $pluginJustInstalled;
+        $previous = [$getAllEnabledRows, $getPluginByUUID, $pluginJustInstalled];
+        try {
+            foreach (['PreviousName', 'LoginSocialPlatforms'] as $storedName) {
+                $getPluginByUUID = [];
+                $model::$row = [
+                    'uuid' => 'f55a724a-cc5c-4c47-aaf3-d29f44695aee',
+                    'name' => $storedName, 'dirName' => $storedName, 'status' => 'inactive', 'pluginversion' => '1.1',
+                    'object_data' => '{"enableFacebook":false}',
+                ];
+                $expected = $model::$row;
+                $expected['name'] = $expected['dirName'] = 'LoginSocialPlatforms';
+                $this->assertSame($expected, $model::getOrCreatePluginByName('LoginSocialPlatforms', 'active'));
+                $expected['status'] = $model::$row['status'] = 'active';
+                $getAllEnabledRows = [];
+                $this->assertSame([$expected], $model::getAllEnabled());
             }
+            $model::$row = ['uuid' => 'other', 'name' => 'Other', 'dirName' => 'Other'];
+            $getAllEnabledRows = [];
+            $this->assertSame([$model::$row], $model::getAllEnabled());
+        } finally {
+            [$getAllEnabledRows, $getPluginByUUID, $pluginJustInstalled] = $previous;
         }
+        require_once $root . 'LoginSocialPlatforms/Objects/LoginAVideoProtocol.php';
+        $this->assertSame('plugin/LoginSocialPlatforms/callback.php', \LoginAVideoProtocol::callbackPath());
         foreach (['start.php', 'callback.php', 'view/loginButtons.php'] as $path) {
             $this->assertFileExists($root . 'LoginSocialPlatforms/' . $path);
-            $this->assertStringContainsString('/LoginSocialPlatforms/' . $path, file_get_contents($root . 'LoginAVideo/' . $path));
         }
     }
 

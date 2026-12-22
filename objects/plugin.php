@@ -9,6 +9,8 @@ require_once __DIR__.'/user.php';
 
 class Plugin extends ObjectYPT
 {
+    private const SOCIAL_LOGIN_UUID = 'f55a724a-cc5c-4c47-aaf3-d29f44695aee';
+
     protected $id;
     protected $status;
     protected $object_data;
@@ -133,11 +135,19 @@ class Plugin extends ObjectYPT
         return false;
     }
 
+    // Restored databases and cached hook lists can predate the plugin rename.
+    private static function canonicalPluginRow($row)
+    {
+        if (($row['uuid'] ?? '') === self::SOCIAL_LOGIN_UUID) {
+            $row['name'] = $row['dirName'] = 'LoginSocialPlatforms';
+        }
+        return $row;
+    }
+
     public static function getPluginByName($name)
     {
-        // Both names represent the same plugin, including after a demo backup restores the legacy row.
-        if ($name === 'LoginSocialPlatforms' || $name === 'LoginAVideo') {
-            return static::getPluginByUUID('f55a724a-cc5c-4c47-aaf3-d29f44695aee');
+        if ($name === 'LoginSocialPlatforms') {
+            return static::getPluginByUUID(self::SOCIAL_LOGIN_UUID);
         }
         global $global, $getPluginByName;
         if (empty($getPluginByName)) {
@@ -179,7 +189,7 @@ class Plugin extends ObjectYPT
                 if (AVideoPlugin::isPluginOnByDefault($uuid)) {
                     $data['status'] = 'active';
                 }
-                $getPluginByUUID[$uuid] = $data;
+                $getPluginByUUID[$uuid] = self::canonicalPluginRow($data);
             } else {
                 $name = AVideoPlugin::getPluginsNameOnByDefaultFromUUID($uuid);
                 if (!sqlDAL::wasSTMTError() && $name !== false && empty($pluginJustInstalled[$uuid])) {
@@ -308,7 +318,7 @@ class Plugin extends ObjectYPT
         'Articles', 'Audit', 'AuthorizeNet', 'AutoPostOnSocialMedia', 'BitLy', 'BlockonomicsYPT', 'Bookmark',
         'BTCPayments', 'BulkEmbed', 'Cache', 'CDN', 'CloneSite', 'CookieAlert', 'CustomizeAdvanced', 'CustomizeUser',
         'DiscordNotify', 'FirstPageChannelList', 'FloatVideo', 'Gallery', 'Hotkeys', 'ImageGallery', 'JustWatch',
-        'Layout', 'Live', 'LiveLinks', 'LoginAVideo', 'LoginApple', 'LoginControl', 'LoginFacebook', 'LoginGoogle', 'LoginLinkedin',
+        'Layout', 'Live', 'LiveLinks', 'LoginApple', 'LoginControl', 'LoginFacebook', 'LoginGoogle', 'LoginLinkedin',
         'LoginSocialPlatforms', 'LoginTwitter', 'LoginWordPress', 'LoginYahoo', 'MaintenanceMode', 'Meet', 'MobileManager', 'MobileYPT',
         'MonetizeUsers', 'NextButton', 'OptionsTest', 'PayPalYPT', 'Permissions', 'PHPBB3', 'PlayerSkins', 'PlayLists',
         'PredefinedCategory', 'RazorPayYPT', 'ReportVideo', 'Scheduler', 'SeekButton', 'Shorts', 'SlackBot',
@@ -450,7 +460,7 @@ class Plugin extends ObjectYPT
                             $row = (array) $row;
                         }
                         if (is_array($row)) {
-                            $getAllEnabledRows[] = $row;
+                            $getAllEnabledRows[] = self::canonicalPluginRow($row);
                         }
                     }
                     if (!empty($getAllEnabledRows)) {
@@ -470,7 +480,7 @@ class Plugin extends ObjectYPT
             sqlDAL::close($res);
             $getAllEnabledRows = [];
             foreach ($fullData as $row) {
-                $getAllEnabledRows[] = $row;
+                $getAllEnabledRows[] = self::canonicalPluginRow($row);
                 if (($key = array_search($row['uuid'], $defaultEnabledUUIDs)) !== false) {
                     unset($defaultEnabledUUIDs[$key], $defaultEnabledNames[$key]);
                 }
@@ -515,7 +525,7 @@ class Plugin extends ObjectYPT
             sqlDAL::close($res);
             $getAllDisabledRows = [];
             foreach ($fullData as $row) {
-                $getAllDisabledRows[] = $row;
+                $getAllDisabledRows[] = self::canonicalPluginRow($row);
             }
             uasort($getAllDisabledRows, 'cmpPlugin');
         }
@@ -545,7 +555,7 @@ class Plugin extends ObjectYPT
             sqlDAL::close($res);
             if ($pluginRows !== false) {
                 foreach ($pluginRows as $row) {
-                    $getEnabled[$uuid][] = $row;
+                    $getEnabled[$uuid][] = self::canonicalPluginRow($row);
                 }
             }
         }
@@ -586,9 +596,6 @@ class Plugin extends ObjectYPT
     public static function getOrCreatePluginByName($name, $statusIfCreate = 'inactive')
     {
         global $global;
-        if ($name === 'LoginAVideo') {
-            $name = 'LoginSocialPlatforms';
-        }
         if (self::getPluginByName($name) === false) {
             $pluginFile = $global['systemRootPath'] . "plugin/{$name}/{$name}.php";
             if (file_exists($pluginFile)) {

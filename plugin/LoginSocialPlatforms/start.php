@@ -1,7 +1,7 @@
 <?php
 /**
  * Starts a login through the YPT Login broker: keeps a random state and nonce in the AVideo session and sends the
- * browser to https://auth.ypt.me/start. The broker always returns to plugin/LoginAVideo/callback.php of this site.
+ * browser to https://auth.ypt.me/start. The broker always returns to plugin/LoginSocialPlatforms/callback.php of this site.
  */
 require_once dirname(__FILE__) . '/../../videos/configuration.php';
 require_once __DIR__ . '/Objects/LoginAVideoBroker.php';
