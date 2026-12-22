@@ -322,6 +322,10 @@ class Cache extends PluginAbstract {
 
     private function shouldSkipPageCacheForCurrentRequest()
     {
+        // Playlist access can change without a change to the viewer ID or request URI.
+        if (!empty($_GET['playlist_id'])) {
+            return true;
+        }
         // Match LiveTransmition::getFromRequest() selectors even before Live is loaded.
         // Old HTML may contain a key that isLive() now hides from a group-refused viewer.
         foreach (['live_transmitions_id', 'live_schedule', 'u', 'c'] as $selector) {

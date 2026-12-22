@@ -66,6 +66,10 @@ $cacheName = "feedCache" . md5(json_encode($_REQUEST));
 if (AgeVerification::isEnabled()) {
     $cacheName .= AgeVerification::getCacheKeySuffix() . '_u' . User::getId();
 }
+if (!empty($_GET['playlist_id'])) {
+    // Include the viewer and current playlist filter even when age verification is enabled.
+    $cacheName .= '_' . getVideoListVisibilityCacheKey();
+}
 $rows = ObjectYPT::getCache($cacheName, 0);
 $feedRowsFromCache = !empty($rows);
 if (empty($rows)) {

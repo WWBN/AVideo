@@ -4462,15 +4462,26 @@ if (!class_exists('Video')) {
         public static function getVideoQueryFilter()
         {
             global $global;
-            $sql = '';
-            if (!empty($_GET['playlist_id'])) {
-                require_once $global['systemRootPath'] . 'objects/playlist.php';
-                $ids = PlayList::getVideosIdFromPlaylist($_GET['playlist_id']);
-                if (!empty($ids)) {
-                    $sql .= " AND v.id IN (" . implode(",", $ids) . ") ";
-                }
+            if (empty($_GET['playlist_id'])) {
+                return '';
             }
-            return $sql;
+            if (!is_scalar($_GET['playlist_id'])) {
+                return " AND 1=0 ";
+            }
+            // Use the same integer as the member query, including for comma-separated ID text.
+            // The 'favorite' and 'watch-later' page names resolve to no catalog filter.
+            $playlistId = intval($_GET['playlist_id']);
+            if (!$playlistId) {
+                return '';
+            }
+            require_once $global['systemRootPath'] . 'objects/playlist.php';
+            // GHSA-vrv9-9rjf-87v3: match API::canSeeSeriePlaylist() before loading any members.
+            if (!User::isAdmin() && !(class_exists(API::class) && API::isAPISecretValid())
+                && !PlayList::canSee($playlistId, User::getId())) {
+                return " AND 1=0 ";
+            }
+            $ids = PlayList::getVideosIdFromPlaylist($playlistId);
+            return empty($ids) ? '' : " AND v.id IN (" . implode(",", $ids) . ") ";
         }
 
         public function getTitle()

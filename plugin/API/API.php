@@ -3585,8 +3585,9 @@ class API extends PluginAbstract
             $rows = Video::getAllVideos(Video::SORT_TYPE_VIEWABLE, false, true);
             $totalRows = Video::getTotalVideos(Video::SORT_TYPE_VIEWABLE, false, true);
         } elseif (!empty($parameters['videos_id'])) {
-            $rows = [Video::getVideo($parameters['videos_id'])];
-            $totalRows = empty($rows) ? 0 : 1;
+            $row = Video::getVideo($parameters['videos_id']);
+            $rows = empty($row) ? [] : [$row];
+            $totalRows = count($rows);
         } elseif (!empty($parameters['clean_title'])) {
             // SECURITY: getVideoFromCleanTitle() ignores status/group ACL by design - re-resolve
             // through getVideo()'s default (viewable, group-checked) status, and wrap in an array

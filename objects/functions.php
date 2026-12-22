@@ -3412,9 +3412,11 @@ function isToHidePrivateVideos()
 
 function getVideoListVisibilityCacheKey()
 {
-    // Also expire firstPage and section HTTP copies of lists poisoned by a Bearer-only API-secret request.
-    return 'listing3_' . User::getId() . '_' . intval(isToHidePrivateVideos())
-        . '_' . md5(Video::getUserGroupsCanSeeSQL() . getRequestUniqueString());
+    // Recheck the effective GET filter before reusing API, category or firstPage snapshots.
+    // The same URL and viewer can have different access after a playlist privacy change.
+    $playlist = empty($_GET['playlist_id']) ? '' : '_playlist_' . md5(Video::getVideoQueryFilter());
+    return 'listing4_' . User::getId() . '_' . intval(isToHidePrivateVideos())
+        . '_' . md5(Video::getUserGroupsCanSeeSQL() . getRequestUniqueString()) . $playlist;
 }
 
 function ogSite()
