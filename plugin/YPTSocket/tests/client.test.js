@@ -681,3 +681,194 @@ test('showImage retries a paused preroll and marks it played only when it is dis
     assert.equal(c.prerollPosterAlreadyPlayed, true);
     assert.deepEqual(appended, ['<div class="prerollPoster" src="/poster.png"></div>']);
 });
+
+test('LiveUsers heartbeat updates only the matching public total with an integer', () => {
+    const { c } = browser();
+    const updates = [];
+    c.$ = selector => ({ text: value => updates.push([selector, value]) });
+    const id = 'a'.repeat(64);
+    const send = msg => c.processSocketJson({ type: 'MSG_TO_ALL', callback: 'socketLiveUsersBeat', msg });
+    send({ socket_id: id, live_servers_id: 2, total: 0 });
+    send({ socket_id: 'invalid', live_servers_id: 2, total: 1 });
+    send({ socket_id: id, live_servers_id: 2, total: 'text' });
+    assert.deepEqual(updates, [['[data-live-views="' + id + '_2"]', 0]]);
+});
+
+function liveSocketPage(elements, publicKeys, extra = {}) {
+    const listeners = {}, calls = [];
+    const $ = selector => {
+        const matched = String(selector).split(',').map(part => part.trim()).filter(part => elements.includes(part));
+        calls.push(['$', selector, matched.length]);
+        return { length: matched.length, slideDown: () => calls.push(['slideDown', matched]),
+            slideUp: () => calls.push(['slideUp', matched]), attr: () => '' };
+    };
+    const c = { console: { log() {}, error() {} }, window: { socketLivePublicKeys: publicKeys }, $,
+        document: { addEventListener: (name, fn) => { listeners[name] = fn; } },
+        setTimeout: () => 0, clearTimeout() {},
+        playerPlay: () => calls.push(['play']), showImage: (type, key) => calls.push(['showImage', type, key]),
+        onlineLabelOnline: selector => calls.push(['online', selector]), onlineLabelOffline: selector => calls.push(['offline', selector]) };
+    Object.assign(c, extra);
+    const live = fs.readFileSync(path.join(__dirname, '../../Live/view/live.js'), 'utf8');
+    vm.runInNewContext(live.slice(live.indexOf('function isInLive('), live.indexOf('var prerollPosterAlreadyPlayed')), c);
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../Live/view/socket.js'), 'utf8'), c);
+    return { calls, fire: (name, detail) => listeners[name]({ detail }) };
+}
+
+const ownLivePage = ['#liveViewStatusID_pagekey_1', '.liveViewStatusClass_pagekey', '.liveViewStatusClass_pagekey_1'];
+const pagePublicId = 'a'.repeat(64);
+
+test('a key-bearing live callback is handled exactly as before', () => {
+    const page = liveSocketPage(ownLivePage, {});
+    page.fire('socketLiveONCallback', { key: 'pagekey', cleanKey: 'pagekey', live_servers_id: 1 });
+    assert.deepEqual(page.calls.filter(call => call[0] === 'play' || call[0] === 'showImage'), [['play'], ['showImage', 'prerollPoster', 'pagekey']]);
+    const other = liveSocketPage(ownLivePage, {});
+    other.fire('socketLiveONCallback', { key: 'otherkey', cleanKey: 'otherkey', live_servers_id: 1 });
+    assert.equal(other.calls.some(call => call[0] === 'play' || call[0] === 'showImage'), false);
+});
+
+test('a key-free restricted live callback reaches only the page that registered its public id', () => {
+    const msg = { socket_id: pagePublicId, clean_socket_id: pagePublicId, live_servers_id: 1, users_id: 9 };
+    const own = liveSocketPage(ownLivePage, { [pagePublicId]: 'pagekey' });
+    own.fire('socketLiveONCallback', msg);
+    assert.deepEqual(own.calls.filter(call => call[0] === 'play' || call[0] === 'showImage'), [['play'], ['showImage', 'prerollPoster', 'pagekey']]);
+    assert.ok(own.calls.some(call => call[0] === 'online' && call[1].includes('.liveViewStatusClass_pagekey_1')));
+    own.fire('socketLiveOFFCallback', msg);
+    assert.deepEqual(own.calls.filter(call => call[0] === 'showImage').pop(), ['showImage', 'postrollPoster', 'pagekey']);
+    assert.equal(msg.key, undefined, 'the shared event detail is not modified');
+
+    const other = liveSocketPage(ownLivePage, { ['b'.repeat(64)]: 'pagekey' });
+    other.fire('socketLiveONCallback', msg);
+    other.fire('socketLiveOFFCallback', msg);
+    assert.equal(other.calls.some(call => call[0] === 'play' || call[0] === 'showImage'), false);
+    assert.equal(other.calls.some(call => call[0] === '$' && call[2] > 0), false);
+
+    const invalid = liveSocketPage(ownLivePage, { notahex: 'pagekey' });
+    invalid.fire('socketLiveONCallback', { socket_id: 'notahex', live_servers_id: 1 });
+    assert.deepEqual(invalid.calls, []);
+});
+
+test('a key-free OFF callback removes the gallery card that carries the public id', () => {
+    const page = liveSocketPage(['.live_1_' + pagePublicId], {});
+    page.fire('socketLiveOFFCallback', { socket_id: pagePublicId, live_servers_id: 1 });
+    assert.deepEqual(page.calls.find(call => call[0] === 'slideUp'), ['slideUp', ['.live_1_' + pagePublicId]]);
+});
+
+test('a restricted sibling ending keeps the base player online without listing the sibling', () => {
+    const page = liveSocketPage(ownLivePage, {[pagePublicId]: 'pagekey'});
+    page.fire('socketLiveOFFCallback', {socket_id: 'b'.repeat(64), clean_socket_id: pagePublicId,
+        live_servers_id: 1, hasOtherStream: true, stats: {applications: []}});
+    assert.ok(!page.calls.find(call => call[0] === 'offline')[1].split(', ').includes('.liveViewStatusClass_pagekey'));
+    assert.equal(page.calls.some(call => call[0] === 'showImage'), false);
+});
+
+test('a restricted stream continuing on another server keeps its shared labels and cards', () => {
+    const page = liveSocketPage(['.live_1_pagekey', '.live_pagekey'], {[pagePublicId]: 'pagekey'});
+    page.fire('socketLiveOFFCallback', {socket_id: pagePublicId, clean_socket_id: pagePublicId,
+        live_servers_id: 1, sameKeyElsewhere: true, stats: {applications: []}});
+    assert.deepEqual(page.calls.find(call => call[0] === 'slideUp'), ['slideUp', ['.live_1_pagekey']]);
+    assert.ok(!page.calls.find(call => call[0] === 'offline')[1].split(', ').includes('.liveViewStatusClass_pagekey'));
+});
+
+test('a restricted OFF uses the base key for an indexed postroll', () => {
+    const baseId = 'c'.repeat(64);
+    const page = liveSocketPage(['.liveViewStatusClass_channel-2_1'], {[pagePublicId]: 'channel-2', [baseId]: 'channel'});
+    page.fire('socketLiveOFFCallback', {socket_id: pagePublicId, clean_socket_id: baseId, live_servers_id: 1, stats: {applications: []}});
+    assert.deepEqual(page.calls.find(call => call[0] === 'showImage'), ['showImage', 'postrollPoster', 'channel']);
+});
+
+// Right menu with the real processLiveStats()/processViewerLiveStats() and a minimal card list.
+function liveMenuPage() {
+    const { c, advance, requests } = browser();
+    const listeners = {}, cards = new Map(), notFound = [];
+    const parts = selector => String(selector).split(',').map(part => part.trim());
+    const matching = selector => parts(selector).flatMap(part => [...cards.keys()].filter(name =>
+        part === '.' + name || part === '#' + name || (part === '.stats_app' && cards.get(name).stats_app)
+        || (part === '.notificationLiveItemRemoveThis' && cards.get(name).marked)));
+    c.$ = Object.assign(selector => {
+        const names = typeof selector === 'string' ? matching(selector) : [];
+        const element = {
+            length: names.length,
+            addClass(name) { if (name === 'notificationLiveItemRemoveThis') names.forEach(n => { cards.get(n).marked = true; }); return element; },
+            removeClass(name) { if (name === 'notificationLiveItemRemoveThis') names.forEach(n => { if (cards.has(n)) cards.get(n).marked = false; }); return element; },
+            remove() { names.forEach(n => cards.delete(n)); return element; },
+            slideUp() { names.forEach(n => cards.delete(n)); return element; },
+            slideDown() { return element; }, text() { return element; }, attr() { return ''; }
+        };
+        return element;
+    }, {ajax: c.$.ajax});
+    c.document.addEventListener = (name, fn) => { listeners[name] = fn; };
+    c.document.getElementsByClassName = name => (cards.has(name) ? [cards.get(name)] : []);
+    Object.assign(c, {
+        my_users_id: 3, avideoSocketIsActive: () => true, isInLive: () => false, isArray: Array.isArray,
+        availableLiveStreamIsLoading() {}, availableLiveStreamNotFound() { notFound.push(true); }, updateLiveTitlesFromServerStats() {},
+        onlineLabelOnline() {}, onlineLabelOffline() {},
+        // what processApplicationLive() does to the menu: add a missing card, keep the listed ones
+        processApplicationLive(stats) {
+            Object.values(stats.applications).forEach(app => {
+                if (!cards.has(app.className)) cards.set(app.className, {stats_app: true, marked: false});
+                c.$('#' + app.className).removeClass('notificationLiveItemRemoveThis');
+            });
+        }
+    });
+    const menu = fs.readFileSync(path.join(__dirname, '../../Live/view/menuRight.php'), 'utf8');
+    vm.runInNewContext(menu.slice(menu.indexOf('var _processLiveStats_processingNow'), menu.indexOf('function updateLiveTitlesFromServerStats'))
+        .replace(/<\?php[\s\S]*?\?>/g, '1000'), c);
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../Live/view/socket.js'), 'utf8'), c);
+    const fire = (state, detail) => listeners['socketLive' + state + 'Callback']({detail});
+    return { c, advance, requests, cards, notFound, fire };
+}
+
+const restrictedRow = {key: 'planned', socket_id: pagePublicId, live_servers_id: 1, className: 'LiveSchedule_12'};
+const publicRow = {key: 'public', live_servers_id: 1, className: 'live_1_public'};
+
+test('a shared snapshot keeps the restricted card the page already shows and updates public cards as before', () => {
+    const { c, advance, requests, cards, notFound, fire } = liveMenuPage();
+    c.processViewerLiveStats({applications: [restrictedRow, publicRow], countLiveStream: 2});
+    advance(250);
+    assert.deepEqual([...cards.keys()], ['LiveSchedule_12', 'live_1_public']);
+    const stats = {applications: [{key: 'other', live_servers_id: 1, className: 'live_1_other'}], countLiveStream: 1};
+    const detail = {key: 'other', live_servers_id: 1, stats};
+    fire('ON', detail);
+    advance(250);
+    // the public card missing from the snapshot is removed (as before), the restricted card stays as rendered
+    assert.deepEqual([...cards.keys()].sort(), ['LiveSchedule_12', 'live_1_other']);
+    assert.equal(cards.get('LiveSchedule_12').marked, false);
+    assert.deepEqual(stats, {applications: [{key: 'other', live_servers_id: 1, className: 'live_1_other'}], countLiveStream: 1});
+    assert.equal(detail.stats, stats, 'the shared event detail is not modified');
+    // an empty shared snapshot does not empty a menu that still shows a restricted card
+    fire('OFF', {key: 'other', live_servers_id: 1, stats: {applications: [], countLiveStream: 0}});
+    advance(600);
+    assert.deepEqual([...cards.keys()], ['LiveSchedule_12']);
+    assert.deepEqual(notFound, []);
+    // key-free restricted notifications only update in-page elements: no menu request (reload updates the menu)
+    fire('ON', {socket_id: pagePublicId, live_servers_id: 1, stats: {applications: [], countLiveStream: 0}});
+    fire('OFF', {socket_id: pagePublicId, live_servers_id: 1, stats: {applications: [], countLiveStream: 0}});
+    advance(2000);
+    assert.equal(requests.length, 0);
+    assert.deepEqual([...cards.keys()], ['LiveSchedule_12']);
+});
+
+test('without restricted rows the shared snapshot reaches the menu unchanged', () => {
+    const { c, advance, cards, notFound, fire } = liveMenuPage();
+    const seen = [];
+    c.processViewerLiveStats({applications: [publicRow], countLiveStream: 1});
+    advance(250);
+    const original = c.processLiveStats;
+    c.processLiveStats = stats => { seen.push(stats); return original(stats); };
+    const stats = {applications: [], countLiveStream: 0};
+    fire('ON', {key: 'other', live_servers_id: 1, stats});
+    assert.equal(seen[0], stats);
+    assert.deepEqual([...cards.keys()], []);
+    assert.deepEqual(notFound, [true]);
+});
+
+test('a restricted card removed by the OFF of the live this page shows is not added back', () => {
+    const { c, advance, cards, fire } = liveMenuPage();
+    c.window.socketLivePublicKeys = {[pagePublicId]: 'planned'};
+    const row = {...restrictedRow, className: 'live_1_planned'};
+    c.processViewerLiveStats({applications: [row, publicRow], countLiveStream: 2});
+    advance(250);
+    fire('OFF', {socket_id: pagePublicId, live_servers_id: 1, stats: {applications: [publicRow], countLiveStream: 1}});
+    advance(600);
+    assert.deepEqual([...cards.keys()], ['live_1_public']);
+});

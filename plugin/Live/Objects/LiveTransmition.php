@@ -396,7 +396,7 @@ class LiveTransmition extends ObjectYPT {
         return $row;
     }
 
-    public function save() {
+    public function save($notifySocket = true) {
         global $_keyExistsSQL;
         if (empty($this->users_id)) {
             return false;
@@ -429,10 +429,9 @@ class LiveTransmition extends ObjectYPT {
         //Category::clearCacheCount();
         deleteStatsNotifications(true);
 
-        $liveTransmitionSaveStats = getStatsNotifications(false, false);
-        // this is broadcast to every connected client, never include streams a given recipient may not be authorized to see
-        unset($liveTransmitionSaveStats['hidden_applications']);
-        $socketObj = sendSocketMessageToAll(['stats' => $liveTransmitionSaveStats], "socketLiveONCallback");
+        if ($notifySocket) {
+            Live::notifySocketStats("socketLiveONCallback");
+        }
 
         return $id;
     }
@@ -456,14 +455,14 @@ class LiveTransmition extends ObjectYPT {
         return !empty($this->getGroups());
     }
 
-    public function getGroups() {
+    public function getGroups($refreshCache = false) {
         $rows = [];
         if (empty($this->id)) {
             return $rows;
         }
         global $global;
         $sql = "SELECT * FROM live_transmitions_has_users_groups WHERE live_transmitions_id = ?";
-        $res = sqlDAL::readSql($sql, "i", [$this->id]);
+        $res = sqlDAL::readSql($sql, "i", [$this->id], $refreshCache);
         $fullData = sqlDAL::fetchAllAssoc($res);
         sqlDAL::close($res);
         if ($res != false) {

@@ -27,6 +27,7 @@ namespace Tests\Security\SocketTokenExpiry {
     function getSelfURI() { return '/test'; }
     function getVideos_id() { return 0; }
     function isLive() { return false; }
+    function addSocketLivePublicIdToLiveKey($live_key) { return $live_key; }
     function getToken($timeout) {
         global $global;
         return encryptString(['salt' => $global['salt'], 'time' => time(), 'timeout' => time() + $timeout]);

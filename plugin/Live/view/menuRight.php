@@ -166,6 +166,16 @@ if (User::canStream()) {
         }, 200);
     }
 
+    // User-group restricted rows of this viewer's page-load menu (Live::getSocketLiveMenuRows()). The shared socket
+    // snapshot never has them, so socket.js adds them back: those cards stay as rendered until the page is reloaded.
+    var socketLiveMenuRows = [];
+    function processViewerLiveStats(response) {
+        socketLiveMenuRows = Object.values(response.applications || {}).filter(function(app) {
+            return app && app.socket_id && app.key && app.className;
+        });
+        processLiveStats(response);
+    }
+
     async function getStatsMenu(recurrentCall) {
         if (avideoSocketIsActive()) {
             return false;
@@ -532,7 +542,10 @@ if (User::canStream()) {
             $_menuRightStats = getStatsNotifications();
             // this is embedded verbatim into the page HTML for the current viewer, never expose streams they can't see
             unset($_menuRightStats['hidden_applications']);
-            echo 'processLiveStats(' . json_encode($_menuRightStats) . ');';
+            if (User::isLogged()) {
+                $_menuRightStats['applications'] = Live::getSocketLiveMenuRows($_menuRightStats['applications']);
+            }
+            echo 'processViewerLiveStats(' . json_encode($_menuRightStats) . ');';
         }
         if (isLive()) {
             if ($liveInfo['isLive']) {

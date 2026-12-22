@@ -1,3 +1,44 @@
+// A user-group restricted live is broadcast without the key, with getSocketLivePublicId() of key/cleanKey instead
+// (Live::notifySocketStats()). A page that shows that live registered its own key under that id (onlineLabel.php), so
+// the selectors below are the same as for a public live; other pages only match elements carrying the public id.
+function getSocketLiveKeyFreeMessage(json) {
+    var isPublicId = function (id) {
+        return typeof id === 'string' && /^[a-f0-9]{64}$/.test(id);
+    };
+    if (!json || !isPublicId(json.socket_id)) {
+        return null;
+    }
+    var keys = window.socketLivePublicKeys || {};
+    var resolve = function (id) {
+        return Object.prototype.hasOwnProperty.call(keys, id) ? keys[id] : id;
+    };
+    const key = resolve(json.socket_id);
+    const cleanKey = isPublicId(json.clean_socket_id) ? resolve(json.clean_socket_id) : undefined;
+    // A copy: other listeners (MobileYPT, MobileManager) read the same event detail.
+    return Object.assign({}, json, {
+        key: key,
+        cleanKey: cleanKey
+    });
+}
+
+// The shared snapshot omits user-group restricted lives. For the right menu, add back the restricted rows this viewer
+// got at page load (socketLiveMenuRows, menuRight.php) whose card is still on the page, so those cards are neither
+// removed nor changed: restricted lives are updated in the menu only on page reload. A card removed by the OFF of the
+// live this page shows is not added back. A copy: never add local keys to the shared event detail.
+function getSocketLiveStats(stats) {
+    if (typeof socketLiveMenuRows === 'undefined' || !socketLiveMenuRows.length || !stats || typeof stats !== 'object') {
+        return stats;
+    }
+    const applications = Object.values(stats.applications || {});
+    const missing = socketLiveMenuRows.filter(row => document.getElementsByClassName(row.className).length
+        && !applications.some(app => app && app.className === row.className));
+    if (!missing.length) {
+        return stats;
+    }
+    const merged = applications.concat(missing);
+    return Object.assign({}, stats, {applications: merged, countLiveStream: merged.length});
+}
+
 document.addEventListener('socketLiveONCallback', function(event) {
     let json = event.detail;
     if(json === null){
@@ -18,7 +59,7 @@ document.addEventListener('socketLiveONCallback', function(event) {
     if(typeof json.key == 'undefined'){
         if(typeof json.json !== 'undefined' && typeof json.json.key !== 'undefined' ){
             json = json.json;
-        }else{
+        }else if(!(json = getSocketLiveKeyFreeMessage(json))){
             console.error('[Live] socketLiveONCallback: missing key in JSON');
             return;
         }
@@ -27,7 +68,7 @@ document.addEventListener('socketLiveONCallback', function(event) {
     // console.log('[Live] Processing ON event for:', json.key);
 
     if (typeof processLiveStats == 'function') {
-        processLiveStats(json.stats);
+        processLiveStats(getSocketLiveStats(json.stats));
     }
 
     let selector = '.live_' + json.live_servers_id + "_" + json.key;
@@ -79,7 +120,7 @@ document.addEventListener('socketLiveOFFCallback', function(event) {
     if(typeof json.key == 'undefined'){
         if(typeof json.json !== 'undefined' && typeof json.json.key !== 'undefined' ){
             json = json.json;
-        }else{
+        }else if(!(json = getSocketLiveKeyFreeMessage(json))){
             console.error('[Live] socketLiveOFFCallback: missing key in JSON');
             return;
         }
@@ -91,11 +132,12 @@ document.addEventListener('socketLiveOFFCallback', function(event) {
     // another stream of the same channel is still live: then only the selectors of this stream are used
     const posterKey = json.cleanKey;
     const applications = json.stats && json.stats.applications;
-    const sameKeyElsewhere = applications && typeof applications === 'object' && Object.values(applications).some(function (app) {
+    // Restricted rows are absent from the shared snapshot. The server sends only the two status flags.
+    const sameKeyElsewhere = json.sameKeyElsewhere === true || (applications && typeof applications === 'object' && Object.values(applications).some(function (app) {
         return app && app.key === json.key && app.live_servers_id != null && json.live_servers_id != null
             && String(app.live_servers_id) !== String(json.live_servers_id);
-    });
-    if (liveCleanKeyHasOtherStream(json) || sameKeyElsewhere) {
+    }));
+    if (json.hasOtherStream === true || liveCleanKeyHasOtherStream(json) || sameKeyElsewhere) {
         json = Object.assign({}, json, { cleanKey: json.key });
     }
 
@@ -120,7 +162,7 @@ document.addEventListener('socketLiveOFFCallback', function(event) {
 
     setTimeout(function () {
         if (typeof processLiveStats == 'function') {
-            processLiveStats(json.stats);
+            processLiveStats(getSocketLiveStats(json.stats));
         }
     }, 500);
 

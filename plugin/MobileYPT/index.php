@@ -186,7 +186,9 @@ if (User::isLogged()) {
             }
             if (
                 (json.users_id == '<?php echo User::getId(); ?>' && json.live_transmitions_history_id) ||
-                (json.key && json.key == '<?php echo @$_REQUEST['key']; ?>')
+                (json.key && json.key == '<?php echo @$_REQUEST['key']; ?>') ||
+                // user-group restricted lives are broadcast with the public id of the key (Live::notifySocketStats())
+                (json.socket_id && json.socket_id == '<?php echo getSocketLivePublicId(@$_REQUEST['key']); ?>')
             ) {
                 modal.showPleaseWait();
                 let url = addGetParam(window.location.href, 'live_transmitions_history_id', json.live_transmitions_history_id);

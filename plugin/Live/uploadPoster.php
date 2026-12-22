@@ -76,8 +76,8 @@ if (isset($_FILES['file_data']) && $_FILES['file_data']['error'] == 0) {
         $ls = new Live_schedule($live_schedule_id);
         $array = setLiveKey($ls->getKey(), $ls->getLive_servers_id());
         $array['users_id'] = $ls->getUsers_id();
-        $array['stats'] = getStatsNotifications(true);
-        Live::notifySocketStats("socketLiveOFFCallback", $array);
+        $array['stats'] = getStatsNotifications(true, false);
+        Live::notifySocketStats("socketLiveOFFCallback", $array, $ls);
     }
 
     echo "{}";

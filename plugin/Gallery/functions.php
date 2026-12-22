@@ -577,6 +577,13 @@ function createGalleryLiveSectionVideo($video, $zindex, $screenColsLarge = 0, $s
     // the socketLiveONCallback broadcast to every visitor, see objects/notifications.json.php.
     if (!empty($video['className'])) {
         $colsClass .= " {$video['className']}";
+        // A user-group restricted live is announced by public id instead of the key (Live::notifySocketStats()).
+        if (preg_match('/^live_([0-9]+)_(.+)$/', $video['className'], $matches)) {
+            $publicId = getSocketLivePublicId($matches[2]);
+            if (!empty($publicId)) {
+                $colsClass .= " live_{$matches[1]}_{$publicId}";
+            }
+        }
     }
 
     $liveNow = '<span class="label label-danger liveNow faa-flash faa-slow animated" style="position: absolute;

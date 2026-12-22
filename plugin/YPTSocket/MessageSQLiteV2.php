@@ -146,7 +146,7 @@ class Message implements MessageComponentInterface
                 array(
                     'users_id' => $client['users_id'],
                     'yptDeviceId' => $client['yptDeviceId'],
-                    'live_key_servers_id' => $client['live_key_servers_id'],
+                    'live_key_servers_id' => getSocketLivePublicClassNameFromKeyServersId($client['live_key_servers_id']),
                     'identification' => $client['identification'],
                     'videos_id' => $client['videos_id'],
                     'room_users_id' => $client['room_users_id'],
@@ -252,6 +252,13 @@ class Message implements MessageComponentInterface
                         continue;
                     }
                     $index = "{$value['class_prefix']}{$key2}";
+                    if ($value['parameter'] === 'clientsInLives') {
+                        // never the raw transmission key: totals reach every client (GHSA-g47w-frrc-8xr7)
+                        $index = getSocketLivePublicClassNameFromKeyServersId($key2);
+                        if ($index === '') {
+                            continue;
+                        }
+                    }
                     $totals[$index] = $value2;
                 }
             }
@@ -537,7 +544,11 @@ class Message implements MessageComponentInterface
             if ($this->isLiveUsersEnabled()) {
                 $total_viewers = \LiveUsers::getTotalUsers($value['live_key'], $value['live_servers_id']);
             }
-            $this->totalUsersOnLives['statsList'][$value['live_key']] = array(
+            $publicId = getSocketLivePublicId($value['live_key']);
+            if ($publicId === '') {
+                continue;
+            }
+            $this->totalUsersOnLives['statsList'][$publicId] = array(
                 'total_viewers' => $total_viewers,
                 'watching_now' => intval($value['total']),
             );

@@ -483,7 +483,7 @@ class Message implements MessageComponentInterface {
             if (!empty($SocketDataObj->showTotalOnlineUsersPerVideo) && !empty($client['videos_id'])) {
                 $keyName = getSocketVideoClassName($client['videos_id']);
             } else if (!empty($SocketDataObj->showTotalOnlineUsersPerLive) && !empty($client['live_key']['key'])) {
-                $keyName = getSocketLiveClassName($client['live_key']['key'], $client['live_key']['live_servers_id']);
+                $keyName = getSocketLivePublicClassName($client['live_key']['key'], $client['live_key']['live_servers_id']);
             } else if (!empty($SocketDataObj->showTotalOnlineUsersPerLiveLink) && !empty($client['live_key']['liveLink'])) {
                 $keyName = getSocketLiveLinksClassName($client['live_key']['liveLink']);
             }
@@ -525,14 +525,16 @@ class Message implements MessageComponentInterface {
             $this->totalUsersOnLives = array('updated' => time(), 'statsList' => $statsList);
         }
 
+        // Keep the cache indexed like clientsWatchinLive, but return the same public names as the SQLite servers.
+        $totals = ['updated' => $this->totalUsersOnLives['updated'], 'statsList' => []];
         foreach ($this->totalUsersOnLives['statsList'] as $key => $lt) {
-            if(!empty($lt['key']) && $lt['key'] !== 'key' && isset($this->clientsWatchinLive[$lt['key']]) && is_array($this->clientsWatchinLive[$lt['key']])){
-                $this->totalUsersOnLives['statsList'][$key]['watching_now'] = count($this->clientsWatchinLive[$lt['key']]);
-            }else{
-                $this->totalUsersOnLives['statsList'][$key]['watching_now'] = 0;
+            $publicId = getSocketLivePublicId((string) $key);
+            if ($publicId !== '') {
+                $lt['watching_now'] = count($this->clientsWatchinLive[$key] ?? []);
+                $totals['statsList'][$publicId] = $lt;
             }
         }
-        return $this->totalUsersOnLives;
+        return $totals;
     }
 
     private function isLiveUsersEnabled() {

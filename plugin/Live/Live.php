@@ -2703,6 +2703,46 @@ Click <a href=\"{link}\">here</a> to join our live.";
         return $u_id == $users_id;
     }
 
+    private static function getSocketLiveObject($key, $currentLive)
+    {
+        // A just-saved or deleted schedule can be stale or absent in the request cache.
+        if ($currentLive && self::cleanUpKey($key) === self::cleanUpKey($currentLive->getKey())) {
+            return $currentLive;
+        }
+        return self::getLiveTransmitionObjectFromKey($key);
+    }
+
+    /**
+     * Restricted to user groups regardless of who is logged in, with the group list each
+     * userCanSeeTransmition() checks: a schedule its own groups, a transmission its groups unless hideUserGroups.
+     */
+    public static function isLiveKeyRestrictedToUserGroups($key, $currentLive = null)
+    {
+        $lt = self::getSocketLiveObject($key, $currentLive);
+        if (empty($lt)) {
+            return false;
+        }
+        if ($lt instanceof Live_schedule) {
+            return !empty($lt->getUserGroups());
+        }
+        $objLive = AVideoPlugin::getDataObject("Live");
+        if (!empty($objLive->hideUserGroups)) {
+            return false;
+        }
+        return $lt === $currentLive ? !empty($lt->getGroups(true)) : $lt->isAPrivateLive();
+    }
+
+    /** Only annotate the current viewer's already filtered menu, never the shared socket snapshot. */
+    public static function getSocketLiveMenuRows($applications)
+    {
+        foreach ($applications as $index => $app) {
+            if (!empty($app['key']) && self::isLiveKeyRestrictedToUserGroups($app['key'])) {
+                $applications[$index]['socket_id'] = getSocketLivePublicId($app['key']);
+            }
+        }
+        return $applications;
+    }
+
     public static function isAPrivateLiveFromLiveKey($key)
     {
         $lt = self::getLiveTransmitionObjectFromKey($key);
@@ -4812,7 +4852,61 @@ Click <a href=\"{link}\">here</a> to join our live.";
         }
     }
 
-    public static function notifySocketStats($callBack = 'socketLiveONCallback', $array = [])
+    /**
+     * socketLiveONCallback/OFFCallback of a user-group restricted live without the key or anything built from it:
+     * socket_id/clean_socket_id are getSocketLivePublicId() of key/cleanKey, the value pages already get as
+     * live_key.socket_id. plugin/Live/view/socket.js matches them against the live the page itself shows.
+     */
+    private static function getKeyFreeSocketLiveMessage($array, $offStats)
+    {
+        $message = ['socket_id' => getSocketLivePublicId($array['key'])];
+        if (isset($array['cleanKey']) && is_string($array['cleanKey'])) {
+            $message['clean_socket_id'] = getSocketLivePublicId($array['cleanKey']);
+        }
+        // Preserve socket.js's two OFF decisions without publishing any other stream's identity.
+        $streams = [];
+        foreach (['applications', 'hidden_applications'] as $list) {
+            foreach ($offStats[$list] ?? [] as $app) {
+                if (is_array($app) && empty($app['comingsoon']) && is_string($app['key'] ?? null)) {
+                    $streams[] = [$app['key'], $app['live_servers_id'] ?? null];
+                }
+            }
+        }
+        // Stats built for a viewer who may not see the live (on_publish_done has no session) list it only masked in
+        // hidden_applications, so also use what the live servers publish, which does not depend on who is asking.
+        if (is_array($offStats)) {
+            $server = isset($array['live_servers_id']) ? self::getStatsServerIdForHistory($array['live_servers_id']) : null;
+            foreach (self::getStatsServersIds() as $servers_id) {
+                $published = self::getPublishedKeysFromStats($servers_id);
+                foreach (array_keys($published['keys'] ?? []) as $name) {
+                    // Match _getStats(): an adaptive rendition is not another live stream.
+                    if (!self::isAdaptive((string) $name)) {
+                        $streams[] = [(string) $name, $servers_id];
+                    }
+                }
+            }
+        }
+        foreach ($streams as $stream) {
+            if ($stream[0] === $array['key']) {
+                if (isset($stream[1], $server) && self::getStatsServerIdForHistory($stream[1]) !== $server) {
+                    $message['sameKeyElsewhere'] = true;
+                }
+            } elseif (!empty($message['clean_socket_id']) && $array['cleanKey'] !== $array['key']
+                && strpos($stream[0], $array['cleanKey'] . '-') === 0) {
+                $message['hasOtherStream'] = true;
+            }
+        }
+        $fields = ['live_servers_id', 'live_index', 'live_schedule', 'live_transmitions_history_id', 'users_id', 'title',
+            'isPrivate', 'isPasswordProtected', 'isRebroadcast', 'iskeyPlayListScheduled', 'stats'];
+        foreach ($fields as $field) {
+            if (array_key_exists($field, $array)) {
+                $message[$field] = $array[$field];
+            }
+        }
+        return $message;
+    }
+
+    public static function notifySocketStats($callBack = 'socketLiveONCallback', $array = [], $currentLive = null)
     {
         $array['iskeyPlayListScheduled'] = false;
         if (!empty($array['key'])) {
@@ -4822,10 +4916,30 @@ Click <a href=\"{link}\">here</a> to join our live.";
         }
         //clearAllUsersSessionCache();
         if (empty($array['stats'])) {
-            $array['stats'] = getStatsNotifications();
+            $array['stats'] = getStatsNotifications(false, false);
         }
         // this is broadcast to every connected client, never include streams a given recipient may not be authorized to see
+        $offStats = $callBack === 'socketLiveOFFCallback' ? (array) $array['stats'] : null;
         unset($array['stats']['hidden_applications']);
+        // The key alone lets anyone build the HLS URL; drop user-group restricted lives (GHSA-g47w-frrc-8xr7)
+        // Single-server stats also carry the requested stream separately from the listing.
+        $requested = $array['stats']['name'] ?? '';
+        if (is_string($requested) && $requested !== '' && $requested !== 'undefined' && self::isLiveKeyRestrictedToUserGroups($requested, $currentLive)) {
+            unset($array['stats']['name'], $array['stats']['stream']);
+        }
+        if (isset($array['stats']['applications']) && is_array($array['stats']['applications'])) {
+            foreach ($array['stats']['applications'] as $index => $application) {
+                if (is_array($application) && !empty($application['key']) && self::isLiveKeyRestrictedToUserGroups($application['key'], $currentLive)) {
+                    unset($array['stats']['applications'][$index]);
+                }
+            }
+            if (isset($array['stats']['countLiveStream'])) {
+                $array['stats']['countLiveStream'] = count($array['stats']['applications']);
+            }
+        }
+        if (!empty($array['key']) && self::isLiveKeyRestrictedToUserGroups($array['key'], $currentLive)) {
+            $array = self::getKeyFreeSocketLiveMessage($array, $offStats);
+        }
         _error_log("NGINX Live::on_publish_socket_notification sendSocketMessageToAll Start {$callBack}");
         $socketObj = sendSocketMessageToAll($array, $callBack);
         _error_log("NGINX Live::on_publish_socket_notification SocketMessageToAll END {$callBack}");

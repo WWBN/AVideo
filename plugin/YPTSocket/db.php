@@ -134,8 +134,10 @@ function dbGetClassToUpdate() {
     }
     $rows = dbGetTotalInLive();
     foreach ($rows as $client) {
-        $keyName = getSocketLiveClassName($client['live_key'], $client['live_servers_id']);
-        $return['class_to_update'][$keyName] = $client['total'];
+        $keyName = getSocketLivePublicClassName($client['live_key'], $client['live_servers_id']);
+        if ($keyName !== '') {
+            $return['class_to_update'][$keyName] = $client['total'];
+        }
     }
     $rows = dbGetTotalInLiveLink();
     foreach ($rows as $client) {
@@ -292,7 +294,7 @@ function dbGetTotalConnections() {
 function dbGetUniqueUsers() {
     global $db;
     $sql = "SELECT distinct(users_id),
-            isAdmin, live_key_servers_id,
+            isAdmin,
             videos_id, selfURI, country_name,
             page_title, resourceId, room_users_id,
             chat_is_banned, identification "

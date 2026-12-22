@@ -31,6 +31,7 @@ namespace Tests\Security\SocketSelfURICredentials {
     function getSelfURI() { return Stub::$selfURI; }
     function getVideos_id() { return 0; }
     function isLive() { return false; }
+    function addSocketLivePublicIdToLiveKey($live_key) { return $live_key; }
     function getToken($timeout) { return 'token'; }
     function getRealIpAddr() { return '127.0.0.1'; }
     function _json_decode($value) { return json_decode((string) $value); }

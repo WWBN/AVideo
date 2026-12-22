@@ -70,6 +70,14 @@
 
  function sendSocketMessageToAll($msg, $callbackJSFunction = "", $send_to_uri_pattern = "")
  {
+     // LiveUsers 5.7 passes its entire HTTP response here, including several copies of the live key.
+     if ($callbackJSFunction === 'socketLiveUsersBeat') {
+         $id = getSocketLivePublicId($msg->key ?? '');
+         if ($id === '') {
+             return false;
+         }
+         $msg = ['socket_id' => $id, 'live_servers_id' => intval($msg->live_servers_id), 'total' => intval($msg->total)];
+     }
      return sendSocketMessage($msg, $callbackJSFunction, "", $send_to_uri_pattern);
  }
 
@@ -108,6 +116,79 @@ function getSocketVideoClassName($videos_id)
 function getSocketLiveClassName($key, $live_servers_id)
 {
     return 'total_on_live_' . $key . '_' . intval($live_servers_id);
+}
+
+/**
+ * Socket counters reach every client, anonymous ones included, and the transmission key alone is enough to build the
+ * live HLS URL (GHSA-g47w-frrc-8xr7). Broadcast counters use this HMAC of the key with the server secret instead; it
+ * goes into the socket token (live_key.socket_id) so the socket server never needs the secret. '' disables the counter.
+ */
+function getSocketLivePublicId($key)
+{
+    global $global;
+    if (empty($key) || !is_string($key)) {
+        return '';
+    }
+    if (!class_exists('Live_restreams') && file_exists($global['systemRootPath'] . 'plugin/Live/Objects/Live_restreams.php')) {
+        require_once $global['systemRootPath'] . 'plugin/Live/Objects/Live_restreams.php';
+    }
+    if (!class_exists('Live_restreams') || !method_exists('Live_restreams', 'signRestreamTokenData')) {
+        return '';
+    }
+    return Live_restreams::signRestreamTokenData('socketLiveCounter', $key);
+}
+
+/** Counter class used by socket broadcasts; pages carry it next to getSocketLiveClassName() (old socket servers). */
+function getSocketLivePublicClassName($key, $live_servers_id)
+{
+    $publicId = getSocketLivePublicId($key);
+    if (empty($publicId)) {
+        return '';
+    }
+    return 'total_on_live_' . $publicId . '_' . intval($live_servers_id);
+}
+
+/** Same name as getSocketLivePublicClassName() from a socket server "<key>_<live_servers_id>" index. */
+function getSocketLivePublicClassNameFromKeyServersId($live_key_servers_id)
+{
+    $pos = strrpos((string) $live_key_servers_id, '_');
+    if ($pos === false) {
+        return '';
+    }
+    return getSocketLivePublicClassName(substr($live_key_servers_id, 0, $pos), substr($live_key_servers_id, $pos + 1));
+}
+
+/** Adds the public class to the "watching now" element only; the views_on_ total-views label keeps the raw class. */
+function addSocketLivePublicClassToLabels($html, $key, $live_servers_id)
+{
+    if (empty($html) || !is_string($html)) {
+        return $html;
+    }
+    $class = getSocketLiveClassName($key, $live_servers_id);
+    $publicClass = getSocketLivePublicClassName($key, $live_servers_id);
+    if ($publicClass === '' || $publicClass === $class) {
+        return $html;
+    }
+    // Keep the original views_on_ selector for menuRight and the non-socket beat.
+    $views = 'class="views_on_' . $class . ' liveUsersViews"';
+    $reference = substr($publicClass, strlen('total_on_live_'));
+    $html = str_replace($views . '>', $views . ' data-live-views="' . $reference . '">', $html);
+    return str_replace('total_on ' . $class . ' liveUsersOnline', 'total_on ' . $class . ' ' . $publicClass . ' liveUsersOnline', $html);
+}
+
+/** Adds live_key.socket_id (see getSocketLivePublicId()) to a socket token live_key, overwriting any client value. */
+function addSocketLivePublicIdToLiveKey($live_key)
+{
+    if (!is_array($live_key) && !is_object($live_key)) {
+        return $live_key;
+    }
+    $live_key = (array) $live_key;
+    unset($live_key['socket_id']);
+    if (isset($live_key['key'])) {
+        // Distinguish an unavailable signer from a legacy Streamer that never sent this field.
+        $live_key['socket_id'] = getSocketLivePublicId($live_key['key']);
+    }
+    return $live_key;
 }
 
 function getSocketLiveLinksClassName($live_links_id)

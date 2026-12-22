@@ -174,7 +174,7 @@ function sanitizeSocketUserNotification(details) {
 // attribute or URL scheme is dropped. The page shows it again on its next stats update or reload.
 var socketLiveCardHTMLFields = ['html', 'htmlExtra', 'htmlExtraVideoPage', 'htmlExtraVideoListItem'];
 var socketLiveCardTags = ['DIV', 'SPAN', 'A', 'IMG', 'STRONG', 'B', 'I', 'EM', 'SMALL', 'P', 'BR'];
-var socketLiveCardAttributes = ['class', 'id', 'style', 'title', 'alt', 'height', 'width', 'itemprop', 'data-toggle', 'data-placement', 'target', 'href', 'src', 'data-src'];
+var socketLiveCardAttributes = ['class', 'id', 'style', 'title', 'alt', 'height', 'width', 'itemprop', 'data-toggle', 'data-placement', 'data-live-views', 'target', 'href', 'src', 'data-src'];
 var socketLiveCardURLAttributes = ['href', 'src', 'data-src'];
 
 function parseSocketLiveCardHTML(html) {
@@ -397,6 +397,14 @@ registerWindowSocketCallback('socketWalletAddBalance', sanitizeSocketCallbackObj
 registerWindowSocketCallback('socketCDNStorageMoved', sanitizeSocketCallbackText);
 registerSocketEvent('BTCPayments', sanitizeSocketCallbackStrings);
 registerWindowSocketCallback('socketUserNotificationCallback', sanitizeSocketUserNotification);
+registerSocketCallback('socketLiveUsersBeat', function (details) {
+    if (!details || typeof details.socket_id !== 'string' || !/^[a-f0-9]{64}$/.test(details.socket_id) ||
+        !Number.isSafeInteger(details.live_servers_id) || details.live_servers_id < 0 ||
+        !Number.isSafeInteger(details.total) || details.total < 0) {
+        return;
+    }
+    $('[data-live-views="' + details.socket_id + '_' + details.live_servers_id + '"]').text(details.total);
+}, sanitizeSocketCallbackObject);
 registerWindowSocketCallback('socketLiveONCallback', sanitizeSocketLiveCallback);
 registerWindowSocketCallback('socketLiveOFFCallback', sanitizeSocketLiveCallback);
 registerSocketCallback('redirectLive', safeSocketRedirect, sanitizeSocketRedirect);

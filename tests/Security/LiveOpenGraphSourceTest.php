@@ -129,6 +129,7 @@ function getSelfURI() { return 'https://site.example.test/'; }
 function isFirstPage() { return false; }
 function getVideos_id() { return 0; }
 function getLiveUsersLabelLive($key, $live_servers_id, $viewsClass = '', $counterClass = '') { return "total_on_live_{$key}_{$live_servers_id}"; }
+function getSocketLivePublicId($key) { return is_string($key) && $key !== '' ? hash_hmac('sha256', $key, 'fixture-secret') : ''; }
 /** real isLive(); class_exists() takes global class names, so point it at this namespace's stubs */
 function productionIsLive()
 {

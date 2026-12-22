@@ -38,6 +38,7 @@ function getEncryptedInfo($timeOut = 0, $send_to_uri_pattern = "", $sentFrom = '
             $msgObj->live_key = isLive();
         }
     }
+    $msgObj->live_key = addSocketLivePublicIdToLiveKey($msgObj->live_key);
 
     if (AVideoPlugin::isEnabledByName('User_location')) {
         $msgObj->location = User_Location::getThisUserLocation();
@@ -75,6 +76,17 @@ function removeSocketSelfURICredentials($selfURI) {
             $removed = true;
             continue;
         }
+        // plugin/MobileYPT/index.php?key= (WebRTC panel, app) carries the transmission key; a user-group restricted
+        // one is enough to watch that live (GHSA-g47w-frrc-8xr7). Public lives keep their URL unchanged.
+        if (isset($params['key']) && is_string($params['key']) && $params['key'] !== '') {
+            if (!class_exists('Live') && method_exists('AVideoPlugin', 'loadPluginIfEnabled')) {
+                call_user_func(['AVideoPlugin', 'loadPluginIfEnabled'], 'Live');
+            }
+            if (class_exists('Live') && method_exists('Live', 'isLiveKeyRestrictedToUserGroups') && call_user_func(['Live', 'isLiveKeyRestrictedToUserGroups'], $params['key'])) {
+                $removed = true;
+                continue;
+            }
+        }
         $kept[] = (count($kept) ? $separator : '') . $field;
     }
     if (!$removed) {
@@ -91,6 +103,10 @@ function getDecryptedInfo($string) {
     $json = _json_decode($decriptedString);
     if (!empty($json) && !empty($json->token)) {
         if (verifyTokenSocket($json->token, !empty($json->isAdmin))) {
+            // Upgrade previously issued live tokens too, including long-lived mobile connections.
+            if (is_object($json->live_key ?? null)) {
+                $json->live_key = (object) addSocketLivePublicIdToLiveKey($json->live_key);
+            }
             // Previously issued tokens can still be held by long-lived mobile clients.
             if (isset($json->selfURI)) {
                 $json->selfURI = removeSocketSelfURICredentials($json->selfURI);

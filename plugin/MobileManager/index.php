@@ -157,7 +157,7 @@ if (User::isLogged()) {
         <script>
             function socketLiveONCallback(json) {
                 console.log('socketLiveONCallback MobileManager', json);
-                if ((json.users_id == '<?php echo User::getId(); ?>' && json.live_transmitions_history_id) || (!empty(json.key) && json.key == '<?php echo @$_REQUEST['key']; ?>')) {
+                if ((json.users_id == '<?php echo User::getId(); ?>' && json.live_transmitions_history_id) || (!empty(json.key) && json.key == '<?php echo @$_REQUEST['key']; ?>') || (!empty(json.socket_id) && json.socket_id == '<?php echo getSocketLivePublicId(@$_REQUEST['key']); ?>')) {
                     modal.showPleaseWait();
                     var url = addGetParam(window.location.href, 'live_transmitions_history_id', json.live_transmitions_history_id);
                     url = addGetParam(url, 'key', json.key);

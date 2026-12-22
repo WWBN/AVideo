@@ -447,11 +447,11 @@ class Live_schedule extends ObjectYPT
         if (!empty($id)) {
             $array = [];
             $array['users_id'] = $this->users_id;
-            $array['stats'] = getStatsNotifications(true);
+            $array['stats'] = getStatsNotifications(true, false);
             $array['key'] = $this->key;
             $array['live_servers_id'] = $this->live_servers_id;
             $array['cleanKey'] = Live::cleanUpKey($array['key']);
-            Live::notifySocketStats("socketLiveONCallback", $array);
+            Live::notifySocketStats("socketLiveONCallback", $array, $this);
             self::clearScheduleCache();
         }
         return $id;
@@ -463,8 +463,8 @@ class Live_schedule extends ObjectYPT
         $array = setLiveKey($t->key, $t->live_servers_id);
         $id = parent::delete();
         if (!empty($id)) {
-            $array['stats'] = getStatsNotifications(true);
-            Live::notifySocketStats("socketLiveOFFCallback", $array);
+            $array['stats'] = getStatsNotifications(true, false);
+            Live::notifySocketStats("socketLiveOFFCallback", $array, $t);
             self::clearScheduleCache();
         }
         return $id;

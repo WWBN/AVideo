@@ -7387,7 +7387,8 @@ function getLiveUsersLabelLive($key, $live_servers_id, $viewsClass = "label labe
 {
     if (AVideoPlugin::isEnabledByName('LiveUsers') && method_exists("LiveUsers", "getLabels")) {
         $totalViews = LiveUsers::getTotalUsers($key, $live_servers_id);
-        return LiveUsers::getLabels(getSocketLiveClassName($key, $live_servers_id), $totalViews, $viewsClass, $counterClass, 'live');
+        $labels = LiveUsers::getLabels(getSocketLiveClassName($key, $live_servers_id), $totalViews, $viewsClass, $counterClass, 'live');
+        return addSocketLivePublicClassToLabels($labels, $key, $live_servers_id);
     }
 }
 

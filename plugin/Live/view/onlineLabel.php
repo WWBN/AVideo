@@ -11,6 +11,8 @@ if(empty($streamName)){
 }
 $liveViewStatusID = str_replace('-', '_', "liveViewStatusID_{$streamName}_{$live_servers_id}");
 $liveViewStatusClass = "liveViewStatusClass liveViewStatusClass_{$streamName} liveViewStatusClass_{$streamName}_{$live_servers_id}";
+// This page already has the key; socket.js maps the public id of a user-group restricted live back to it.
+$liveSocketPublicId = is_string($streamName) ? getSocketLivePublicId($streamName) : '';
 
 $liveObj = AVideoPlugin::getObjectData('Live');
 if ($liveObj->doNotShowOnlineOfflineLabel) {
@@ -25,6 +27,15 @@ if (isLiveLink() || Live::isLiveAndIsReadyFromKey($streamName, $live_servers_id,
 <script src="<?php echo getURL('plugin/Live/view/live.js');?>" type="text/javascript"></script>
 <script>
     <?php
+    if (!empty($liveSocketPublicId)) {
+        echo 'window.socketLivePublicKeys = window.socketLivePublicKeys || {};';
+        echo 'window.socketLivePublicKeys[' . json_encode($liveSocketPublicId) . '] = ' . json_encode($streamName, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';';
+        // Indexed players use the base key for both poster variable names.
+        $liveSocketBaseKey = Live::cleanUpKey($streamName);
+        if ($liveSocketBaseKey !== $streamName && ($baseId = getSocketLivePublicId($liveSocketBaseKey)) !== '') {
+            echo 'window.socketLivePublicKeys[' . json_encode($baseId) . '] = ' . json_encode($liveSocketBaseKey, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';';
+        }
+    }
     include_once("{$global['systemRootPath']}plugin/Live/view/socket.js");
     ?>
         

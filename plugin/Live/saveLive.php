@@ -36,7 +36,8 @@ $l->setIsRebroadcast($_REQUEST['isRebroadcast']);
 $l->setPublicAutomatic();
 $l->setSaveTransmitionAutomatic();
 $l->setUsers_id($users_id);
-$id = $l->save();
+// The listing must reflect the groups written below.
+$id = $l->save(false);
 if(empty($id)){
     forbiddenPage('Error on save');
 }
@@ -55,4 +56,5 @@ if (!empty($_REQUEST['userGroups']) && !$objLive->hideUserGroups) {
         $l->insertGroup($value);
     }
 }
+Live::notifySocketStats("socketLiveONCallback", [], $l);
 echo json_encode($resp);
