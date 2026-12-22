@@ -21,15 +21,6 @@ class LoginAVideoBroker
         'github' => 'GitHub',
     ];
 
-    /** Providers shown when the broker does not answer. */
-    const DEFAULT_PROVIDERS = [
-        ['id' => 'google', 'label' => 'Google', 'icon' => 'fab fa-google', 'color' => '#ea4335', 'avideo_plugin' => 'LoginGoogle'],
-        ['id' => 'facebook', 'label' => 'Facebook', 'icon' => 'fab fa-facebook-f', 'color' => '#1877f2', 'avideo_plugin' => 'LoginFacebook'],
-        ['id' => 'apple', 'label' => 'Apple', 'icon' => 'fab fa-apple', 'color' => '#000000', 'avideo_plugin' => 'LoginApple'],
-        ['id' => 'linkedin', 'label' => 'LinkedIn', 'icon' => 'fab fa-linkedin-in', 'color' => '#0a66c2', 'avideo_plugin' => 'LoginLinkedin'],
-        ['id' => 'microsoft', 'label' => 'Microsoft', 'icon' => 'fab fa-microsoft', 'color' => '#2f2f2f', 'avideo_plugin' => ''],
-    ];
-
     /** The site's own login plugin for a provider; when it is enabled the broker button is hidden. */
     const OWN_PLUGINS = [
         'google' => 'LoginGoogle',
@@ -125,11 +116,8 @@ class LoginAVideoBroker
             ObjectYPT::setCacheGlobal($name, json_encode($entry), true, true);
             return $providers;
         }
-        // A failed refresh must not replace a known empty list with the built-in buttons.
-        if ($emptySince > 0) {
-            return [];
-        }
-        return LoginAVideoProtocol::normalizeProviders(['providers' => self::DEFAULT_PROVIDERS]);
+        // A failed request cannot tell us which providers are active. Retry on the next request.
+        return [];
     }
 
     /**

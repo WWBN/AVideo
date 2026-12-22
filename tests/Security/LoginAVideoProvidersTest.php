@@ -6,6 +6,37 @@ use PHPUnit\Framework\TestCase;
 
 class LoginAVideoProvidersTest extends TestCase
 {
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testColdCacheNeverAdvertisesUnconfirmedProvidersAndRetries()
+    {
+        require __DIR__ . '/fixtures/loginAVideoProviders.php';
+        require_once dirname(__DIR__, 2) . '/plugin/LoginAVideo/Objects/LoginAVideoBroker.php';
+        foreach ([false, '<html>Unavailable</html>', '{"providers":[{}]}'] as $response) {
+            \ObjectYPT::$response = $response;
+            $this->assertSame([], \LoginAVideoBroker::getProviders());
+            $this->assertNull(\ObjectYPT::$entry);
+        }
+        \ObjectYPT::$response = '{"providers":[{"id":"google","label":"Google"}]}';
+        $this->assertSame(['google'], array_keys(\LoginAVideoBroker::getProviders()));
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testDecodedCachePreservesTheActiveProvidersWithoutAnotherRequest()
+    {
+        require __DIR__ . '/fixtures/loginAVideoProviders.php';
+        require_once dirname(__DIR__, 2) . '/plugin/LoginAVideo/Objects/LoginAVideoBroker.php';
+        \ObjectYPT::$entry = json_decode('{"providers":[{"id":"twitch","label":"Twitch"},{"id":"discord","label":"Discord"}]}');
+        \ObjectYPT::$response = false;
+        $this->assertSame(['twitch', 'discord'], array_keys(\LoginAVideoBroker::getProviders()));
+        $this->assertSame(0, \ObjectYPT::$requests);
+    }
+
     public function testExistingSitesKeepAutomaticDiscovery()
     {
         require_once dirname(__DIR__, 2) . '/plugin/LoginAVideo/Objects/LoginAVideoBroker.php';

@@ -9,7 +9,8 @@ class ObjectYPT
 
     public static function getCacheGlobal($name, $lifetime)
     {
-        return json_encode(self::$entry);
+        // ObjectYPT and Cache can return decoded objects, including the nested provider entries.
+        return is_object(self::$entry) ? self::$entry : json_encode(self::$entry);
     }
 
     public static function setCacheGlobal($name, $value)

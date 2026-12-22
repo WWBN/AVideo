@@ -1,7 +1,7 @@
 <?php
 /**
  * One button per YPT Login provider, included by view/userLogin.php (AVideoPlugin::getLogin() form include).
- * The list comes from https://auth.ypt.me/providers.json (cached 1 h, built-in fallback); a provider whose own
+ * The list comes from https://auth.ypt.me/providers.json (cached 1 h). A provider whose own
  * AVideo login plugin is enabled (LoginGoogle, LoginFacebook...) is not shown twice.
  */
 require_once dirname(__DIR__) . '/Objects/LoginAVideoBroker.php';
