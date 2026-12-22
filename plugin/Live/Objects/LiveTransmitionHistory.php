@@ -287,10 +287,7 @@ class LiveTransmitionHistory extends ObjectYPT
         $lth = new LiveTransmitionHistory($liveTransmitionHistory_id);
         $key = $lth->getKey();
         if (!empty($key)) {
-            $lt = LiveTransmition::getFromKey($key);
-            if (empty($lt['isRebroadcast'])) {
-                return true;
-            }
+            return Live::isRebroadcast($key);
         }
         return false;
     }
@@ -313,40 +310,23 @@ class LiveTransmitionHistory extends ObjectYPT
          * @var string $key
          */
         $key = $lth->getKey();
-        if (!empty($stats['applications'])) {
-            foreach ($stats['applications'] as $value) {
-                if (empty($value['key'])) {
-                    continue;
-                }
+        $server = $lth->getLive_servers_id();
+        foreach (['applications', 'hidden_applications'] as $list) {
+            foreach ($stats[$list] ?? [] as $value) {
                 $value = object_to_array($value);
-                $value['key'] = self::getCleankeyName($value['key']);
-                if (!empty($value['key']) && $value['key'] == $key) { // application is already in the list
+                if (!empty($value['key']) && self::getCleankeyName($value['key']) === $key
+                    && intval($value['live_servers_id'] ?? $server) === $server) {
                     return $stats;
                 }
             }
         }
-        if (!empty($stats['hidden_applications'])) {
-            foreach ($stats['hidden_applications'] as $value) {
-                if (empty($value['key'])) {
-                    continue;
-                }
-                $value = object_to_array($value);
-                $value['key'] = self::getCleankeyName($value['key']);
-                if ($value['key'] == $key) { // application is already in the list
-                    return $stats;
-                }
-            }
-        }
-        /**
-         * @var object $application
-         */
         $application = self::getApplicationObject($liveTransmitionHistory_id);
-        if ($application->isPrivate) {
+        if (!empty($application['isPrivate'])) {
             $stats['hidden_applications'][] = $application;
         } else {
             $stats['applications'][] = $application;
+            $stats['countLiveStream']++;
         }
-        $stats['countLiveStream']++;
 
         $cacheName = LiveCacheHandler::$cacheTypeNotificationSuffix;
         $cacheHandler = new LiveCacheHandler();
@@ -373,23 +353,16 @@ class LiveTransmitionHistory extends ObjectYPT
         $lth = new LiveTransmitionHistory($liveTransmitionHistory_id);
 
         $key = $lth->getKey();
-        foreach ($stats['applications'] as $k => $value) {
-            $value = object_to_array($value);
-            if (!empty($value['key']) && $value['key'] == $key) { // application is already in the list
-                unset($stats['applications'][$k]);
-                $stats['countLiveStream']--;
-            }
-        }
-        if (empty($stats['hidden_applications'])) {
-            $stats['hidden_applications'] = [];
-        } else {
-            foreach ($stats['hidden_applications'] as $k => $value) {
+        $server = $lth->getLive_servers_id();
+        foreach (['applications', 'hidden_applications'] as $list) {
+            foreach ($stats[$list] ?? [] as $k => $value) {
                 $value = object_to_array($value);
-                if ($value['key'] == $key) { // application is already in the list
-                    unset($stats['hidden_applications'][$k]);
+                if (($value['key'] ?? '') === $key && intval($value['live_servers_id'] ?? $server) === $server) {
+                    unset($stats[$list][$k]);
                 }
             }
         }
+        $stats['countLiveStream'] = count($stats['applications']);
 
         $cacheName = LiveCacheHandler::$cacheTypeNotificationSuffix;
         $cacheHandler = new LiveCacheHandler();
@@ -519,6 +492,8 @@ class LiveTransmitionHistory extends ObjectYPT
 
         $sql = "SELECT
             lth.*,
+            TIMESTAMPDIFF(SECOND, lth.modified, NOW()) AS seconds_since_modified,
+            TIMESTAMPDIFF(SECOND, lth.finished, NOW()) AS seconds_since_finished,
             lt.id as live_transmitions_id,
             lt.categories_id
         FROM live_transmitions_history lth
@@ -551,7 +526,7 @@ class LiveTransmitionHistory extends ObjectYPT
             }
         }
         // ORDER BY also uses $key — bind it as a parameter to prevent injection.
-        $sql .= " ORDER BY (CAST(lth.`key` AS BINARY) = ?) DESC, lth.created DESC LIMIT 1";
+        $sql .= " ORDER BY (CAST(lth.`key` AS BINARY) = ?) DESC, lth.created DESC, lth.id DESC LIMIT 1";
         $formats .= 's';
         $values[] = (string) $key;
 
@@ -576,11 +551,34 @@ class LiveTransmitionHistory extends ObjectYPT
     public static function finish($key)
     {
         $row = self::getLatest($key);
-        if (empty($row) || empty($row['id']) || !empty($row['finished'])) {
+        if (empty($row) || empty($row['id']) || $row['key'] !== $key || !empty($row['finished'])) {
             return false;
         }
 
         return self::finishFromTransmitionHistoryId($row['id']);
+    }
+
+    // The callback or listing can race another request (including a reconnect that reuses this id).
+    // sqlDAL returns true even for zero matches. LAST_INSERT_ID returns this id only to the winning writer.
+    public static function changeStatusIfCurrent($row, $isLive, $fromCallback = false)
+    {
+        $id = intval($row['id'] ?? 0);
+        if (!$id || isBot(false) || empty($row['finished']) === $isLive) {
+            return false;
+        }
+        $sql = "UPDATE " . static::getTableName() . " SET id = LAST_INSERT_ID(id), finished = "
+            . ($isLive ? "NULL, modified = NOW()" : "NOW()")
+            . " WHERE id = ? AND finished <=> ? AND BINARY json <=> ? ";
+        $values = [$id, $row['finished'] ?? null, $row['json'] ?? null];
+        $formats = 'iss';
+        if (!$fromCallback) {
+            $sql .= " AND modified <=> ? ";
+            $values[] = $row['modified'] ?? null;
+            $formats .= 's';
+        }
+        $result = sqlDAL::writeSql($sql, $formats, $values);
+        _mysql_commit();
+        return $result !== true && intval($result) === $id;
     }
 
     public static function finishFromTransmitionHistoryId($live_transmitions_history_id)
@@ -598,7 +596,7 @@ class LiveTransmitionHistory extends ObjectYPT
         $sql = "UPDATE " . static::getTableName() . " SET finished = now() WHERE id = {$live_transmitions_history_id} ";
 
         $insert_row = sqlDAL::writeSql($sql);
-        _error_log("LiveTransmitionHistory::finishFromTransmitionHistoryId: live_transmitions_history_id=$live_transmitions_history_id users_id=" .  User::getId() . ' IP=' . getRealIpAddr() . ' ' . $_SERVER['HTTP_USER_AGENT'] . ' ' . json_encode(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS)));
+        _error_log("LiveTransmitionHistory::finishFromTransmitionHistoryId: live_transmitions_history_id=$live_transmitions_history_id users_id=" .  User::getId() . ' IP=' . getRealIpAddr() . ' ' . ($_SERVER['HTTP_USER_AGENT'] ?? '') . ' ' . json_encode(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS)));
 
         _mysql_commit();
 
@@ -787,7 +785,8 @@ class LiveTransmitionHistory extends ObjectYPT
             _error_log("Save error, table " . static::getTableName() . " does not exists", AVideoLog::$ERROR);
             return false;
         }
-        $sql = "SELECT lth.*, lt.id as live_transmitions_id, lt.categories_id ";
+        $sql = "SELECT lth.*, lt.id as live_transmitions_id, lt.categories_id, "
+            . " TIMESTAMPDIFF(SECOND, lth.modified, NOW()) AS seconds_since_modified ";
         $sql .= " FROM " . static::getTableName() . " lth ";
         $sql .= " LEFT JOIN live_transmitions lt ON lth.users_id = lt.users_id ";
         $sql .= " WHERE lth.finished IS NULL ";
@@ -808,7 +807,7 @@ class LiveTransmitionHistory extends ObjectYPT
             $values[] = $categories_id;
         }
 
-        if (strtolower($live_servers_id) == 'null') {
+        if (strtolower((string) $live_servers_id) == 'null') {
             $sql .= ' AND lth.`live_servers_id` IS NULL ';
         } else if (!empty($live_servers_id)) {
             $sql .= ' AND lth.`live_servers_id` = ? ';
@@ -827,20 +826,11 @@ class LiveTransmitionHistory extends ObjectYPT
         if ($res != false) {
             $total = count($fullData);
             foreach ($fullData as $row) {
-                if ($total < 10 && strtotime($row['modified']) < strtotime('-1 hour')) {
-                    if (Live::isStatsAccessible($live_servers_id)) {
-                        // check if the m3u8 file still exists
-                        $m3u8 = Live::getM3U8File($row['key'], false, true);
-                        $isURL200 = isValidM3U8Link($m3u8);
-                        if (empty($isURL200)) {
-                            self::finishFromTransmitionHistoryId($row['id']);
-                            //var_dump($isURL200, $m3u8, $row);exit;
-                            continue;
-                        }
+                if ($total < 10 && ($row['seconds_since_modified'] ?? 0) > 3600) {
+                    // a published stream whose playlist does not answer right now is still on the live server
+                    if (Live::canFinishHistoryRowFromStats($row) && Live::reconcileHistoryRow($row, false)) {
+                        continue;
                     }
-                    // update it to make sure the modified date is updated
-                    $lth = new LiveTransmitionHistory($row['id']);
-                    $lth->save();
                 }
                 $log = LiveTransmitionHistoryLog::getAllFromHistory($row['id']);
                 $row['totalUsers'] = count($log);
@@ -852,10 +842,100 @@ class LiveTransmitionHistory extends ObjectYPT
         return $rows;
     }
 
+    /**
+     * Latest history row of exactly this stream key on this live server (0 = default server), with the seconds since
+     * its last save and since its end, measured by the database clock (the same one that wrote them).
+     *
+     * @return array|false|null Row, missing row, or failed read.
+     */
+    public static function getLatestFromKeyAndServer($key, $live_servers_id = 0)
+    {
+        if (empty($key) || !is_string($key)) {
+            return false;
+        }
+        $sql = "SELECT *, TIMESTAMPDIFF(SECOND, modified, NOW()) AS seconds_since_modified, "
+            . " TIMESTAMPDIFF(SECOND, finished, NOW()) AS seconds_since_finished "
+            . " FROM " . static::getTableName() . " WHERE CAST(`key` AS BINARY) = ? ";
+        $formats = 's';
+        $values = [$key];
+        $live_servers_id = intval($live_servers_id);
+        if (empty($live_servers_id)) {
+            $sql .= " AND (live_servers_id IS NULL OR live_servers_id = 0) ";
+        } else {
+            $sql .= " AND live_servers_id = ? ";
+            $formats .= 'i';
+            $values[] = $live_servers_id;
+        }
+        $sql .= " ORDER BY created DESC, id DESC LIMIT 1";
+        $res = sqlDAL::readSql($sql, $formats, $values, true);
+        if (!$res) {
+            return null;
+        }
+        $row = sqlDAL::fetchAssoc($res);
+        sqlDAL::close($res);
+        return empty($row) ? false : $row;
+    }
+
+    /**
+     * Connection that publishes this transmission (nginx-rtmp "clientid" of on_publish), kept in the json column, so a
+     * late on_publish_done of an earlier connection of the same key can be told apart (the reconnection reuses the row).
+     */
+    public function setPublisherClientId($clientid)
+    {
+        $clientid = self::normalizePublisherClientId($clientid);
+        if ($clientid === '') {
+            return false;
+        }
+        $json = json_decode((string) $this->json, true);
+        if (!is_array($json)) {
+            $json = [];
+        }
+        $json['publisher_clientid'] = $clientid;
+        $this->json = json_encode($json);
+        return true;
+    }
+
+    private function clearPublisherClientId()
+    {
+        $json = json_decode((string) $this->json, true);
+        if (isset($json['publisher_clientid'])) {
+            unset($json['publisher_clientid']);
+            $this->json = json_encode((object) $json);
+        }
+    }
+
+    public static function normalizePublisherClientId($clientid)
+    {
+        if (!is_scalar($clientid)) {
+            return '';
+        }
+        return substr(preg_replace('/[^0-9a-z_-]/i', '', (string) $clientid), 0, 64);
+    }
+
+    public static function getPublisherClientIdFromJson($json)
+    {
+        $json = json_decode((string) $json, true);
+        if (!is_array($json) || !isset($json['publisher_clientid'])) {
+            return '';
+        }
+        return self::normalizePublisherClientId($json['publisher_clientid']);
+    }
+
+    /**
+     * True when on_publish_done comes from another connection than the one that published the transmission last.
+     * Unknown on either side (old rows, servers that send no clientid) is never "another connection".
+     */
+    public static function isPublishDoneFromAnotherConnection($json, $clientid)
+    {
+        $clientid = self::normalizePublisherClientId($clientid);
+        $publisher = self::getPublisherClientIdFromJson($json);
+        return $clientid !== '' && $publisher !== '' && $clientid !== $publisher;
+    }
+
     public static function getActiveLiveFromUser($users_id, $live_servers_id = '', $key = '', $count = 1)
     {
         global $global;
-        $sql = "SELECT * FROM " . static::getTableName() . " WHERE finished IS NULL ";
+        $sql = "SELECT *, TIMESTAMPDIFF(SECOND, modified, NOW()) AS seconds_since_modified FROM " . static::getTableName() . " WHERE finished IS NULL ";
 
         $formats = "";
         $values = [];
@@ -873,7 +953,7 @@ class LiveTransmitionHistory extends ObjectYPT
             $values[] = $live_servers_id;
         }
         if (!empty($key)) {
-            $sql .= ' AND `key` = ? ';
+            $sql .= ' AND CAST(`key` AS BINARY) = ? ';
             $formats .= "s";
             $values[] = $key;
         }
@@ -900,20 +980,11 @@ class LiveTransmitionHistory extends ObjectYPT
             if ($res != false) {
                 $total = count($fullData);
                 foreach ($fullData as $row) {
-                    if ($total < 10 && strtotime($row['modified']) < strtotime('-1 hour')) {
-                        if (Live::isStatsAccessible($live_servers_id)) {
-                            // check if the m3u8 file still exists
-                            $m3u8 = Live::getM3U8File($row['key']);
-                            $isURL200 = isValidM3U8Link($m3u8);
-                            if (empty($isURL200)) {
-                                self::finishFromTransmitionHistoryId($row['id']);
-                                //var_dump($isURL200, $m3u8, $row);exit;
-                                continue;
-                            }
+                    if ($total < 10 && ($row['seconds_since_modified'] ?? 0) > 3600) {
+                        // a published stream whose playlist does not answer right now is still on the live server
+                        if (Live::canFinishHistoryRowFromStats($row) && Live::reconcileHistoryRow($row, false)) {
+                            continue;
                         }
-                        // update it to make sure the modified date is updated
-                        $lth = new LiveTransmitionHistory($row['id']);
-                        $lth->save();
                     }
                     $log = LiveTransmitionHistoryLog::getAllFromHistory($row['id']);
                     $row['totalUsers'] = count($log);
@@ -928,6 +999,50 @@ class LiveTransmitionHistory extends ObjectYPT
 
     public function save()
     {
+        return $this->saveIfStillMissing(null);
+    }
+
+    // Serialize the lookup and insert with on_publish. Two simultaneous listings may both have
+    // seen a missing row. A reconciliation must also leave a newer callback's row untouched.
+    public function saveIfStillMissing($previousId)
+    {
+        global $mysqlDatabase;
+        if (!empty($this->id)) {
+            return $this->saveHistory();
+        }
+        $lock = 'live_history_' . sha1($mysqlDatabase . ':' . intval($this->live_servers_id) . ':' . $this->key);
+        $res = sqlDAL::readSql("SELECT GET_LOCK(?, 5) AS acquired", 's', [$lock], true);
+        if (!$res) {
+            return false;
+        }
+        $result = sqlDAL::fetchAssoc($res);
+        sqlDAL::close($res);
+        if (empty($result['acquired'])) {
+            _error_log('Live history: could not acquire stream lock', AVideoLog::$WARNING);
+            return false;
+        }
+        try {
+            _mysql_commit();
+            $row = self::getLatestFromKeyAndServer($this->key, $this->live_servers_id);
+            if ($row === null) {
+                return false;
+            }
+            $reuse = $row && (empty($row['finished']) || (is_numeric($row['seconds_since_finished'])
+                && $row['seconds_since_finished'] <= self::$reconnectionTimeoutInMinutes * 60));
+            if ($previousId !== null && ($reuse || intval($row['id'] ?? 0) !== intval($previousId))) {
+                return false;
+            }
+            return $this->saveHistory($reuse ? $row : false);
+        } finally {
+            $res = sqlDAL::readSql("SELECT RELEASE_LOCK(?)", 's', [$lock], true);
+            if ($res) {
+                sqlDAL::close($res);
+            }
+        }
+    }
+
+    private function saveHistory($activeLive = false)
+    {
         global $global, $LiveTransmitionHistorySaved;
         if(empty($LiveTransmitionHistorySaved)){
             $LiveTransmitionHistorySaved = 0;
@@ -935,25 +1050,20 @@ class LiveTransmitionHistory extends ObjectYPT
         $LiveTransmitionHistorySaved++;
         //_error_log("LiveTransmitionHistory::save: ". json_encode(debug_backtrace()));
         _mysql_commit();
-        if (empty($this->id)) {
-            $activeLive = self::getLatest($this->key, $this->live_servers_id, LiveTransmitionHistory::$reconnectionTimeoutInMinutes);
-            if (!empty($activeLive)) {
-                if ($activeLive['key'] == $this->key) {
-                    //_error_log("LiveTransmitionHistory::save: active live found $this->key, $this->live_servers_id " . json_encode($activeLive));
-                    foreach ($activeLive as $key => $value) {
-                        if (empty($this->$key) && !($key === 'title' && $this->title === '0')) {
-                            @$this->$key = $value;
-                            //$this->properties[$key] = $value;
-                        }
-                    }
-                    self::unfinishFromTransmitionHistoryId($activeLive['id']);
-                    $this->finished = null;
-                } else {
-                    // _error_log("LiveTransmitionHistory::save: active live NOT match $this->key, $this->live_servers_id " . _json_encode(array($this->key, $this->live_servers_id, $activeLive)));
+        if ($activeLive) {
+            $publisher = self::getPublisherClientIdFromJson($this->json);
+            foreach ($activeLive as $key => $value) {
+                if (property_exists($this, $key) && empty($this->$key) && !($key === 'title' && $this->title === '0')) {
+                    $this->$key = $value;
                 }
-            } else {
-                //_error_log("LiveTransmitionHistory::save: active live NOT found $this->key, $this->live_servers_id " . _json_encode(array($this->key, $this->live_servers_id, $activeLive)));
             }
+            $this->json = $activeLive['json'];
+            if ($publisher !== '') {
+                $this->setPublisherClientId($publisher);
+            } else {
+                $this->clearPublisherClientId();
+            }
+            $this->finished = null;
         }
         if (empty($this->live_servers_id)) {
             $this->live_servers_id = 'NULL';

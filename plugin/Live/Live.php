@@ -46,8 +46,15 @@ class Live extends PluginAbstract
     // wrong live passwords allowed per live and client (same budget as the Meet passcode check)
     const PASSWORD_ATTEMPTS_LIMIT = 10;
     const PASSWORD_ATTEMPTS_WINDOW = 300;
+    // on_publish runs before the live server lists the stream: the statistics finish a history row only when they were
+    // read at least this long after the row was last saved (getPublishedKeysFromStats())
+    const PUBLISH_GRACE_SECONDS = 60;
+    // application name of the statistics placeholder used when the live server could not be read (createCacheStatsObject())
+    const STATS_UNAVAILABLE_NAME = 'The RTMP Server is Unavailable';
     // lives whose submitted password already took an attempt in this request (index.php checks again in the included view)
     private static $passwordAttemptsCounted = [];
+    // streams published per live server in this request, see getPublishedKeysFromStats()
+    private static $publishedKeysFromStats = [];
 
     public function getTags()
     {
@@ -193,16 +200,18 @@ class Live extends PluginAbstract
             if (!$isOwnStream && !empty($value['key']) && !self::canSeeLiveFromLiveKey($value['key'])) {
                 continue;
             }
-            // if key is from schedule, skipp it
-            if (!empty($value['key']) && strtotime($value['modified']) > strtotime('-5 minures')) {
+            if (!empty($value['key'])) {
                 $isLiveAndIsReadyFromKey = Live::isLiveAndIsReadyFromKey($value['key'], $value['live_servers_id']);
                 $isStatsAccessible = self::isStatsAccessible($value['live_servers_id']);
-                if (empty($isLiveAndIsReadyFromKey) && $isStatsAccessible) {
-                    //_error_log("Live::getLiveApplicationArray LiveTransmitionHistory::finishFromTransmitionHistoryId({$value['id']}) isLiveAndIsReadyFromKey({$value['key']}, {$value['live_servers_id']})");
-                    LiveTransmitionHistory::finishFromTransmitionHistoryId($value['id']);
-                    continue;
-                } else if (!empty($isLiveAndIsReadyFromKey)) {
+                if (!empty($isLiveAndIsReadyFromKey) && self::getKeyPublicationState($value['key'], $value['live_servers_id']) !== false) {
+                    // a cached "ready" (or the bot shortcut) must not keep alive a stream the live server stopped
+                    // publishing: that postponed its end forever while the listing was being viewed
                     LiveTransmitionHistory::updateModifiedTime($value['id']);
+                } elseif (self::canFinishHistoryRowFromStats($value) && self::reconcileHistoryRow($value, false)) {
+                    // "not ready" (no playlist yet, or a cached result from while it was starting) is not "ended":
+                    // only a stream the live server no longer publishes is finished
+                    _error_log("Live::getLiveApplicationArray finishing history id={$value['id']}: the live server does not publish it");
+                    continue;
                 }
             }
 
@@ -1513,14 +1522,10 @@ Click <a href=\"{link}\">here</a> to join our live.";
 
     public function getStatsObject($live_servers_id = 0, $force_recreate = false, $tries = 0)
     {
-        global $global, $_getStatsObject_force_recreate_executed;
-
+        global $global, $getStatsObject;
+        $live_servers_id = intval($live_servers_id);
         if ($force_recreate) {
-            if (!empty($_getStatsObject_force_recreate_executed)) {
-                // already forced, ignore it
-                $force_recreate = false;
-            }
-            $_getStatsObject_force_recreate_executed = true;
+            unset(self::$publishedKeysFromStats[$live_servers_id], $getStatsObject[$live_servers_id]);
         }
 
         if (!empty($global['disableGetStatsObject'])) {
@@ -1534,9 +1539,8 @@ Click <a href=\"{link}\">here</a> to join our live.";
         if (!isset($global['isStatsAccessible'])) {
             $global['isStatsAccessible'] = array();
         }
-        $name = "live_servers_id_{$live_servers_id}_getStatsObject";
+        $name = "live_servers_id_{$live_servers_id}_getStatsObject" . self::getStatsCacheVersion();
         $cacheHandler = new LiveCacheHandler();
-        global $getStatsObject;
         if (!isset($getStatsObject)) {
             $getStatsObject = [];
         }
@@ -1550,8 +1554,9 @@ Click <a href=\"{link}\">here</a> to join our live.";
 
             if (!empty($result)) {
                 //_error_log("Live::getStatsObject[$live_servers_id] 3: return cached result $name [lifetime=" . (maxLifetime() + 60) . "]");
-                $json = _json_decode($result);
-                return $json;
+                $xml = _json_decode($result);
+                $global['isStatsAccessible'][$live_servers_id] = self::getPublishedKeysFromStatsObject($xml, self::getApplicationName($live_servers_id)) !== null;
+                return $getStatsObject[$live_servers_id] = $xml;
             }
             //_error_log("Live::getStatsObject[$live_servers_id] 4: cache not found");
         } else {
@@ -1563,14 +1568,8 @@ Click <a href=\"{link}\">here</a> to join our live.";
             $o->requestStatsTimout = 10;
         }
         $xml = $this->createCacheStatsObject($live_servers_id, $o->requestStatsTimout);
+        unset(self::$publishedKeysFromStats[$live_servers_id]);
         $getStatsObject[$live_servers_id] = $xml;
-        $cacheHandler->setCache($xml);
-
-        if (!empty($force_recreate) || !empty($_REQUEST['debug'])) {
-            //_error_log("Live::getStatsObject[$live_servers_id] 5: forced to be recreated done " . json_encode(debug_backtrace()));
-        }
-        //var_dump(__LINE__, $xml);
-        $global['isStatsAccessible'][$live_servers_id] = !empty($xml);
         return $xml;
     }
 
@@ -1580,7 +1579,9 @@ Click <a href=\"{link}\">here</a> to join our live.";
             _error_log("Live::createCacheStatsObject: You need to install the simplexml_load_file function to be able to see the Live stats", AVideoLog::$ERROR);
             return false;
         }
-        global $global;
+        global $global, $getStatsObject;
+        $live_servers_id = intval($live_servers_id);
+        unset(self::$publishedKeysFromStats[$live_servers_id]);
         if (!isset($global['isStatsAccessible'])) {
             $global['isStatsAccessible'] = array();
         }
@@ -1589,11 +1590,11 @@ Click <a href=\"{link}\">here</a> to join our live.";
             _error_log("Live::createCacheStatsObject: live plugin is disabled " . json_encode(debug_backtrace()), AVideoLog::$DEBUG);
             return false;
         }
-        $name = "live_servers_id_{$live_servers_id}_getStatsObject";
+        $name = "live_servers_id_{$live_servers_id}_getStatsObject" . self::getStatsCacheVersion();
         $cacheHandler = new LiveCacheHandler();
         $cacheHandler->setSuffix($name);
         ini_set('allow_url_fopen ', 'ON');
-        if (isDocker()) {
+        if (isDocker() && !$live_servers_id) {
             $url = getDockerStatsURL();
         } else {
             $url = $this->getStatsURL($live_servers_id);
@@ -1604,11 +1605,15 @@ Click <a href=\"{link}\">here</a> to join our live.";
             _error_log("Live::getStatsObject $url ");
         }
 
-        $statsResponse = $this->get_data($url,  $requestStatsTimout);
+        $readStarted = time();
+        $statsResponse = $this->get_data($url, $requestStatsTimout);
         $data = $statsResponse['body'];
+        if (isset($statsResponse['http_code']) && $statsResponse['http_code'] !== 200) {
+            $data = false;
+        }
         if (empty($data)) {
             _error_log("Live::getStatsObject RTMP Server ($url) is OFFLINE requestStatsTimout={$requestStatsTimout} we could not connect on it => live_servers_id = ($live_servers_id) ", AVideoLog::$ERROR);
-            $data = '<?xml version="1.0" encoding="utf-8" ?><?xml-stylesheet type="text/xsl" href="stat.xsl" ?><rtmp><server><application><name>The RTMP Server is Unavailable</name><live><nclients>0</nclients></live></application></server></rtmp>';
+            $data = '<?xml version="1.0" encoding="utf-8" ?><?xml-stylesheet type="text/xsl" href="stat.xsl" ?><rtmp><server><application><name>' . self::STATS_UNAVAILABLE_NAME . '</name><live><nclients>0</nclients></live></application></server></rtmp>';
         } else if (!empty($_REQUEST['debug'])) {
             _error_log("Live::getStatsObject $data ");
         }
@@ -1621,9 +1626,14 @@ Click <a href=\"{link}\">here</a> to join our live.";
         libxml_use_internal_errors($previousLibxmlState);
         $xml = json_encode($xml);
         $xml = _json_decode($xml);
+        if (is_object($xml)) {
+            // when it was read: the cached statistics can be older than a publish or an end (getPublishedKeysFromStats())
+            $xml->avideoStatsTime = $readStarted;
+        }
         $getStatsObject[$live_servers_id] = $xml;
         $cacheHandler->setCache($xml);
-        $global['isStatsAccessible'][$live_servers_id] = !empty($xml);
+        // the "Unavailable" placeholder above is an object too: an unreadable live server is not a server without lives
+        $global['isStatsAccessible'][$live_servers_id] = self::getPublishedKeysFromStatsObject($xml, self::getApplicationName($live_servers_id)) !== null;
         return $xml;
     }
 
@@ -1631,7 +1641,11 @@ Click <a href=\"{link}\">here</a> to join our live.";
     {
         global $global;
 
-        if (!isset($global['isStatsAccessible'])) {
+        $live_servers_id = intval($live_servers_id);
+        if (!in_array($live_servers_id, self::getStatsServersIds(), true)) {
+            return false;
+        }
+        if (!isset($global['isStatsAccessible'][$live_servers_id])) {
             $l = AVideoPlugin::loadPlugin('Live');
             $l->getStatsObject($live_servers_id);
         }
@@ -1830,10 +1844,10 @@ Click <a href=\"{link}\">here</a> to join our live.";
         }
     }
 
-    public static function getApplicationName()
+    public static function getApplicationName($live_servers_id = -1)
     {
-        $rtmpServer = self::getServer();
-        $parts = explode('/', $rtmpServer);
+        $rtmpServer = self::getServer($live_servers_id);
+        $parts = explode('/', rtrim((string) parse_url($rtmpServer, PHP_URL_PATH), '/'));
         $live = end($parts);
 
         if (!preg_match('/^live/i', $live)) {
@@ -1993,78 +2007,400 @@ Click <a href=\"{link}\">here</a> to join our live.";
 
     public static function checkAllFromStats($force_recreate = false)
     {
+        if ($force_recreate) {
+            foreach (self::getStatsServersIds() as $serverId) {
+                self::getPublishedKeysFromStats($serverId, true);
+            }
+        }
         self::finishAllFromStats();
-        self::unfinishAllFromStats($force_recreate);
+        self::unfinishAllFromStats();
     }
 
+    /**
+     * Finishes the history rows of streams the live server no longer publishes. Compared with the raw statistics
+     * (getPublishedKeysFromStats()), never with getStatsApplications(): that list depends on who is asking (private and
+     * unlisted lives are hidden from visitors and the RTMP callbacks), stops at $_REQUEST['name'] (every RTMP callback
+     * sets it) and is empty when the live server could not be read, so it used to finish streams that were still live.
+     */
     public static function finishAllFromStats()
     {
         $obj = AVideoPlugin::getObjectData("Live");
-        $stats = Live::getStatsApplications();
-        if (empty($obj->useLiveServers)) {
-            $lives = LiveTransmitionHistory::getActiveLives(0, true);
+        foreach (self::getStatsServersIds() as $live_servers_id) {
+            // without live servers every history row is on the only server, whatever live_servers_id it saved
+            $lives = LiveTransmitionHistory::getActiveLives(empty($obj->useLiveServers) ? 0 : $live_servers_id, false);
+            if (empty($lives)) {
+                continue;
+            }
             foreach ($lives as $live) {
-                $found = false;
-                foreach ($stats as $liveFromStats) {
-                    if (!empty($liveFromStats['key']) && $liveFromStats['key'] == $live['key']) {
-                        $found = true;
-                        break;
-                    }
-                }
-                if (!$found) {
-                    LiveTransmitionHistory::finishFromTransmitionHistoryId($live['id']);
+                if (self::canFinishHistoryRowFromStats($live)) {
+                    _error_log("Live::finishAllFromStats finishing history id={$live['id']} live_servers_id={$live_servers_id}: the live server does not publish it");
+                    self::reconcileHistoryRow($live, false);
                 }
             }
-        } else {
-            $rows = Live_servers::getAllActive();
+        }
+    }
 
-            foreach ($rows as $liveS) {
-                $lives = LiveTransmitionHistory::getActiveLives($liveS['id'], true);
-                foreach ($lives as $live) {
-                    $found = false;
-                    foreach ($stats as $liveFromStats) {
-                        if (!empty($liveFromStats['key']) && $liveFromStats['key'] == $live['key']) {
-                            $found = true;
-                            break;
-                        }
+    /**
+     * Gives back a history row to every stream the live server publishes (a missed on_publish, or a row finished by
+     * mistake). A row finished after the statistics were read stays finished: those statistics are older than its end.
+     */
+    public static function unfinishAllFromStats($force_recreate = false)
+    {
+        foreach (self::getStatsServersIds() as $live_servers_id) {
+            $published = self::getPublishedKeysFromStats($live_servers_id, $force_recreate);
+            if (empty($published['keys']) || !is_numeric($published['age'])) {
+                continue;
+            }
+            foreach (array_keys($published['keys']) as $key) {
+                $key = (string) $key;
+                $row = LiveTransmitionHistory::getLatestFromKeyAndServer($key, $live_servers_id);
+                if ($row === null || isBot(false)) {
+                    continue;
+                }
+                if (!empty($row['finished'])) {
+                    $secondsSinceFinished = isset($row['seconds_since_finished']) ? intval($row['seconds_since_finished']) : null;
+                    if (!self::shouldRestoreFinishedRow($secondsSinceFinished, $published['age'])) {
+                        continue;
                     }
-                    if (!$found) {
-                        LiveTransmitionHistory::finishFromTransmitionHistoryId($live['id']);
+                    if ($secondsSinceFinished <= LiveTransmitionHistory::$reconnectionTimeoutInMinutes * 60) {
+                        _error_log("unfinishAllFromStats the live server publishes {$key}, restoring history id={$row['id']}");
+                        self::reconcileHistoryRow($row, true);
+                        continue;
+                    }
+                    // finished long ago: this is another transmission, it gets its own row below
+                } elseif (!empty($row['id'])) {
+                    // already active: nothing to give back (saving it again would only write one row per stream)
+                    continue;
+                }
+                // the live server publishes a stream that has no active row (on_publish was lost)
+                $lt = LiveTransmition::keyExists($key);
+                if (!empty($lt)) {
+                    $lth = new LiveTransmitionHistory();
+                    $lth->setTitle(self::getBroadcastTitleHTML($key, $lt));
+                    $lth->setDescription($lt['description']);
+                    $lth->setKey($key);
+                    $lth->setUsers_id($lt['users_id']);
+                    $lth->setLive_servers_id($live_servers_id);
+                    $id = $lth->saveIfStillMissing($row['id'] ?? 0);
+                    if ($id) {
+                        _error_log("unfinishAllFromStats saved history id={$id}");
+                        self::notifyHistoryStatusFromStats($id, true);
                     }
                 }
             }
         }
     }
 
-    public static function unfinishAllFromStats($force_recreate = false)
+    /**
+     * @return int[] live servers whose statistics are compared with the history (0 when live servers are not used)
+     */
+    public static function getStatsServersIds()
     {
-        global $unfinishAllFromStatsDone;
-        if (!empty($unfinishAllFromStatsDone)) {
-            return false;
+        $obj = AVideoPlugin::getObjectData("Live");
+        if (empty($obj->server_type->value)) {
+            return [];
         }
-        $unfinishAllFromStatsDone = 1;
-        $stats = Live::getStatsApplications($force_recreate);
+        if (empty($obj->useLiveServers)) {
+            return [0];
+        }
+        $ids = [];
+        foreach (Live_servers::getAllActive() ?: [] as $liveS) {
+            // No URL means unknown. getStatsURL() would fall back to a different server.
+            if (!empty($liveS['stats_url'])) {
+                $ids[] = intval($liveS['id']);
+            }
+        }
+        return $ids;
+    }
 
-        foreach ($stats as $key => $live) {
-            if (!empty($live['key'])) {
-                $row = LiveTransmitionHistory::getLatest($live['key'], @$live['live_servers_id']);
-                if (!empty($row['finished'])) {
-                    LiveTransmitionHistory::unfinishFromTransmitionHistoryId($row['id']);
-                } else {
-                    $row = LiveTransmition::keyExists($live['key']);
-                    if (!empty($row)) {
-                        $lth = new LiveTransmitionHistory();
-                        $lth->setTitle(self::getBroadcastTitleHTML($live['key'], $row));
-                        $lth->setDescription($row['description']);
-                        $lth->setKey($live['key']);
-                        $lth->setUsers_id($row['users_id']);
-                        $lth->setLive_servers_id(@$live['live_servers_id']);
-                        $id = $lth->save();
-                        _error_log("unfinishAllFromStats saving LiveTransmitionHistory {$live['key']} [{$id}] ");
+    /**
+     * live_servers_id whose statistics list the stream of a history row
+     */
+    public static function getStatsServerIdForHistory($live_servers_id)
+    {
+        $obj = AVideoPlugin::getObjectData("Live");
+        return empty($obj->useLiveServers) ? 0 : intval($live_servers_id);
+    }
+
+    /**
+     * Streams a live server is publishing now, from its RTMP statistics. This is the source of truth for "is this
+     * stream on the server": it does not depend on who is asking or on the request (getStats() does), and a stream
+     * that only has players left is not published.
+     *
+     * @return array|null ['keys' => [stream name => true], 'age' => seconds since the statistics were read (null when
+     *                    unknown)], or null when that is unknown: no statistics configured, or the live server could
+     *                    not be read. Unknown never means offline.
+     */
+    public static function getPublishedKeysFromStats($live_servers_id = 0, $force_recreate = false)
+    {
+        $live_servers_id = intval($live_servers_id);
+        if (empty($force_recreate) && array_key_exists($live_servers_id, self::$publishedKeysFromStats)) {
+            $published = self::$publishedKeysFromStats[$live_servers_id];
+            if (isset($published['age'])) {
+                $published['age'] += time() - $published['measured'];
+                unset($published['measured']);
+            }
+            return $published;
+        }
+        $published = null;
+        if (in_array($live_servers_id, self::getStatsServersIds(), true)) {
+            $live = AVideoPlugin::loadPlugin("Live");
+            $xml = $live->getStatsObject($live_servers_id, $force_recreate);
+            $published = self::getPublishedKeysFromStatsObject($xml, self::getApplicationName($live_servers_id));
+        }
+        self::$publishedKeysFromStats[$live_servers_id] = $published;
+        if (isset($published['age'])) {
+            self::$publishedKeysFromStats[$live_servers_id]['measured'] = time();
+        }
+        return $published;
+    }
+
+    /**
+     * @param object $xml statistics as getStatsObject() returns them (nginx-rtmp stat XML decoded from JSON)
+     * @return array|null see getPublishedKeysFromStats()
+     */
+    public static function getPublishedKeysFromStatsObject($xml, $applicationName = 'live')
+    {
+        if (empty($xml) || !is_object($xml) || empty($xml->server)) {
+            return null;
+        }
+        $found = false;
+        $servers = is_array($xml->server) ? $xml->server : [$xml->server];
+        $keys = [];
+        foreach ($servers as $server) {
+            if (!is_object($server) || empty($server->application)) {
+                continue;
+            }
+            $applications = is_array($server->application) ? $server->application : [$server->application];
+            foreach ($applications as $application) {
+                if (!is_object($application) || !isset($application->name) || !is_string($application->name)) {
+                    continue;
+                }
+                if ($application->name === self::STATS_UNAVAILABLE_NAME) {
+                    return null;
+                }
+                if ($application->name !== $applicationName) {
+                    continue;
+                }
+                if (!is_object($application->live ?? null)) {
+                    return null;
+                }
+                $found = true;
+                if (empty($application->live->stream)) {
+                    if (($application->live->stream ?? null) !== [] && (string) ($application->live->nclients ?? '') !== '0') {
+                        return null;
+                    }
+                    continue;
+                }
+                $streams = is_array($application->live->stream) ? $application->live->stream : [$application->live->stream];
+                foreach ($streams as $stream) {
+                    if (!is_object($stream) || !is_string($stream->name ?? null) || $stream->name === '') {
+                        return null;
+                    }
+                    if (property_exists($stream, 'publishing')) {
+                        $keys[$stream->name] = true;
                     }
                 }
             }
         }
+        if (!$found) {
+            return null;
+        }
+        $age = null;
+        $now = time();
+        if (is_numeric($xml->avideoStatsTime ?? null) && $xml->avideoStatsTime > 0 && $xml->avideoStatsTime <= $now) {
+            $age = $now - intval($xml->avideoStatsTime);
+        }
+        return ['keys' => $keys, 'age' => $age];
+    }
+
+    /**
+     * @return bool|null true when the live server publishes exactly this stream, false when its statistics were read and
+     *                   do not list it, null when that is unknown
+     */
+    public static function getKeyPublicationState($key, $live_servers_id = 0, $force_recreate = false)
+    {
+        if (empty($key) || !is_string($key)) {
+            return null;
+        }
+        $published = self::getPublishedKeysFromStats(self::getStatsServerIdForHistory($live_servers_id), $force_recreate);
+        if ($published === null) {
+            return null;
+        }
+        return isset($published['keys'][$key]);
+    }
+
+    /**
+     * Whether the statistics prove that the stream of an active history row ended: they do not list it and were read
+     * at least PUBLISH_GRACE_SECONDS after the row was saved (a stream that is starting, or statistics cached before
+     * the publish, prove nothing). Not being ready to play (no HLS playlist yet) is not being offline.
+     */
+    public static function canFinishHistoryRowFromStats($row)
+    {
+        if (empty($row['id']) || empty($row['key']) || !is_string($row['key']) || !empty($row['finished'])) {
+            return false;
+        }
+        if (!is_numeric($row['seconds_since_modified'] ?? null)) {
+            return false;
+        }
+        $secondsSinceModified = intval($row['seconds_since_modified']);
+        if ($secondsSinceModified < self::PUBLISH_GRACE_SECONDS) {
+            return false;
+        }
+        $published = self::getPublishedKeysFromStats(self::getStatsServerIdForHistory($row['live_servers_id'] ?? 0));
+        if ($published === null) {
+            return false;
+        }
+        return self::shouldFinishHistoryRow(isset($published['keys'][$row['key']]), $secondsSinceModified, $published['age']);
+    }
+
+    public static function shouldFinishHistoryRow($isPublished, $secondsSinceModified, $statsAge)
+    {
+        if ($isPublished !== false || !is_numeric($secondsSinceModified) || !is_numeric($statsAge)) {
+            return false;
+        }
+        // seconds between the last save of the row and the moment the statistics were read
+        return intval($secondsSinceModified) - intval($statsAge) >= self::PUBLISH_GRACE_SECONDS;
+    }
+
+    /**
+     * Whether a finished history row may be active again because the statistics list its stream: only statistics read
+     * after the row was finished count (cached statistics older than the end of a live still list it).
+     */
+    public static function canRestoreHistoryRowFromStats($row)
+    {
+        if (empty($row['key']) || !is_string($row['key']) || empty($row['finished'])) {
+            return false;
+        }
+        $published = self::getPublishedKeysFromStats(self::getStatsServerIdForHistory($row['live_servers_id'] ?? 0));
+        if (empty($published) || !isset($published['keys'][$row['key']])) {
+            return false;
+        }
+        $secondsSinceFinished = $row['seconds_since_finished'] ?? null;
+        if ($secondsSinceFinished > LiveTransmitionHistory::$reconnectionTimeoutInMinutes * 60) {
+            return false;
+        }
+        return self::shouldRestoreFinishedRow($secondsSinceFinished, $published['age']);
+    }
+
+    public static function shouldRestoreFinishedRow($secondsSinceFinished, $statsAge)
+    {
+        if (!is_numeric($secondsSinceFinished) || !is_numeric($statsAge)) {
+            return false;
+        }
+        return intval($secondsSinceFinished) > intval($statsAge);
+    }
+
+    public static function reconcileHistoryRow($row, $isLive)
+    {
+        if (!LiveTransmitionHistory::changeStatusIfCurrent($row, $isLive)) {
+            return false;
+        }
+        self::notifyHistoryStatusFromStats($row['id'], $isLive);
+        return true;
+    }
+
+    /**
+     * Tells the open pages (socket) that the reconciliation with the statistics finished or gave back a transmission:
+     * no RTMP callback does it in that case. Sent from a background process (no page waits for the socket server, and
+     * building the event never runs inside the listing that triggered it), directly on Windows like on_publish.
+     */
+    public static function notifyHistoryStatusFromStats($liveTransmitionHistory_id, $isLive)
+    {
+        global $global;
+        $liveTransmitionHistory_id = intval($liveTransmitionHistory_id);
+        if (empty($liveTransmitionHistory_id)) {
+            return false;
+        }
+        self::getStatsCacheVersion(true);
+        if (!AVideoPlugin::isEnabledByName('YPTSocket')) {
+            return false;
+        }
+        if (isWindowsServer()) {
+            // setLiveKey resolves omitted indexes from the page request and changes the current player.
+            $request = $_REQUEST;
+            $player = $GLOBALS['getLiveKey'] ?? null;
+            try {
+                unset($_REQUEST['live_index'], $_REQUEST['playlists_id_live']);
+                return self::sendHistoryStatusSocketNotification($liveTransmitionHistory_id, $isLive);
+            } finally {
+                $_REQUEST = $request;
+                $GLOBALS['getLiveKey'] = $player;
+            }
+        }
+        $command = escapeshellarg(get_php())
+            . ' ' . escapeshellarg($global['systemRootPath'] . 'plugin/Live/notifyHistoryStatus.php')
+            . ' ' . escapeshellarg((string) $liveTransmitionHistory_id)
+            . ' ' . escapeshellarg($isLive ? '1' : '0');
+        return execAsync($command);
+    }
+
+    /**
+     * The same socket event on_publish_done (OFF) and on_publish_socket_notification.php (ON) send, for one transmission.
+     */
+    public static function sendHistoryStatusSocketNotification($liveTransmitionHistory_id, $isLive)
+    {
+        $lth = new LiveTransmitionHistory($liveTransmitionHistory_id, true);
+        if (empty($lth->getKey()) || empty($lth->getFinished()) !== (bool) $isLive) {
+            return false;
+        }
+        $array = setLiveKey($lth->getKey(), $lth->getLive_servers_id());
+        $parameters = self::getLiveParametersFromKey($array['key']);
+        $array['cleanKey'] = $parameters['cleanKey'];
+        if ($isLive) {
+            $array['live_transmitions_history_id'] = intval($liveTransmitionHistory_id);
+            $array['users_id'] = $lth->getUsers_id();
+            $array['isPrivate'] = LiveTransmitionHistory::isPrivate($liveTransmitionHistory_id);
+            $array['isPasswordProtected'] = LiveTransmitionHistory::isPasswordProtected($liveTransmitionHistory_id);
+            $array['isRebroadcast'] = LiveTransmitionHistory::isRebroadcast($liveTransmitionHistory_id);
+            $array['title'] = self::getTitleFromKey($array['key'], $lth->getTitle());
+            $array['stats'] = LiveTransmitionHistory::getStatsAndAddApplication($liveTransmitionHistory_id);
+            return self::notifySocketStats("socketLiveONCallback", $array);
+        }
+        $array['stats'] = LiveTransmitionHistory::getStatsAndRemoveApplication($liveTransmitionHistory_id);
+        return self::notifySocketStats("socketLiveOFFCallback", $array);
+    }
+
+    /**
+     * on_publish_done: true when the live server still publishes this key, so the callback belongs to an earlier
+     * connection (the encoder reconnected) and must not end the transmission. Reads statistics newer than the callback.
+     */
+    public static function isKeyStillPublishedAfterPublishDone($key, $live_servers_id)
+    {
+        return self::getKeyPublicationStateAfterPublishDone($key, $live_servers_id) === true;
+    }
+
+    /**
+     * @return bool|null whether the live server publishes this key, from statistics read now (null when unknown)
+     */
+    public static function getKeyPublicationStateAfterPublishDone($key, $live_servers_id)
+    {
+        // always read the live server again (one request per callback): statistics cached even a second before the
+        // stream was dropped still list it
+        $published = self::getPublishedKeysFromStats(self::getStatsServerIdForHistory($live_servers_id), true);
+        if (empty($published) || !is_numeric($published['age'])) {
+            return null;
+        }
+        return isset($published['keys'][$key]);
+    }
+
+    /**
+     * on_publish_done: why the callback must not end the transmission ('' = it ends it). A key the live server still
+     * publishes belongs to a newer connection. Another clientid alone proves nothing when the statistics say the key is
+     * gone: on_publish also runs for a connection nginx then refuses ("already publishing"), which stores its clientid,
+     * and a row given back by the reconciliation keeps an earlier one. Only when the statistics cannot be read does
+     * the stored publisher decide.
+     */
+    public static function getPublishDoneIgnoreReason($key, $live_servers_id, $fromAnotherConnection)
+    {
+        $state = self::getKeyPublicationStateAfterPublishDone($key, $live_servers_id);
+        if ($state === true) {
+            return 'the live server still publishes this stream';
+        }
+        if ($state === null && $fromAnotherConnection) {
+            return 'it comes from an earlier connection of this stream and the live server statistics are unavailable';
+        }
+        return '';
     }
 
     public static function getStatsApplications($force_recreate = false)
@@ -2143,13 +2479,12 @@ Click <a href=\"{link}\">here</a> to join our live.";
                     $server = self::_getStats($row['id'], $force_recreate);
                     $server->live_servers_id = $row['id'];
                     $server->playerServer = $row['playerServer'];
-                    $getStatsLive = $server;
                     $liveServers[] = $server;
                 }
             }
             TimeLogEnd($timeName, __LINE__);
             if (!empty($liveServers)) {
-                return $liveServers;
+                return $getStatsLive = $liveServers;
             }
         }
         $ls = Live_servers::getAllActive();
@@ -2458,7 +2793,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
             $_REQUEST['name'] = "undefined";
         }
         //_error_log('Live::_getStats ' . ($force_recreate?'force_recreate':'DO NOT force_recreate'));
-        $cacheName = "live_servers_id_{$live_servers_id}_{$_REQUEST['name']}_" . User::getId();
+        $cacheName = "live_servers_id_{$live_servers_id}_{$_REQUEST['name']}_" . User::getId() . '_' . self::getStatsCacheVersion();
         $cacheHandler = new LiveCacheHandler();
         //$force_recreate = true;
         if (empty($force_recreate)) {
@@ -2491,21 +2826,20 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $xml = $p->getStatsObject($live_servers_id, $force_recreate);
         $stream = false;
         $lifeStream = [];
-        $applicationName = self::getApplicationName();
+        $applicationName = self::getApplicationName($live_servers_id);
         TimeLogEnd($timeName, __LINE__);
         if (empty($xml) || !is_object($xml)) {
             _error_log("_getStats XML is not an object live_servers_id=$live_servers_id");
         } else {
-            //$obj->server = $xml->server;
-            if (!empty($xml->server->application) && !is_array($xml->server->application)) {
-                $application = $xml->server->application;
-                $xml->server->application = [];
-                $xml->server->application[] = $application;
+            $applications = [];
+            foreach (is_array($xml->server ?? null) ? $xml->server : [$xml->server ?? null] as $server) {
+                foreach (is_array($server->application ?? null) ? $server->application : [$server->application ?? null] as $application) {
+                    if (isset($application->name)) {
+                        $applications[] = $application;
+                    }
+                }
             }
-            TimeLogEnd($timeName, __LINE__);
-
-            //_error_log("_getStats XML ". json_encode($xml->server));
-            foreach ($xml->server->application as $key => $application) {
+            foreach ($applications as $application) {
                 //$application = self::cleanUpApplication($application);
                 if ($application->name !== $applicationName && $application->name !== 'adaptive') {
                     continue;
@@ -2655,6 +2989,15 @@ Click <a href=\"{link}\">here</a> to join our live.";
                 $app['method'] = 'Live::_getStats';
                 $app['titleSet'] = $titleSet . ' => ' . $app['title'];
                 //var_dump($app['isPrivate'],$app['key']);exit;
+                if (!property_exists($value, 'publishing')) {
+                    // A viewer left on nginx after the publisher stopped is not a live card.
+                    if ($value->name === $obj->name) {
+                        $obj->msg = "Waiting for Streamer";
+                        $obj->stream = $value;
+                        $obj->nclients = intval($value->nclients ?? 0);
+                    }
+                    continue;
+                }
                 if (!self::isApplicationListed($app['key']) || ($VideoPlaylistSchedulerIsEnabled && VideoPlaylistScheduler::iskeyShowScheduledHidden($app['key']))) {
                     $obj->hidden_applications[] = $app;
                 } else {
@@ -2750,10 +3093,10 @@ Click <a href=\"{link}\">here</a> to join our live.";
             }
         }
         if (AVideoPlugin::isEnabledByName('Rebroadcaster')) {
-            $rb = Rebroadcaster::isKeyARebroadcast($key);;
-            if (!empty($rb) && !empty($rb['videos_id'])) {
-                $video = new Video('', '', $rb['videos_id']);
-                return $video->getTitle();
+            $rb = Rebroadcaster::isKeyARebroadcast($key);
+            if (!empty($rb['videos_id'])) {
+                // keyExists() already resolves the per-stream title and falls back to the video title.
+                return $row['title'];
             }
         }
         $Char = "&zwnj;";
@@ -3020,11 +3363,16 @@ Click <a href=\"{link}\">here</a> to join our live.";
         if (!isset($_live_is_live)) {
             $_live_is_live = [];
         }
-        $name = "{$users_id}_{$live_servers_id}";
-        if (!empty($_live_is_live[$name])) {
+        $name = "{$users_id}_{$live_servers_id}_{$live_index}";
+        if (!$force_recreate && !empty($_live_is_live[$name])) {
             return $_live_is_live[$name];
         }
-        $lh = LiveTransmitionHistory::getActiveLiveFromUser($users_id, $live_servers_id, '');
+        $key = '';
+        if (!empty($live_index)) {
+            // that stream, not the latest stream of the user
+            $key = self::cleanUpKey(self::getLiveKey($users_id)) . '-' . preg_replace('/[^0-9a-z-]/i', '', $live_index);
+        }
+        $lh = LiveTransmitionHistory::getActiveLiveFromUser($users_id, $live_servers_id, $key);
         if (empty($lh)) {
             //_error_log("Live::isLive we could not found any active livestream for user $users_id, $live_servers_id");
             return false;
@@ -3054,7 +3402,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
             $_isLiveFromKeyLineFound = __LINE__;
             return true;
         }
-        $index = "$key, $live_servers_id,$live_index";
+        $index = "$key, $live_servers_id,$live_index," . (int) $doNotCheckDatabase;
         if (!isset($_isLiveFromKey)) {
             $_isLiveFromKey = [];
         }
@@ -3067,21 +3415,26 @@ Click <a href=\"{link}\">here</a> to join our live.";
 
         //_error_log("Live::isLiveFromKey($key, $live_servers_id, $live_index, $force_recreate )");
         $o = AVideoPlugin::getObjectData("Live");
+        $parameters = self::getLiveParametersFromKey($key);
+        $live_index = $live_index ?: $parameters['live_index'];
+        $keyWithIndex = $parameters['cleanKey'];
+        if (!empty($live_index)) {
+            $keyWithIndex .= '-' . $live_index;
+        }
+        if (!empty($parameters['playlists_id_live'])) {
+            $keyWithIndex .= '_' . $parameters['playlists_id_live'];
+        }
         if ($doNotCheckDatabase) {
             if (empty($o->server_type->value) || !empty($live_servers_id)) {
                 //_error_log("Live::isLiveFromKey return LiveTransmitionHistory::isLive($key, $live_servers_id)");
                 $_isLiveFromKeyLineFound = __LINE__;
-                return LiveTransmitionHistory::isLive($key, $live_servers_id);
+                return LiveTransmitionHistory::isLive($keyWithIndex, $live_servers_id);
             }
         }
 
         $stats = Live::getStatsApplications($force_recreate);
         $_isLiveFromKey[$index] = false;
-        $keyWithIndex = Live::cleanUpKey($key);
-        if (!empty($live_index)) {
-            $keyC = Live::cleanUpKey($key);
-            $keyWithIndex = "$keyC-$live_index";
-        }
+        $namesFound = [];
         foreach ($stats as $value) {
 
             if (!is_array($value) || empty($value) || empty($value['key'])) {
@@ -3089,7 +3442,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
             }
 
             $namesFound[] = "({$value['key']})";
-            if (preg_match("/{$keyWithIndex}.*/", $value['key'])) {
+            if (self::isStatsKeyOfStream($value['key'], $keyWithIndex, empty($live_index))) {
                 if (empty($live_servers_id)) {
                     $_isLiveFromKey[$index] = true;
                     break;
@@ -3105,6 +3458,22 @@ Click <a href=\"{link}\">here</a> to join our live.";
         }
         $_isLiveFromKeyLineFound = __LINE__;
         return $_isLiveFromKey[$index];
+    }
+
+    /**
+     * Whether a stream name from the statistics is the stream asked for: the same key or one of its adaptive/playlist
+     * variants (<key>_hi, <key>_12). Only a key without an index accepts any of its streams (<key>-1, <key>-2...);
+     * <key>-1 never matches <key>-10.
+     */
+    public static function isStatsKeyOfStream($statsKey, $key, $anyIndex)
+    {
+        if (!is_string($statsKey) || $statsKey === '' || !is_string($key) || $key === '') {
+            return false;
+        }
+        if ($statsKey === $key || strpos($statsKey, $key . '_') === 0) {
+            return true;
+        }
+        return !empty($anyIndex) && strpos($statsKey, $key . '-') === 0;
     }
 
     public static function isKeyLiveInStats($key, $live_servers_id = 0, $live_index = '', $force_recreate = false, $doNotCheckDatabase = true)
@@ -3223,12 +3592,19 @@ Click <a href=\"{link}\">here</a> to join our live.";
         if (isBot()) {
             return true;
         }
+        // The legacy PHP socket server passes true in position three to force a check.
+        if ($live_index === true) {
+            $live_index = '';
+            $force_recreate = true;
+        }
         global $_isLiveAndIsReadyFromKey;
 
         if (!isset($_isLiveAndIsReadyFromKey)) {
             $_isLiveAndIsReadyFromKey = [];
         }
-        $name = "isLiveAndIsReadyFromKey{$key}_{$live_servers_id}";
+        // the key that is checked, with its index: <key> + live_index 2 and <key> + live_index 3 are different streams
+        $key = self::getLiveKeyFromRequest($key, $live_index);
+        $name = "isLiveAndIsReadyFromKey{$key}_{$live_servers_id}_" . self::getStatsCacheVersion();
         $cacheHandler = new LiveCacheHandler();
         if (empty($force_recreate)) {
             if (isset($_isLiveAndIsReadyFromKey[$name])) {
@@ -3252,7 +3628,6 @@ Click <a href=\"{link}\">here</a> to join our live.";
         } else {
             //_error_log("isLiveAndIsReadyFromKey::key: {$key} $name  ".json_encode(array($cache, $json)));
             $json = new stdClass();
-            $key = self::getLiveKeyFromRequest($key, $live_index);
             _error_log("isLiveAndIsReadyFromKey::key: {$key} checking live_servers_id={$live_servers_id} " . (@$_SERVER['HTTP_USER_AGENT']));
             $isLiveFromKey = self::isKeyLiveInStats($key, $live_servers_id, $live_index, $force_recreate);
             $_isLiveAndIsReadyFromKey[$name] = true;
@@ -3849,9 +4224,30 @@ Click <a href=\"{link}\">here</a> to join our live.";
         AVideoPlugin::on_publish($users_id, $live_servers_id, $liveTransmitionHistory_id, $lt->getKey(), $isReconnection);
     }
 
+    // A burst of callbacks can hit the Cache plugin's 10-second prefix deletion guard.
+    // Rotate the suffix even then, outside live/ so a queued deletion cannot roll it back.
+    public static function getStatsCacheVersion($rotate = false)
+    {
+        static $version;
+        if (!$rotate && isset($version)) {
+            return $version;
+        }
+        $file = ObjectYPT::getTmpCacheDir() . 'liveStatus.version';
+        if ($rotate) {
+            $version = _uniqid();
+            make_path($file);
+            if (file_put_contents($file, $version, LOCK_EX) === false) {
+                _error_log('Live: could not update stats cache version', AVideoLog::$WARNING);
+            }
+        } else {
+            $version = is_readable($file) ? (string) file_get_contents($file) : '';
+        }
+        return $version;
+    }
+
     public static function deleteStatsCache($clearFirstPage = false)
     {
-        global $getStatsLive, $_getStats, $getStatsObject, $_getStatsNotifications, $__getAVideoCache, $_isLiveFromKey, $_isLiveAndIsReadyFromKey;
+        global $global;
         $cacheDir = ObjectYPT::getTmpCacheDir() . 'getStats/';
         _error_log("deleteStatsCache: {$cacheDir} " . json_encode(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS)));
         rrmdir($cacheDir);
@@ -3859,19 +4255,14 @@ Click <a href=\"{link}\">here</a> to join our live.";
             $cacheHandler = new LiveCacheHandler();
             $cacheHandler->deleteCache();
         }
+        unset($GLOBALS['__getAVideoCache'], $GLOBALS['getStatsLive'], $GLOBALS['getStatsObject'],
+            $GLOBALS['_getStats'], $GLOBALS['__getStatsNotifications__'], $GLOBALS['_getStatsNotifications'],
+            $GLOBALS['_isLiveFromKey'], $GLOBALS['_isLiveAndIsReadyFromKey'], $GLOBALS['_live_is_live'],
+            $GLOBALS['lthIsLive'], $global['isStatsAccessible']);
+        self::$publishedKeysFromStats = [];
         if ($clearFirstPage) {
             clearCache(true);
         }
-        // temporary solution to when you go online
-        //ObjectYPT::deleteALLCache();
-        //isURL200Clear();
-        unset($__getAVideoCache);
-        unset($getStatsLive);
-        unset($getStatsObject);
-        unset($_getStats);
-        unset($_getStatsNotifications);
-        unset($_isLiveFromKey);
-        unset($_isLiveAndIsReadyFromKey);
     }
 
     public static function getReverseRestreamObject($m3u8, $users_id, $live_servers_id = -1, $forceIndex = false)
@@ -4748,11 +5139,12 @@ Click <a href=\"{link}\">here</a> to join our live.";
             }
         }
         $lth = LiveTransmitionHistory::getLatest($keyWithIndex, $live_servers_id);
-        if (empty($lth)) {
+        if (empty($lth) || ($keyWithIndex !== $key && $lth['key'] !== $keyWithIndex)) {
             _error_log("Live::getInfo empty latest LiveTransmitionHistory::getLatest($keyWithIndex, $live_servers_id)");
             $array['return_line'] = __LINE__;
             return $array;
         }
+        $live_servers_id = intval($lth['live_servers_id']);
         $isLiveAndIsReadyFromKey = Live::isLiveAndIsReadyFromKey($lth['key'], $live_servers_id);
         $isStatsAccessible = self::isStatsAccessible($live_servers_id);
         //var_dump('Line: '.__LINE__, 'File: '.__FILE__, $isLiveAndIsReadyFromKey, $isStatsAccessible, $global['isStatsAccessible']);exit;
@@ -4764,6 +5156,16 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $array['isLiveAndIsReadyFromKey'] = $isLiveAndIsReadyFromKey;
         $array['isStatsAccessible'] = $isStatsAccessible;
 
+        // Decide from the row's server even when playback readiness is cached. Read back the
+        // winning state (and database end time) if another request raced this transition.
+        $restore = self::canRestoreHistoryRowFromStats($lth);
+        if ($restore || self::canFinishHistoryRowFromStats($lth)) {
+            self::reconcileHistoryRow($lth, $restore);
+            $current = LiveTransmitionHistory::getLatestFromKeyAndServer($lth['key'], $live_servers_id);
+            if ($current && $current['id'] == $lth['id']) {
+                $lth = $current + $lth;
+            }
+        }
         $array['history'] = $lth;
         $array['isStarded'] = true;
         $array['startedDateTime'] = $lth['created'];
@@ -4771,16 +5173,12 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $array['startedHumanAgo'] = __('Started') . ' ' . humanTimingAgo($lth['created']);
 
         if (!empty($lth['finished'])) {
-            $isKeyLiveInStats = self::isKeyLiveInStats($key, $live_servers_id, $live_index, false, $doNotCheckDatabase);
-            if (empty($isKeyLiveInStats)) {
-                $array['isLive'] = false;
-                $array['isFinished'] = true;
-                $array['finishedDateTime'] = $lth['finished'];
-                $array['finishedSecondsAgo'] = secondsIntervalFromNow($lth['finished'], true);
-                $array['finishedHumanAgo'] = __('Finished') . ' ' . humanTimingAgo($lth['finished']);
-            } else {
-                LiveTransmitionHistory::unfinishFromTransmitionHistoryId($lth['id']);
-            }
+            $array['isLive'] = false;
+            $array['isLiveAndIsReadyFromKey'] = false;
+            $array['isFinished'] = true;
+            $array['finishedDateTime'] = $lth['finished'];
+            $array['finishedSecondsAgo'] = secondsIntervalFromNow($lth['finished'], true);
+            $array['finishedHumanAgo'] = __('Finished') . ' ' . humanTimingAgo($lth['finished']);
         }
 
         $array['displayTime'] = '';
@@ -4800,10 +5198,6 @@ Click <a href=\"{link}\">here</a> to join our live.";
         }
 
         $array['return_line'] = __LINE__;
-        if (empty($array['isLive'])) {
-            _error_log("Live::getInfo LiveTransmitionHistory::finishFromTransmitionHistoryId({$lth['id']}) isLiveAndIsReadyFromKey({$lth['key']}, {$live_servers_id}) [{$lth['id']}]");
-            LiveTransmitionHistory::finishFromTransmitionHistoryId($lth['id']);
-        }
         return $array;
     }
 
@@ -5047,23 +5441,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
     function executeEveryMinute()
     {
         $start = microtime(true);
-        $live_servers_ids = array(0);
         $objLive = AVideoPlugin::getDataObject("Live");
-        if (!empty($objLive->useLiveServers)) {
-            $live_servers_ids = array();
-            $rows = Live_servers::getAllActive();
-            foreach ($rows as $value) {
-                if (empty($value['stats_url'])) {
-                    continue;
-                }
-                $live_servers_ids[] = $value['id'];
-            }
-        }
-
-        foreach ($live_servers_ids as $live_servers_id) {
-            //_error_log("Live::executeEveryMinute live_servers_id=$live_servers_id");
-            $this->createCacheStatsObject($live_servers_id);
-        }
         Live::checkAllFromStats(true);
         $end = microtime(true) - $start;
         //_error_log("Live::executeEveryMinute complete in {$end} seconds");

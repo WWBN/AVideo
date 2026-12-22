@@ -127,7 +127,10 @@ if (!empty($_GET['p']) && strpos($_GET['p'], '/') !== false) {
 $_POST['name'] = preg_replace("/[&=]/", '', $_POST['name']);
 
 $live_servers_id = Live_servers::getServerIdFromRTMPHost($url);
-$activeLive = LiveTransmitionHistory::getLatest($_POST['name'], $live_servers_id, LiveTransmitionHistory::$reconnectionTimeoutInMinutes);
+$activeLive = LiveTransmitionHistory::getLatestFromKeyAndServer($_POST['name'], $live_servers_id);
+if (!empty($activeLive['finished']) && $activeLive['seconds_since_finished'] > LiveTransmitionHistory::$reconnectionTimeoutInMinutes * 60) {
+    $activeLive = false;
+}
 
 $isReconnection = false;
 if (!empty($activeLive)) {
@@ -171,6 +174,7 @@ if (!empty($_GET['p'])) {
             $lth->setDomain(@$_REQUEST['domain']);
             $lth->setUsers_id($user->getBdId());
             $lth->setLive_servers_id($live_servers_id);
+            $lth->setPublisherClientId($_POST['clientid'] ?? null);
             _error_log("NGINX ON Publish saving LiveTransmitionHistory");
             $obj->liveTransmitionHistory_id = $lth->save();
 
@@ -200,9 +204,8 @@ if (!empty($_GET['p'])) {
     if (!empty($preAuth)) {
         _error_log("NGINX ON Publish pre-authorization found, processing...");
 
-        // Check if key matches
-        // The authorization cache uses the base key. History needs the published index.
-        $publishedKey = LiveStreamTitle::getCustomizableIndexFromKey($_POST['name']) !== '' ? $_POST['name'] : $streamKey;
+        // The authorization cache uses the base key. Even playlist and schedule callbacks use the full name.
+        $publishedKey = $_POST['name'];
         $obj->row = LiveTransmition::keyExists($publishedKey);
 
         if (!empty($obj->row) && $obj->row['users_id'] == $preAuth['users_id']) {
@@ -224,6 +227,7 @@ if (!empty($_GET['p'])) {
                 $lth->setDomain(@$_REQUEST['domain']);
                 $lth->setUsers_id($user->getBdId());
                 $lth->setLive_servers_id($live_servers_id);
+                $lth->setPublisherClientId($_POST['clientid'] ?? null);
                 _error_log("NGINX ON Publish saving LiveTransmitionHistory (pre-auth)");
                 $obj->liveTransmitionHistory_id = $lth->save();
 
@@ -267,7 +271,13 @@ if (!empty($obj) && empty($obj->error)) {
     header("HTTP/1.1 {$code} OK");
 
     outputAndContinueInBackground();
+    // Invalidate before the socket worker, including Windows (the included worker exits) and socket-free sites.
+    Live::getStatsCacheVersion(true);
     deleteStatsNotifications(true);
+    if (empty($obj->liveTransmitionHistory_id)) {
+        _error_log('Live publish: no history id for publish hooks', AVideoLog::$ERROR);
+        return;
+    }
     _error_log("NGINX Live::on_publish start");
     Live::_on_publish($obj->liveTransmitionHistory_id, $isReconnection);
     _error_log("NGINX Live::on_publish end");
@@ -291,8 +301,6 @@ if (!empty($obj) && empty($obj->error)) {
             $pid = execAsync($command);
             _error_log("NGINX Live::on_publish YPTSocket end ".json_encode($pid));
         }
-        $cacheHandler = new LiveCacheHandler();
-        $cacheHandler->deleteCache();
     }else{
         _error_log("NGINX Live::on_publish YPTSocket not enabled");
     }

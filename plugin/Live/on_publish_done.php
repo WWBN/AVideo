@@ -14,12 +14,12 @@ _error_log("NGINX ON Publish Done  GET: " . json_encode($_GET), AVideoLog::$DEBU
 _error_log("NGINX ON Publish Done  php://input" . file_get_contents("php://input"), AVideoLog::$DEBUG, true);
 
 // get GET parameters
-$url = $_POST['tcurl'];
+$url = $_POST['tcurl'] ?? '';
 if (empty($url)) {
-    $url = $_POST['swfurl'];
+    $url = $_POST['swfurl'] ?? '';
 }
 $parts = parse_url($url);
-parse_str($parts["query"], $_GET);
+parse_str($parts["query"] ?? '', $_GET);
 _error_log("NGINX ON Publish Done  parse_url: " . json_encode($parts), AVideoLog::$DEBUG, true);
 _error_log("NGINX ON Publish Done  parse_str: " . json_encode($_GET), AVideoLog::$DEBUG, true);
 
@@ -52,7 +52,7 @@ if (empty($_POST['name']) && !empty($_GET['name'])) {
 if (empty($_POST['name']) && !empty($_GET['key'])) {
     $_POST['name'] = $_GET['key'];
 }
-if (strpos($_GET['p'], '/') !== false) {
+if (strpos($_GET['p'] ?? '', '/') !== false) {
     $parts = explode("/", $_GET['p']);
     if (!empty($parts[1])) {
         $_GET['p'] = $parts[0];
@@ -62,28 +62,30 @@ if (strpos($_GET['p'], '/') !== false) {
     }
 }
 
-deleteStatsNotifications(true);
-$live_servers_id = Live::getLiveServersIdRequest();
-$row = LiveTransmitionHistory::getLatest($_POST['name'], $live_servers_id, 10);
-$insert_row = LiveTransmitionHistory::finishFromTransmitionHistoryId($row['id']);
-_error_log("NGINX ON Publish Done finishFromTransmitionHistoryId {$_POST['name']} id={$row['id']} key={$row['key']} live_servers_id={$row['live_servers_id']} insert_row={$insert_row}", AVideoLog::$DEBUG, true);
-//Live::killIfIsRunning($row['key']);
-$array = setLiveKey($row['key'], $row['live_servers_id']);
-$parameters = Live::getLiveParametersFromKey($array['key']);
-$array['cleanKey'] = $parameters['cleanKey'];
-$array['stats'] = LiveTransmitionHistory::getStatsAndRemoveApplication($row['id']);
-$socketObj = Live::notifySocketStats("socketLiveOFFCallback", $array);
-if(empty($row)){
-    $sql = $getLatestSQL;
-    _error_log("NGINX ON Publish Done error LiveTransmitionHistory::getLatest({$_POST['name']}, $live_servers_id, true); time=".time().' '.json_encode(array($whatIFound, $sql)), AVideoLog::$WARNING, true);
-    $row = LiveTransmitionHistory::getLatest($_POST['name'], $live_servers_id);
-}
-if(!empty($row)){
-    _error_log("NGINX ON Publish Done success ({$row['id']}, {$row['users_id']}, {$row['key']}, {$row['live_servers_id']})", AVideoLog::$DEBUG, true);
+// Match the normalization and server selection used by on_publish.
+$name = preg_replace("/[&=]/", '', $_POST['name'] ?? '');
+$live_servers_id = !empty($url) ? Live_servers::getServerIdFromRTMPHost($url) : Live::getLiveServersIdRequest();
+$row = LiveTransmitionHistory::getLatestFromKeyAndServer($name, $live_servers_id);
+if (!empty($row) && empty($row['finished'])) {
+    // The encoder reconnected: the new connection already reuses this row (on_publish), so the late end of the
+    // earlier connection must not finish it, tell the pages it is offline or run the end-of-live plugin hooks.
+    $ignoreReason = Live::getPublishDoneIgnoreReason($row['key'], $row['live_servers_id'],
+        LiveTransmitionHistory::isPublishDoneFromAnotherConnection($row['json'], $_POST['clientid'] ?? null));
+    if (!empty($ignoreReason)) {
+        _error_log("NGINX ON Publish Done ignored for history id={$row['id']} live_servers_id={$row['live_servers_id']} clientid=" . LiveTransmitionHistory::normalizePublisherClientId($_POST['clientid'] ?? null) . ": {$ignoreReason}", AVideoLog::$WARNING, true);
+        return;
+    }
+    if (!LiveTransmitionHistory::changeStatusIfCurrent($row, false, true)) {
+        return;
+    }
+    // Only reconcile after the callback has claimed its own end, or clearCache() can beat it to the OFF event.
+    Live::getStatsCacheVersion(true);
+    deleteStatsNotifications(true);
+    $array = setLiveKey($row['key'], $row['live_servers_id']);
+    $parameters = Live::getLiveParametersFromKey($array['key']);
+    $array['cleanKey'] = $parameters['cleanKey'];
+    $array['stats'] = LiveTransmitionHistory::getStatsAndRemoveApplication($row['id']);
+    Live::notifySocketStats("socketLiveOFFCallback", $array);
     AVideoPlugin::on_publish_done($row['id'], $row['users_id'], $row['key'], $row['live_servers_id']);
-}else{
-    _error_log("NGINX ON Publish Done error, nothing found LiveTransmitionHistory::getLatest({$_POST['name']}, $live_servers_id, true); ", AVideoLog::$WARNING, true);
 }
-$cacheHandler = new LiveCacheHandler();
-$cacheHandler->deleteCache();
 Live::checkAllFromStats();

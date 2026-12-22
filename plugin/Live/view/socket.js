@@ -87,9 +87,23 @@ document.addEventListener('socketLiveOFFCallback', function(event) {
 
     // console.log('[Live] Processing OFF event for:', json.key);
 
+    // the end of stream 2 must not turn a channel page (labelled with the key without index) offline while
+    // another stream of the same channel is still live: then only the selectors of this stream are used
+    const posterKey = json.cleanKey;
+    const applications = json.stats && json.stats.applications;
+    const sameKeyElsewhere = applications && typeof applications === 'object' && Object.values(applications).some(function (app) {
+        return app && app.key === json.key && app.live_servers_id != null && json.live_servers_id != null
+            && String(app.live_servers_id) !== String(json.live_servers_id);
+    });
+    if (liveCleanKeyHasOtherStream(json) || sameKeyElsewhere) {
+        json = Object.assign({}, json, { cleanKey: json.key });
+    }
+
     let selector = '.live_' + json.live_servers_id + "_" + json.key;
     selector += ', .liveVideo_live_' + json.live_servers_id + "_" + json.key;
-    selector += ', .live_' + json.key;
+    if (!sameKeyElsewhere) {
+        selector += ', .live_' + json.key;
+    }
     $(selector).slideUp("fast", function () {
         $(this).remove();
     });
@@ -97,9 +111,10 @@ document.addEventListener('socketLiveOFFCallback', function(event) {
     if (typeof onlineLabelOffline == 'function') {
         selector = '#liveViewStatusID_' + json.key + '_' + json.live_servers_id;
         selector += ', .liveViewStatusClass_' + json.key + '_' + json.live_servers_id;
-        selector += ', .liveViewStatusClass_' + json.key;
-        selector += ', .liveViewStatusClass_' + json.cleanKey;
-        console.log('socketLiveOFFCallback', selector);
+        if (!sameKeyElsewhere) {
+            selector += ', .liveViewStatusClass_' + json.key;
+            selector += ', .liveViewStatusClass_' + json.cleanKey;
+        }
         onlineLabelOffline(selector);
     }
 
@@ -121,7 +136,7 @@ document.addEventListener('socketLiveOFFCallback', function(event) {
     }, 2000);
 
     if (isInLive(json)) {
-        showImage('postrollPoster', json.cleanKey);
+        showImage('postrollPoster', posterKey);
     }
 
     if (typeof updateUserNotificationCount == 'function') {
@@ -129,6 +144,27 @@ document.addEventListener('socketLiveOFFCallback', function(event) {
     }
 });
 
+
+/*
+ * True when the stats sent with a live event still list another stream of the same key (<key>-1 when <key>-2 ended).
+ * Only decides which status labels change, so a spoofed message can at most keep a label online.
+ */
+function liveCleanKeyHasOtherStream(json) {
+    if (!json || typeof json.key !== 'string' || typeof json.cleanKey !== 'string' || !json.cleanKey || json.cleanKey === json.key) {
+        return false;
+    }
+    var applications = json.stats && json.stats.applications;
+    if (!applications || typeof applications !== 'object') {
+        return false;
+    }
+    var list = Array.isArray(applications) ? applications : Object.keys(applications).map(function (index) {
+        return applications[index];
+    });
+    return list.some(function (application) {
+        return application && typeof application.key === 'string' && application.key !== json.key
+            && application.key.indexOf(json.cleanKey + '-') === 0;
+    });
+}
 
 function redirectLive(json, countdown = 15) {
     if (typeof json === 'string') {

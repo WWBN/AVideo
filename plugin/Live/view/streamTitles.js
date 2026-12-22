@@ -12,6 +12,8 @@
     var refreshTimer = null;
     var isSaving = false;
     var refreshVersion = 0;
+    var activeReads = 0;
+    var refreshPending = false;
 
     function t(name) {
         return (config && config.i18n && config.i18n[name]) ? config.i18n[name] : name;
@@ -267,8 +269,17 @@
             return;
         }
         var version = ++refreshVersion;
+        activeReads++;
         $.ajax({
             url: config.listURL,
+            timeout: 15000,
+            complete: function () {
+                activeReads--;
+                if (!activeReads && refreshPending) {
+                    refreshPending = false;
+                    scheduleRefresh(1000);
+                }
+            },
             dataType: 'json',
             success: function (response) {
                 if (version !== refreshVersion || !response || response.error || !Array.isArray(response.streams)) {
@@ -285,7 +296,13 @@
 
     function scheduleRefresh(delay) {
         clearTimeout(refreshTimer);
-        refreshTimer = setTimeout(refresh, delay);
+        refreshTimer = setTimeout(function () {
+            if (activeReads) {
+                refreshPending = true;
+                return;
+            }
+            refresh();
+        }, delay);
     }
 
     function bindEvents() {
@@ -312,6 +329,8 @@
         // A socket live event only asks the server for the list again: its content is never used here.
         document.addEventListener('socketLiveONCallback', function () { scheduleRefresh(4000); });
         document.addEventListener('socketLiveOFFCallback', function () { scheduleRefresh(4000); });
+        // live events sent before the socket connected, or while it was down, are lost: read the list again
+        document.addEventListener('YPTSocketReady', function () { scheduleRefresh(1000); });
         // the default title is saved by the "Save Stream Settings" button of the same tab
         $(document).on('ajaxSuccess', function (event, xhr, settings, response) {
             if (settings && typeof settings.url === 'string' && settings.url.indexOf('plugin/Live/saveLive.php') !== -1 && response && !response.error) {

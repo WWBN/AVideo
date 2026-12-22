@@ -74,7 +74,11 @@ class Playlists_schedules
 }
 class Rebroadcaster
 {
-    public static function isKeyARebroadcast($key) { return strpos($key, '-RB-') !== false ? ['videos_id' => 0] : false; }
+    public static function isKeyARebroadcast($key) { return preg_match('/-RB-(\d+)-/', $key, $m) ? ['videos_id' => (int) $m[1]] : false; }
+}
+class Video
+{
+    public function getTitle() { return 'Original video'; }
 }
 class VideoPlaylistScheduler
 {
@@ -314,6 +318,13 @@ class LiveStreamTitleTest extends TestCase
         $this->assertCount(2, Fixture::$writes);
     }
 
+    public function testRebroadcastCardKeepsTheResolvedStreamTitleAndPlaylistPriority(): void
+    {
+        Fixture::$keyRow['title'] = 'Evening replay';
+        $this->assertSame('Evening replay', Live::getTitleFromKey('abc-RB-5-x', 'Old title'));
+        $this->assertSame('Playlist title', Live::getTitleFromKey('abc-RB-5-ps-3'));
+    }
+
     public function testDefaultTitleKeepsTheNumberAndOwnTitleDoesNot(): void
     {
         $this->assertSame('AVideo Live Showcase (4)', Live::getTitleTextFromKey('abc-4', 'AVideo Live Showcase'));
@@ -366,7 +377,7 @@ class LiveStreamTitleTest extends TestCase
         $this->assertSame(2, substr_count($publish, 'Live::getBroadcastTitleHTML('));
         $source = file_get_contents($root . 'Live.php');
         $this->assertStringContainsString('strtr($global[\'getLiveApplicationModelArray\']', $source);
-        $this->assertStringContainsString('self::getBroadcastTitleHTML($live[\'key\'], $row)', $source);
+        $this->assertSame(2, substr_count($source, 'self::getBroadcastTitleHTML($key, $lt)'), 'reconciliation and media metadata');
         $this->assertStringContainsString('self::getBroadcastTitleHTML($key, $lt)', $source);
         $this->assertStringContainsString('Live::getBroadcastTitleHTML(', file_get_contents($root . '../API/API.php'));
     }

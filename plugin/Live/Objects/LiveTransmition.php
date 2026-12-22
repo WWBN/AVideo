@@ -7,6 +7,10 @@ require_once dirname(__FILE__) . '/LiveStreamTitle.php';
 
 class LiveTransmition extends ObjectYPT {
 
+    // Rebroadcaster checks it: with it, a rebroadcast keeps its title per stream (Rebroadcaster::getStreamTitle())
+    // instead of overwriting the channel title, which every other live of the user also shows
+    const READS_REBROADCAST_STREAM_TITLES = 1;
+
     protected $properties = [];
     protected $id;
     protected $title;
@@ -294,6 +298,31 @@ class LiveTransmition extends ObjectYPT {
         return $user;
     }
 
+    /**
+     * Title of a stream published by the Rebroadcaster (also for PlayLists and VideoPlaylistScheduler), or '' for any
+     * other stream: the title given when it started, otherwise the title of the rebroadcast video (<key>-RB-<id>-...).
+     * Needs the published name with its index: the key without index is the channel, not the rebroadcast.
+     */
+    public static function getRebroadcastTitle($keyWithIndex) {
+        if (!is_string($keyWithIndex) || $keyWithIndex === '' || Live::cleanUpKey($keyWithIndex) === $keyWithIndex) {
+            return '';
+        }
+        if (!method_exists('Rebroadcaster', 'getStreamTitle')) {
+            // an older Rebroadcaster writes the rebroadcast title to the channel title, kept by keyExists()
+            return '';
+        }
+        $title = (string) Rebroadcaster::getStreamTitle($keyWithIndex);
+        if ($title !== '') {
+            return $title;
+        }
+        $rb = Rebroadcaster::isKeyARebroadcast($keyWithIndex);
+        if (!empty($rb) && !empty($rb['videos_id'])) {
+            $video = new Video('', '', $rb['videos_id']);
+            return (string) $video->getTitle();
+        }
+        return '';
+    }
+
     public static function keyExists($key, $checkSchedule = true) {
         global $global, $_keyExistsSQL;
         if (!is_string($key)) {
@@ -345,10 +374,9 @@ class LiveTransmition extends ObjectYPT {
                     }
                 }
                 if(AVideoPlugin::isEnabledByName('Rebroadcaster')){
-                    $rb = Rebroadcaster::isKeyARebroadcast($key);;
-                    if(!empty($rb) && !empty($rb['videos_id'])){
-                        $video = new Video('', '', $rb['videos_id']);
-                        $row['title'] = $video->getTitle();
+                    $rebroadcastTitle = self::getRebroadcastTitle($keyWithIndex);
+                    if($rebroadcastTitle !== ''){
+                        $row['title'] = $rebroadcastTitle;
                         $row['stream_title_is_custom'] = 0;
                     }
                 }

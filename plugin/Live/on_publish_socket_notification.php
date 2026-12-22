@@ -33,7 +33,7 @@ if (AVideoPlugin::isEnabledByName('YPTSocket')) {
         $array = setLiveKey($lth->getKey(), $lth->getLive_servers_id());
         $parameters = Live::getLiveParametersFromKey($array['key']);
         $array['cleanKey'] = $parameters['cleanKey'];
-        $array['stats'] = LiveTransmitionHistory::getStatsAndRemoveApplication($row['id']);
+        // $array['stats'] is filled below, once the live is ready (there is no $row in this script)
     }
     if (empty($array['key'])) {
         $array['key'] = $lth->getKey();
@@ -55,13 +55,19 @@ if (AVideoPlugin::isEnabledByName('YPTSocket')) {
             break;
         }
     }
+    // The readiness loop may outlive this connection, even when the id was reused.
+    $current = new LiveTransmitionHistory($liveTransmitionHistory_id, true);
+    if (!$current->getKey() || $current->getFinished()
+        || LiveTransmitionHistory::isPublishDoneFromAnotherConnection($current->getJson(), LiveTransmitionHistory::getPublisherClientIdFromJson($lth->getJson()))) {
+        return;
+    }
     $array['live_transmitions_history_id'] = $liveTransmitionHistory_id;
     $array['isPrivate'] = LiveTransmitionHistory::isPrivate($liveTransmitionHistory_id);
     $array['isPasswordProtected'] = LiveTransmitionHistory::isPasswordProtected($liveTransmitionHistory_id);
     $array['isRebroadcast'] = LiveTransmitionHistory::isRebroadcast($liveTransmitionHistory_id);
     $array['users_id'] = $users_id;
     if(!empty($array['key'])){
-        $array['title'] = Live::getTitleFromKey($array['key'], $array['title']);
+        $array['title'] = Live::getTitleFromKey($array['key'], $current->getTitle());
     }else{
         $array['title'] = '';
     }
