@@ -6,6 +6,22 @@ use PHPUnit\Framework\TestCase;
 
 class LoginAVideoProvidersTest extends TestCase
 {
+    public function testDirectReviewUsesConfiguredSiteAndRespectsBothPluginControls()
+    {
+        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/fixtures/loginAVideoReview.php');
+        exec($command, $output, $status);
+        $this->assertSame(0, $status);
+        $this->assertSame([
+            ['facebook'],
+            'https://auth.ypt.me/review-providers.json?site=https%3A%2F%2Freview.example%2F',
+            ['google'],
+            [], // Disabled in the plugin settings.
+            [], // Standalone Facebook login enabled.
+            [], // Broker unavailable.
+            ['google'],
+        ], json_decode(implode('', $output), true));
+    }
+
     /**
      * @runInSeparateProcess
      * @preserveGlobalState disabled

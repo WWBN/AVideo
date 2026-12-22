@@ -1,8 +1,9 @@
 <?php
 
-// Loaded only in the isolated provider-cache test.
+// Loaded only in isolated provider tests.
 class ObjectYPT
 {
+    public static $url;
     public static $entry;
     public static $response;
     public static $requests = 0;
@@ -21,6 +22,7 @@ class ObjectYPT
 
 function url_get_contents($url)
 {
+    ObjectYPT::$url = $url;
     ObjectYPT::$requests++;
     return ObjectYPT::$response;
 }

@@ -77,12 +77,26 @@ class LoginAVideoBroker
     /** @return array[] providers to show, without the ones whose own AVideo login plugin is enabled */
     public static function getButtons()
     {
+        return self::availableProviders(false);
+    }
+
+    /** Direct review links only. Never mix the site-specific response with the public cache. */
+    public static function getReviewProviders()
+    {
+        return self::availableProviders(true);
+    }
+
+    private static function availableProviders($review)
+    {
         $selected = self::selectedProviders(AVideoPlugin::getObjectData('LoginAVideo'));
         if ($selected === []) {
             return [];
         }
         $buttons = [];
-        foreach (self::getProviders() as $id => $provider) {
+        $providers = $review
+            ? LoginAVideoProtocol::normalizeProviders(self::get(self::brokerURL() . '/review-providers.json?site=' . rawurlencode(self::site())))
+            : self::getProviders();
+        foreach ($providers as $id => $provider) {
             if (!self::allowsProvider($id, $selected)) {
                 continue;
             }

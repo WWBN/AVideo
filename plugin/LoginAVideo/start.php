@@ -13,13 +13,12 @@ header('Referrer-Policy: no-referrer');
 header('Cache-Control: no-store');
 
 $provider = isset($_GET['provider']) && is_string($_GET['provider']) ? $_GET['provider'] : '';
-$providers = LoginAVideoBroker::getButtons();
+enforceRateLimit('loginAVideo_start', 30, 300);
+$providers = ($_GET['review'] ?? '') === '1' ? LoginAVideoBroker::getReviewProviders() : LoginAVideoBroker::getButtons();
 if (!isset($providers[$provider])) {
     header('Location: ' . $global['webSiteRootURL'] . 'user?error=' . urlencode(__('This login is disabled')));
     exit;
 }
-
-enforceRateLimit('loginAVideo_start', 30, 300);
 
 $redirectUri = isset($_GET['redirectUri']) && is_string($_GET['redirectUri']) && isSafeRedirectURL($_GET['redirectUri'])
     ? $_GET['redirectUri']
