@@ -15,7 +15,7 @@ class LoginAVideo extends PluginAbstract
 
     public function getDescription()
     {
-        $str = __('Sign in with Google, Facebook, Apple, LinkedIn, Microsoft and more through the shared YPT Login service (auth.ypt.me), with no app or keys to configure: enable the plugin and the buttons appear on the login page.');
+        $str = __('Choose which sign-in providers to offer through YPT Login (auth.ypt.me). All are selected by default. Only available providers appear, and separate login plugins keep their own buttons.');
         $str .= '<br><span class="text-warning"><i class="fas fa-exclamation-triangle"></i> '
             . __('Facebook, Apple and Microsoft give each app its own user IDs. If this site later switches to its own login app for one of them, only users with the same verified email will find their account again.')
             . '</span>';
@@ -35,19 +35,27 @@ class LoginAVideo extends PluginAbstract
 
     public function getPluginVersion()
     {
-        return '1.0';
+        return '1.1';
     }
 
     public function getEmptyDataObject()
     {
-        // Enabling the plugin is the only setting.
-        return new stdClass();
+        $settings = new stdClass();
+        foreach (LoginAVideoBroker::PROVIDER_LABELS as $label) {
+            $field = 'enable' . $label;
+            $settings->$field = true;
+            $this->addDataObjectHelper($field, $label);
+        }
+        return $settings;
     }
 
     public function getLogin()
     {
         if (isAVideoMobileApp()) {
             // The mobile app login (plugin/MobileManager/oauth2.php) is not handled by the broker yet.
+            return [];
+        }
+        if (LoginAVideoBroker::selectedProviders($this->getDataObject()) === []) {
             return [];
         }
         return __DIR__ . '/view/loginButtons.php';

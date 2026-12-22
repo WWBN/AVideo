@@ -49,6 +49,10 @@ try {
     }
     $jwks = LoginAVideoBroker::getJwks(LoginAVideoProtocol::tokenKid($exchange['token']));
     $identity = LoginAVideoProtocol::verifyToken($exchange['token'], $jwks, LoginAVideoBroker::brokerURL(), $global['webSiteRootURL'], (string) $pending['nonce'], time());
+    $selected = LoginAVideoBroker::selectedProviders(AVideoPlugin::getObjectData('LoginAVideo'));
+    if ($identity['provider'] !== ($pending['provider'] ?? '') || !LoginAVideoBroker::allowsProvider($identity['provider'], $selected)) {
+        throw new LoginAVideoException('provider_not_allowed', __('This login is disabled'));
+    }
 
     $account = new LoginAVideoAccount(
         new LoginAVideoUserStore(),

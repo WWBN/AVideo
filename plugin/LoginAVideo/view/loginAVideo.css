@@ -8,8 +8,25 @@
     margin-top: 10px;
 }
 
+/* Share each row evenly, including a single button or the last button in an odd set. */
+.authSocial.loginAVideoButtons {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+.loginAVideoButtons > .authSocialItem {
+    flex: 1 1 140px;
+}
+
+.loginAVideoButtons:first-child {
+    margin: 10px 0 0;
+}
+
 .loginAVideoButtons .btn.loginAVideoButton {
     position: relative;
+    min-height: 46px;
+    height: 100%;
+    overflow-wrap: anywhere;
     overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--loginavideo-color, #555) 55%, var(--auth-line, rgba(127, 127, 127, .3)));
     background: color-mix(in srgb, var(--loginavideo-color, #555) 12%, transparent);
@@ -69,12 +86,6 @@
 .loginAVideoButtons .btn.loginAVideoButton.loginAVideoBusy {
     pointer-events: none;
     opacity: .7;
-}
-
-@media (max-width: 400px) {
-    .loginAVideoButtons {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {

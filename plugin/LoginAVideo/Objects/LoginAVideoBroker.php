@@ -9,6 +9,18 @@ class LoginAVideoBroker
     const JWKS_CACHE = 3600;
     const JWKS_REFETCH_COOLDOWN = 300;
 
+    // The settings form must work even when the broker is offline or a provider is temporarily unavailable.
+    const PROVIDER_LABELS = [
+        'google' => 'Google',
+        'facebook' => 'Facebook',
+        'apple' => 'Apple',
+        'linkedin' => 'LinkedIn',
+        'microsoft' => 'Microsoft',
+        'twitch' => 'Twitch',
+        'discord' => 'Discord',
+        'github' => 'GitHub',
+    ];
+
     /** Providers shown when the broker does not answer. */
     const DEFAULT_PROVIDERS = [
         ['id' => 'google', 'label' => 'Google', 'icon' => 'fab fa-google', 'color' => '#ea4335', 'avideo_plugin' => 'LoginGoogle'],
@@ -53,11 +65,36 @@ class LoginAVideoBroker
         return $global['webSiteRootURL'];
     }
 
+    /** Null preserves automatic discovery. A custom selection only allows providers the admin selected. */
+    public static function selectedProviders($settings)
+    {
+        $selected = [];
+        foreach (self::PROVIDER_LABELS as $id => $label) {
+            if ($settings->{'enable' . $label} ?? true) {
+                $selected[$id] = $label;
+            }
+        }
+        return $selected === self::PROVIDER_LABELS ? null : $selected;
+    }
+
+    /** The same local choice applies to the button list, the start URL and an in-flight callback. */
+    public static function allowsProvider($provider, $selected)
+    {
+        return $selected === null || isset($selected[$provider]);
+    }
+
     /** @return array[] providers to show, without the ones whose own AVideo login plugin is enabled */
     public static function getButtons()
     {
+        $selected = self::selectedProviders(AVideoPlugin::getObjectData('LoginAVideo'));
+        if ($selected === []) {
+            return [];
+        }
         $buttons = [];
         foreach (self::getProviders() as $id => $provider) {
+            if (!self::allowsProvider($id, $selected)) {
+                continue;
+            }
             $plugins = array_filter(array_unique([self::OWN_PLUGINS[$id] ?? '', $provider['avideo_plugin']]));
             foreach ($plugins as $plugin) {
                 if (AVideoPlugin::isEnabledByName($plugin)) {

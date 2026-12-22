@@ -10,6 +10,7 @@ $loginAVideoButtons = LoginAVideoBroker::getButtons();
 if (empty($loginAVideoButtons)) {
     return;
 }
+$loginAVideoSingle = count($loginAVideoButtons) === 1;
 $loginAVideoRedirect = getRedirectUri($global['webSiteRootURL']);
 if (!isSafeRedirectURL($loginAVideoRedirect)) {
     $loginAVideoRedirect = $global['webSiteRootURL'];
@@ -18,7 +19,9 @@ if (!isSafeRedirectURL($loginAVideoRedirect)) {
 <link href="<?php echo getURL('plugin/LoginAVideo/view/loginAVideo.css'); ?>" rel="stylesheet" type="text/css" />
 <div class="panel panel-default authCard loginAVideoCard">
     <div class="panel-body">
-        <div class="authDivider"><?php echo __('Sign in with'); ?></div>
+        <?php if (!$loginAVideoSingle) { ?>
+            <div class="authDivider"><?php echo __('Sign in with'); ?></div>
+        <?php } ?>
         <div class="authSocial loginAVideoButtons">
             <?php
             foreach ($loginAVideoButtons as $loginAVideoProvider) {
@@ -34,7 +37,7 @@ if (!isSafeRedirectURL($loginAVideoRedirect)) {
                        style="--loginavideo-color: <?php echo htmlspecialchars($loginAVideoProvider['color'], ENT_QUOTES, 'UTF-8'); ?>;"
                        rel="nofollow">
                         <i class="<?php echo htmlspecialchars($loginAVideoProvider['icon'], ENT_QUOTES, 'UTF-8'); ?>" aria-hidden="true"></i>
-                        <span><?php echo htmlspecialchars($loginAVideoProvider['label'], ENT_QUOTES, 'UTF-8'); ?></span>
+                        <span><?php echo ($loginAVideoSingle ? __('Sign in with') . ' ' : '') . htmlspecialchars($loginAVideoProvider['label'], ENT_QUOTES, 'UTF-8'); ?></span>
                     </a>
                 </div>
             <?php

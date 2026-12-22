@@ -6,6 +6,47 @@ use PHPUnit\Framework\TestCase;
 
 class LoginAVideoProvidersTest extends TestCase
 {
+    public function testExistingSitesKeepAutomaticDiscovery()
+    {
+        require_once dirname(__DIR__, 2) . '/plugin/LoginAVideo/Objects/LoginAVideoBroker.php';
+        $selected = \LoginAVideoBroker::selectedProviders(new \stdClass());
+        $this->assertNull($selected);
+        $this->assertTrue(\LoginAVideoBroker::allowsProvider('google', $selected));
+        $this->assertTrue(\LoginAVideoBroker::allowsProvider('new-provider', $selected));
+    }
+
+    public function testCustomSelectionCanAllowExactlyOneProviderOrNone()
+    {
+        require_once dirname(__DIR__, 2) . '/plugin/LoginAVideo/Objects/LoginAVideoBroker.php';
+        $fields = [
+            'google' => 'enableGoogle', 'facebook' => 'enableFacebook', 'apple' => 'enableApple',
+            'linkedin' => 'enableLinkedIn', 'microsoft' => 'enableMicrosoft', 'twitch' => 'enableTwitch',
+            'discord' => 'enableDiscord', 'github' => 'enableGitHub',
+        ];
+        $settings = (object) array_fill_keys(array_values($fields), false);
+        $this->assertSame([], \LoginAVideoBroker::selectedProviders($settings));
+        foreach ($fields as $id => $field) {
+            $settings->$field = true;
+            $selected = \LoginAVideoBroker::selectedProviders($settings);
+            $this->assertSame([$id], array_keys($selected));
+            $this->assertTrue(\LoginAVideoBroker::allowsProvider($id, $selected));
+            $this->assertFalse(\LoginAVideoBroker::allowsProvider('new-provider', $selected));
+            // The admin switches it off before the visitor returns from the provider.
+            $settings->$field = false;
+            $this->assertFalse(\LoginAVideoBroker::allowsProvider($id, \LoginAVideoBroker::selectedProviders($settings)));
+        }
+    }
+
+    public function testPartialSettingsRespectExplicitFalseAndDefaultMissingSettingsToOn()
+    {
+        require_once dirname(__DIR__, 2) . '/plugin/LoginAVideo/Objects/LoginAVideoBroker.php';
+        $selected = \LoginAVideoBroker::selectedProviders((object) ['enableGoogle' => false, 'enableApple' => 0]);
+        $this->assertFalse(\LoginAVideoBroker::allowsProvider('google', $selected));
+        $this->assertFalse(\LoginAVideoBroker::allowsProvider('apple', $selected));
+        $this->assertTrue(\LoginAVideoBroker::allowsProvider('github', $selected));
+        $this->assertTrue(\LoginAVideoBroker::allowsProvider('discord', $selected));
+    }
+
     /**
      * @runInSeparateProcess
      * @preserveGlobalState disabled
