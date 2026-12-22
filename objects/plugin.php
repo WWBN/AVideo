@@ -304,7 +304,7 @@ class Plugin extends ObjectYPT
         'Articles', 'Audit', 'AuthorizeNet', 'AutoPostOnSocialMedia', 'BitLy', 'BlockonomicsYPT', 'Bookmark',
         'BTCPayments', 'BulkEmbed', 'Cache', 'CDN', 'CloneSite', 'CookieAlert', 'CustomizeAdvanced', 'CustomizeUser',
         'DiscordNotify', 'FirstPageChannelList', 'FloatVideo', 'Gallery', 'Hotkeys', 'ImageGallery', 'JustWatch',
-        'Layout', 'Live', 'LiveLinks', 'LoginApple', 'LoginControl', 'LoginFacebook', 'LoginGoogle', 'LoginLinkedin',
+        'Layout', 'Live', 'LiveLinks', 'LoginAVideo', 'LoginApple', 'LoginControl', 'LoginFacebook', 'LoginGoogle', 'LoginLinkedin',
         'LoginTwitter', 'LoginWordPress', 'LoginYahoo', 'MaintenanceMode', 'Meet', 'MobileManager', 'MobileYPT',
         'MonetizeUsers', 'NextButton', 'OptionsTest', 'PayPalYPT', 'Permissions', 'PHPBB3', 'PlayerSkins', 'PlayLists',
         'PredefinedCategory', 'RazorPayYPT', 'ReportVideo', 'Scheduler', 'SeekButton', 'Shorts', 'SlackBot',

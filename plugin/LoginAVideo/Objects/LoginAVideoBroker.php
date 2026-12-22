@@ -72,20 +72,25 @@ class LoginAVideoBroker
     public static function getProviders()
     {
         $name = 'LoginAVideoProviders_' . md5(self::brokerURL());
-        $cached = ObjectYPT::getCacheGlobal($name, self::PROVIDERS_CACHE, true, true, true);
-        $providers = LoginAVideoProtocol::normalizeProviders(self::cachedArray($cached));
-        if (!empty($providers)) {
-            return $providers;
+        $cached = self::cachedArray(ObjectYPT::getCacheGlobal($name, self::PROVIDERS_CACHE, true, true, true));
+        $known = LoginAVideoProtocol::normalizeProviders($cached);
+        $emptySince = (int) ($cached['empty_since'] ?? 0);
+        if (!empty($known) || $emptySince > time() - 60) {
+            return $known;
         }
         $body = self::get(self::brokerURL() . '/providers.json');
-        // An empty list is authoritative. Recheck on the next request as providers come online.
-        if (LoginAVideoProtocol::hasEmptyProviderList($body)) {
-            return [];
-        }
         $providers = LoginAVideoProtocol::normalizeProviders($body);
-        if (!empty($providers)) {
-            ObjectYPT::setCacheGlobal($name, json_encode(['providers' => array_values($providers)]), true, true);
+        if (!empty($providers) || LoginAVideoProtocol::hasEmptyProviderList($body)) {
+            $entry = ['providers' => array_values($providers)];
+            if (empty($providers)) {
+                $entry['empty_since'] = time();
+            }
+            ObjectYPT::setCacheGlobal($name, json_encode($entry), true, true);
             return $providers;
+        }
+        // A failed refresh must not replace a known empty list with the built-in buttons.
+        if ($emptySince > 0) {
+            return [];
         }
         return LoginAVideoProtocol::normalizeProviders(['providers' => self::DEFAULT_PROVIDERS]);
     }
