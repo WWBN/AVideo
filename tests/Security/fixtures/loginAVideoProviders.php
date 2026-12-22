@@ -24,6 +24,9 @@ function url_get_contents($url)
 {
     ObjectYPT::$url = $url;
     ObjectYPT::$requests++;
+    if (is_array(ObjectYPT::$response)) {
+        return array_shift(ObjectYPT::$response);
+    }
     return ObjectYPT::$response;
 }
 

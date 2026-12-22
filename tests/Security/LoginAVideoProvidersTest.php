@@ -17,7 +17,10 @@ class LoginAVideoProvidersTest extends TestCase
             ['google'],
             [], // Disabled in the plugin settings.
             [], // Standalone Facebook login enabled.
-            [], // Broker unavailable.
+            ['facebook'], // The first read failed, then the broker confirmed availability.
+            [], // Broker has no review providers.
+            null, // Both requests failed.
+            8,
             ['google'],
         ], json_decode(implode('', $output), true));
     }

@@ -80,7 +80,7 @@ class LoginAVideoBroker
         return self::availableProviders(false);
     }
 
-    /** Direct review links only. Never mix the site-specific response with the public cache. */
+    /** Direct links only. Null means discovery failed, while an empty list means no review is enabled. */
     public static function getReviewProviders()
     {
         return self::availableProviders(true);
@@ -93,9 +93,20 @@ class LoginAVideoBroker
             return [];
         }
         $buttons = [];
-        $providers = $review
-            ? LoginAVideoProtocol::normalizeProviders(self::get(self::brokerURL() . '/review-providers.json?site=' . rawurlencode(self::site())))
-            : self::getProviders();
+        if ($review) {
+            // Only retry this read-only request. Never cache it or repeat a code exchange.
+            $url = self::brokerURL() . '/review-providers.json?site=' . rawurlencode(self::site());
+            $body = self::get($url);
+            if ($body === '') {
+                $body = self::get($url);
+            }
+            $providers = LoginAVideoProtocol::normalizeProviders($body);
+            if (!$providers && !LoginAVideoProtocol::hasEmptyProviderList($body)) {
+                return null;
+            }
+        } else {
+            $providers = self::getProviders();
+        }
         foreach ($providers as $id => $provider) {
             if (!self::allowsProvider($id, $selected)) {
                 continue;

@@ -16,7 +16,8 @@ $provider = isset($_GET['provider']) && is_string($_GET['provider']) ? $_GET['pr
 enforceRateLimit('loginAVideo_start', 30, 300);
 $providers = ($_GET['review'] ?? '') === '1' ? LoginAVideoBroker::getReviewProviders() : LoginAVideoBroker::getButtons();
 if (!isset($providers[$provider])) {
-    header('Location: ' . $global['webSiteRootURL'] . 'user?error=' . urlencode(__('This login is disabled')));
+    $error = $providers === null ? __('The login service is temporarily unavailable, please try again later') : __('This login is disabled');
+    header('Location: ' . $global['webSiteRootURL'] . 'user?error=' . urlencode($error));
     exit;
 }
 
