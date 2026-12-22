@@ -1407,6 +1407,8 @@ class VideosListCacheHandler extends CacheHandler
             'clean_title',
             'video_password',
             'playlist',
+            // Video::getVideoQueryFilter() narrows the list to this playlist (GHSA-vrv9-9rjf-87v3).
+            'playlist_id',
             'created',
             'minViews',
             'id',

@@ -10,17 +10,24 @@ use PHPUnit\Framework\TestCase;
 // (objects/aVideoEncoder.json.php downloadURL). Runs the real helpers against two local
 // PHP built-in servers: one is the configured webSiteRootURL origin, the other a second port.
 $fetchSource = str_replace("\r\n", "\n", file_get_contents(dirname(__DIR__, 2) . '/objects/functions.php'));
-foreach (['isPrivateOrLoopbackIP', 'isLoopbackIP', 'isSSRFBlockedSpecialPurposeIP', 'ssrfExtractEmbeddedIPv4', 'isSSRFSafeURL', 'ssrfResolveRedirectURL', 'ssrfNormalizeRedirectPath', 'ssrfPinnedFetchToFile'] as $fetchFunctionName) {
+foreach (['isPrivateOrLoopbackIP', 'isLoopbackIP', 'isSSRFBlockedSpecialPurposeIP', 'ssrfExtractEmbeddedIPv4', 'ssrfResolveHostAddresses', 'ssrfCurlResolveEntry', 'isSSRFSafeURL', 'ssrfResolveRedirectURL', 'ssrfNormalizeRedirectPath', 'ssrfPinnedFetchToFile', 'ssrfPinnedFetch', 'url_get_contents', 'isValidURL', 'remove_utf8_bom', 'isValidM3U8Link'] as $fetchFunctionName) {
     if (preg_match('/\nfunction ' . $fetchFunctionName . '\(.*?\n}\n/s', $fetchSource, $fetchMatch)) {
         eval('namespace ' . __NAMESPACE__ . ';' . $fetchMatch[0]);
     }
 }
 unset($fetchSource, $fetchFunctionName, $fetchMatch);
 
+function isValidURLOrPath($url) { return isValidURL($url); }
+function isSameDomainAsMyAVideo($url) { return str_starts_with($url, $GLOBALS['global']['webSiteRootURL']); }
+function isDocker() { return false; }
+function try_get_contents_from_local($url) { return false; }
+function _session_write_close() {}
+
 class FetchLog
 {
     public static $messages = [];
     public static $pins = [];
+    public static $rejectPin = false;
     public static $connections = [];
 }
 
@@ -35,6 +42,23 @@ function gethostbyname($host)
     return \gethostbyname($host);
 }
 
+function gethostbynamel($host)
+{
+    $address = gethostbyname($host);
+    return $address === $host ? \gethostbynamel($host) : [$address];
+}
+
+function socket_addrinfo_lookup($host)
+{
+    // Resolve only the fixture's numeric address when the sockets extension is loaded.
+    return \socket_addrinfo_lookup(gethostbyname($host));
+}
+
+function dns_get_record($host, $type)
+{
+    return gethostbyname($host) === $host ? \dns_get_record($host, $type) : [];
+}
+
 function curl_init($url = null)
 {
     $ch = \curl_init($url);
@@ -47,6 +71,9 @@ function curl_setopt($ch, $option, $value)
 {
     if ($option === CURLOPT_RESOLVE) {
         FetchLog::$pins[] = $value;
+        if (FetchLog::$rejectPin) {
+            return false;
+        }
     }
     return \curl_setopt($ch, $option, $value);
 }
@@ -105,6 +132,10 @@ class SSRFPinnedFetchToFileRedirectTest extends TestCase
             '/other-port-redirect.mp4' => ['status' => 302, 'location' => $other . '/internal.mp4'],
             '/to-origin.mp4' => ['status' => 302, 'location' => $origin . '/direct.mp4'],
             '/to-origin-then-other-port.mp4' => ['status' => 302, 'location' => $origin . '/other-port-redirect.mp4'],
+            '/via-origin.mp4' => ['status' => 302, 'location' => $origin . '/public-redirect.mp4'],
+            '/playlist' => ['status' => 302, 'location' => '/playlist-body'],
+            '/playlist-body' => ['status' => 200, 'body' => "#EXTM3U\n#EXTINF:3,\nsegment.ts\n"],
+            '/oversize' => ['status' => 302, 'location' => $origin . '/large-body'],
             '/loop.mp4' => ['status' => 302, 'location' => '/loop.mp4'],
             '/relative-redirect.mp4' => ['status' => 302, 'location' => 'media/clip.mp4?signature=kept'],
             '/media/clip.mp4' => ['status' => 200, 'body' => self::ORIGIN_BODY],
@@ -119,6 +150,7 @@ class SSRFPinnedFetchToFileRedirectTest extends TestCase
         $originRouter = '<?php $routes = ' . var_export($routes, true) . ';'
             . ' file_put_contents(__DIR__ . "/requests.log", $_SERVER["REQUEST_URI"] . "\n", FILE_APPEND);'
             . ' $path = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
+            . ' if ($path === "/large-body") { echo "#EXTM3U\n", str_repeat("x", 2097152); return true; }'
             . ' if (!isset($routes[$path])) { http_response_code(404); echo "missing"; return true; }'
             . ' $route = $routes[$path]; if (!empty($route["delay"])) { usleep($route["delay"]); } http_response_code($route["status"]);'
             . ' if (!empty($route["location"])) { header("Location: " . $route["location"]); return true; }'
@@ -211,6 +243,7 @@ class SSRFPinnedFetchToFileRedirectTest extends TestCase
         $GLOBALS['global'] = ['webSiteRootURL' => 'http://127.0.0.1:' . self::$originPort . '/'];
         FetchLog::$messages = [];
         FetchLog::$pins = [];
+        FetchLog::$rejectPin = false;
         foreach (['origin', 'other'] as $name) {
             file_put_contents(self::$scratchDir . DIRECTORY_SEPARATOR . $name . DIRECTORY_SEPARATOR . 'requests.log', '');
         }
@@ -237,6 +270,56 @@ class SSRFPinnedFetchToFileRedirectTest extends TestCase
         $this->assertTrue(isSSRFSafeURL($this->originURL('/direct.mp4'), $ip));
         $this->assertEmpty($ip, 'A same-origin URL leaves the resolved IP empty');
         $this->assertFalse(isSSRFSafeURL('http://127.0.0.1:' . self::$otherPort . '/internal.mp4'));
+    }
+
+    public function testPlaylistFollowsRelativeRedirectAndLimitsResponseAfterSiteRedirect()
+    {
+        $url = 'http://encoder.example.test:' . self::$originPort;
+        $this->assertTrue(isValidM3U8Link($url . '/playlist', false, 3, true));
+        $this->assertSame("/playlist\n/playlist-body\n", file_get_contents(self::$scratchDir . '/origin/requests.log'));
+        $this->assertCount(2, FetchLog::$pins);
+        $this->assertFalse(isValidM3U8Link($url . '/oversize', false, 3, true));
+        $this->assertCount(3, FetchLog::$pins);
+    }
+
+    public function testCurlActuallyUsesTheSuppliedAddressWithoutConnectTo()
+    {
+        // This fixture name has no CONNECT_TO entry. Only the supplied loopback pin can reach the server.
+        $url = 'http://pinned.example.test:' . self::$originPort . '/direct.mp4';
+        $this->assertSame(self::ORIGIN_BODY, ssrfPinnedFetch($url, '127.0.0.1', 3));
+        $this->assertSame("/direct.mp4\n", file_get_contents(self::$scratchDir . '/origin/requests.log'));
+    }
+
+    public function testFirstResponseWithoutLocationMatchesLegacyStreamBehavior()
+    {
+        $path = '/missing-location.mp4';
+        $legacy = 'REDIRECT-BODY';
+        if (ini_get('allow_url_fopen')) {
+            $ctx = stream_context_create(['http' => ['follow_location' => 0]]);
+            $this->assertSame($legacy, file_get_contents($this->originURL($path), false, $ctx));
+        }
+        $url = 'http://encoder.example.test:' . self::$originPort . $path;
+        $this->assertSame($legacy, url_get_contents($url));
+        $this->assertFalse(url_get_contents($url, failOnError: true));
+    }
+
+    public function testRejectedPinLeavesNoDownloadOrRequest()
+    {
+        FetchLog::$rejectPin = true;
+        $url = 'http://encoder.example.test:' . self::$originPort . '/direct.mp4';
+        $dest = $this->dest();
+        $this->assertFalse(ssrfPinnedFetchToFile($url, $dest, '93.184.216.34', 30));
+        $this->assertFileDoesNotExist($dest);
+        $this->assertSame('', file_get_contents(self::$scratchDir . '/origin/requests.log'));
+    }
+
+    public function testPinnedAndStreamRequestsShareOneRedirectLimit()
+    {
+        $url = 'http://encoder.example.test:' . self::$originPort . '/via-origin.mp4';
+        $this->assertFalse(ssrfPinnedFetch($url, '93.184.216.34', 0, 1));
+        $this->assertCount(1, FetchLog::$pins);
+        $this->assertSame(self::OTHER_PORT_BODY, ssrfPinnedFetch($url, '93.184.216.34', 0, 2));
+        $this->assertCount(3, FetchLog::$pins);
     }
 
     public function testSameOriginRedirectToAnotherPortIsNotFollowed()

@@ -103,6 +103,10 @@ class API extends PluginAbstract
     {
         global $global;
         $obj = new stdClass();
+        // SECURITY REVIEW (2026-12-21, GHSA-cgxg-w55c-w2m3): default derived from the installation salt, whose SHA-256 hash
+        // was in e-mail verification links until that fix. DO NOT FIX here (maintainer decision, regression risk): sites that
+        // never saved this plugin's settings use this default, so changing it changes their secret and breaks what already
+        // uses it. Admins can set their own value in the plugin settings. If re-reported, see the advisory triage, do not re-patch.
         $obj->APISecret = md5($global['salt'] . $global['systemRootPath'] . 'API');
         $obj->standAloneFFMPEG = '';
         $obj->documentationAllowedIPs = '';
@@ -3581,8 +3585,9 @@ class API extends PluginAbstract
             $rows = Video::getAllVideos(Video::SORT_TYPE_VIEWABLE, false, true);
             $totalRows = Video::getTotalVideos(Video::SORT_TYPE_VIEWABLE, false, true);
         } elseif (!empty($parameters['videos_id'])) {
-            $rows = [Video::getVideo($parameters['videos_id'])];
-            $totalRows = empty($rows) ? 0 : 1;
+            $row = Video::getVideo($parameters['videos_id']);
+            $rows = empty($row) ? [] : [$row];
+            $totalRows = count($rows);
         } elseif (!empty($parameters['clean_title'])) {
             // SECURITY: getVideoFromCleanTitle() ignores status/group ACL by design - re-resolve
             // through getVideo()'s default (viewable, group-checked) status, and wrap in an array

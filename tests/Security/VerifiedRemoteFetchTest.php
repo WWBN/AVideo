@@ -12,6 +12,9 @@ eval('namespace ' . __NAMESPACE__ . '; use ErrorException; ' . substr($source, $
 $start = strpos($source, 'function ssrfPinnedFetch(');
 $end = strpos($source, "\n/**", $start + 1);
 eval('namespace ' . __NAMESPACE__ . '; ' . substr($source, $start, $end - $start));
+$start = strpos($source, 'function ssrfCurlResolveEntry(');
+$end = strpos($source, "\n/**", $start + 1);
+eval('namespace ' . __NAMESPACE__ . '; ' . substr($source, $start, $end - $start));
 
 class Transport {
     public static $fopen;
@@ -27,7 +30,13 @@ class Transport {
 }
 function isValidURLOrPath($url) { return true; }
 function isValidURL($url) { return true; }
-function isSSRFSafeURL($url, &$ip = null) { $ip = '203.0.113.10'; return true; }
+function isSSRFSafeURL($url, &$ip = null) {
+    if (parse_url($url, PHP_URL_HOST) === 'blocked.test') {
+        return false;
+    }
+    $ip = '203.0.113.10';
+    return true;
+}
 function isDocker() { return true; }
 function try_get_contents_from_local($url) { return Transport::$localBody; }
 function getSelfUserAgent() { return 'AVideo test'; }
@@ -43,7 +52,7 @@ function remove_utf8_bom($body) { return $body; }
 function _error_log($message) { Transport::$logs[] = $message; }
 function ssrfResolveRedirectURL($base, $location) { return $location; }
 function curl_init() { Transport::$curlOptions[] = []; return count(Transport::$curlOptions) - 1; }
-function curl_setopt($handle, $key, $value) { Transport::$curlOptions[$handle][$key] = $value; }
+function curl_setopt($handle, $key, $value) { Transport::$curlOptions[$handle][$key] = $value; return true; }
 function curl_exec($handle) { Transport::$current = array_shift(Transport::$responses); return Transport::$current['body']; }
 function curl_error($handle) { return Transport::$current['error'] ?? ''; }
 function curl_getinfo($handle, $key) {
@@ -137,9 +146,28 @@ class VerifiedRemoteFetchTest extends TestCase
         Transport::$responses = [['body' => 'complete dump', 'status' => 200, 'headerSize' => 0]];
         $this->assertSame('complete dump', url_get_contents('https://remote.test/dump.sql', '', 0, false, false, false, false, true));
     }
+    public function testDefaultPinnedFailureDoesNotLogApiKey() {
+        Transport::$responses = [['body' => false, 'status' => 0, 'headerSize' => 0, 'error' => 'transport failed']];
+        $this->assertFalse(url_get_contents('https://remote.test/search?key=fixture-key'));
+        $this->assertStringNotContainsString('fixture-key', implode(' ', Transport::$logs));
+    }
+    public function testRefusedAddressDoesNotLogApiKey() {
+        $this->assertFalse(url_get_contents('https://blocked.test/search?key=fixture-key'));
+        $this->assertStringNotContainsString('fixture-key', implode(' ', Transport::$logs));
+        $this->assertSame([], Transport::$curlOptions);
+        $this->assertStringContainsString('blocked.test', implode(' ', Transport::$logs));
+    }
     public function testLegacyPrivateIntegrationKeepsItsDefaultContext() {
-        url_get_contents('https://private.test/');
+        url_get_contents('https://private.test/', '', 0, false, false, false);
         $this->assertFalse(Transport::$streamOptions['ssl']['verify_peer']);
         $this->assertFalse(Transport::$streamOptions['ssl']['verify_peer_name']);
+    }
+    public function testDefaultPinnedRequestKeepsCertificateChecksOff() {
+        // A validated address is fetched through the DNS-pinned path (GHSA-8m42-xf4j-88h4).
+        Transport::$responses = [['body' => 'ok', 'status' => 200, 'headerSize' => 0]];
+        $this->assertSame('ok', url_get_contents('https://remote.test/'));
+        $this->assertFalse(Transport::$curlOptions[0][CURLOPT_SSL_VERIFYPEER]);
+        $this->assertSame(0, Transport::$curlOptions[0][CURLOPT_SSL_VERIFYHOST]);
+        $this->assertSame(['remote.test:443:203.0.113.10'], Transport::$curlOptions[0][CURLOPT_RESOLVE]);
     }
 }

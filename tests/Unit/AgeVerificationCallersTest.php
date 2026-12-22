@@ -83,7 +83,7 @@ class AgeVerificationCallersTest extends TestCase
             'nextVideoFormatVersion' => 1, 'bearerSecretFormatVersion' => 1, 'videoMenuURLFormatVersion' => 1];
         foreach (['noRelated', 'APIName', 'catName', 'rowCount', 'APISecret', 'sort', 'search', 'searchPhrase',
             'current', 'tags_id', 'channelName', 'videoType', 'is_serie', 'user', 'videos_id', 'clean_title',
-            'video_password', 'playlist', 'created', 'minViews', 'id', 'doNotShowCatChilds', 'doNotShowCats'] as $key) {
+            'video_password', 'playlist', 'playlist_id', 'created', 'minViews', 'id', 'doNotShowCatChilds', 'doNotShowCats'] as $key) {
             $expected[$key] = null;
         }
         $this->assertSame(md5(json_encode($expected)), $this->cacheSuffix());

@@ -5,6 +5,12 @@ namespace Tests\Security\ValidM3U8LinkRedirect;
 use PHPUnit\Framework\TestCase;
 
 // Isolate the production helper so requests can be observed without network access.
+// These header checks cover the stream fallback. The cURL path uses a single pinned GET.
+function function_exists($name)
+{
+    return $name !== 'curl_init' && \function_exists($name);
+}
+
 function isValidURL($url)
 {
     return filter_var($url, FILTER_VALIDATE_URL) !== false;
@@ -28,11 +34,13 @@ function url_get_contents($url, $ctx = '', $timeout = 0)
 
 function _error_log($message, $level = null)
 {
+    ValidM3U8LinkRedirectTest::$logs[] = $message;
 }
 
 class ValidM3U8LinkRedirectTest extends TestCase
 {
     public static $headerContexts = [];
+    public static $logs = [];
 
     public static function setUpBeforeClass(): void
     {
@@ -56,8 +64,12 @@ class ValidM3U8LinkRedirectTest extends TestCase
 
     public function testUnsafeInitialURLIsNeverRequested(): void
     {
-        $this->assertFalse(isValidM3U8Link('http://169.254.169.254/latest', true, 3, true));
+        self::$logs = [];
+        $this->assertFalse(isValidM3U8Link('http://169.254.169.254/latest?key=fixture-key', true, 3, true));
         $this->assertSame([], self::$headerContexts);
+        // Operators still see which host was refused, never the path or query.
+        $this->assertStringContainsString('169.254.169.254', implode(' ', self::$logs));
+        $this->assertStringNotContainsString('fixture-key', implode(' ', self::$logs));
     }
 
     public function testTrustedLiveServerCallersKeepTheDefaultContext(): void

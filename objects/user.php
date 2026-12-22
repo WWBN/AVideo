@@ -3467,19 +3467,20 @@ if (typeof gtag !== \"function\") {
     {
         global $global;
         $obj = static::decodeVerificationCode($code);
-        if (!is_object($obj)) {
+        if (!is_object($obj) || !isset($obj->users_id)) {
             _error_log('verifyCode invalid code');
             return false;
         }
-        $salt = hash('sha256', $global['salt']);
-        if ($salt !== $obj->salt) {
+        // New links have no salt field (it exposed sha256 of the installation salt, GHSA-cgxg-w55c-w2m3). Links sent
+        // before that still carry it, and then it must still match.
+        if (property_exists($obj, 'salt') && hash('sha256', $global['salt']) !== $obj->salt) {
             _error_log('verifyCode salt is wrong');
             return false;
         }
         $user = new User($obj->users_id);
         $recoverPass = $user->getRecoverPass();
-        // The salt field is the same for every user and is visible in every link, so the stored token is the only
-        // secret: it must be non-empty and match exactly (a loose == accepted recoverPass true/"") GHSA-f72w-prhp-h385
+        // The stored token is the only secret: it must be non-empty and match exactly (a loose == accepted
+        // recoverPass true/"") GHSA-f72w-prhp-h385
         if ($recoverPass !== '' && isset($obj->recoverPass) && is_string($obj->recoverPass) && hash_equals($recoverPass, $obj->recoverPass)) {
             $user->setEmailVerified(1);
             $users_id = $user->save();
@@ -3497,7 +3498,7 @@ if (typeof gtag !== \"function\") {
 
     public static function createVerificationCode($users_id)
     {
-        global $global, $_createVerificationCode;
+        global $_createVerificationCode;
 
         if (empty($users_id)) {
             return false;
@@ -3510,7 +3511,6 @@ if (typeof gtag !== \"function\") {
         if (empty($_createVerificationCode[$users_id])) {
             $obj = new stdClass();
             $obj->users_id = $users_id;
-            $obj->salt = hash('sha256', $global['salt']);
 
             $user = new User($users_id);
             $obj->recoverPass = $user->setRecoverPass();
