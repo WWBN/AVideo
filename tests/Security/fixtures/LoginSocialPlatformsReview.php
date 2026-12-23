@@ -4,8 +4,8 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-require __DIR__ . '/loginAVideoProviders.php';
-require_once dirname(__DIR__, 3) . '/plugin/LoginSocialPlatforms/Objects/LoginAVideoBroker.php';
+require __DIR__ . '/LoginSocialPlatformsProviders.php';
+require_once dirname(__DIR__, 3) . '/plugin/LoginSocialPlatforms/Objects/LoginSocialPlatformsBroker.php';
 
 class AVideoPlugin
 {

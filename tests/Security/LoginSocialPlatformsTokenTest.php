@@ -2,7 +2,7 @@
 
 namespace Tests\Security;
 
-require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginAVideoProtocol.php';
+require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginSocialPlatformsProtocol.php';
 
 use Firebase\JWT\JWT;
 use PHPUnit\Framework\TestCase;
@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
  * It must be refused unless it is signed by a broker key, issued by the broker, for this exact site, still valid and
  * bound to the nonce of this login attempt; the state of an attempt can be used once.
  */
-class LoginAVideoTokenTest extends TestCase
+class LoginSocialPlatformsTokenTest extends TestCase
 {
     const ISSUER = 'https://auth.ypt.me';
     const SITE = 'https://site.example/';
@@ -171,6 +171,70 @@ class LoginAVideoTokenTest extends TestCase
         });
         $this->assertRefused('aud', function () {
             $this->verify($this->token($this->claims(['aud' => [self::SITE]])));
+        });
+    }
+
+    /**
+     * The broker issues aud = its normalized form of webSiteRootURL (lowercase scheme and host, no default port), so a
+     * site configured as https://Site.Example:443/ must also accept https://site.example/.
+     */
+    public function testAudienceMatchesTheBrokerNormalizedFormOfThisSiteOnly()
+    {
+        foreach (['https://Site.Example/', 'HTTPS://site.example:443/', 'https://site.example:443/'] as $configured) {
+            $this->assertSame('google', $this->verify($this->token($this->claims()), self::NONCE, $configured)['provider']);
+        }
+        $this->assertSame('google', $this->verify($this->token($this->claims(['aud' => 'http://site.example:8080/AVideo/'])), self::NONCE, 'http://Site.Example:8080/AVideo/')['provider']);
+        foreach ([
+            'https://other.example/' => 'https://Site.Example/',
+            'http://site.example/' => 'https://Site.Example/',
+            'https://site.example:8443/' => 'https://Site.Example/',
+            'https://site.example/avideo/' => 'https://site.example/AVideo/',
+            'https://site.example/AVideo/' => 'https://site.example/',
+            'https://site.example' => 'https://Site.Example/',
+        ] as $aud => $configured) {
+            $this->assertRefused('aud', function () use ($aud, $configured) {
+                $this->verify($this->token($this->claims(['aud' => $aud])), self::NONCE, $configured);
+            });
+        }
+    }
+
+    public function testBrokerCompletesSubfolderRootsWithoutChangingThePathOrPort()
+    {
+        foreach ([
+            'https://Site.Example:443/AVideo' => 'https://site.example/AVideo/',
+            ' http://Site.Example:80/AVideo/ ' => 'http://site.example/AVideo/',
+            'https://[2001:DB8::A]:8443/Video' => 'https://[2001:db8::a]:8443/Video/',
+            'http://[2001:DB8::A]:80/' => 'http://[2001:db8::a]/',
+            'https://Site.Example' => self::SITE,
+        ] as $root => $aud) {
+            $this->assertSame($aud, \LoginAVideoProtocol::brokerSiteForm($root));
+            foreach ([$root, $aud] as $accepted) {
+                $this->assertSame('google', $this->verify($this->token($this->claims(['aud' => $accepted])), self::NONCE, $root)['provider']);
+            }
+        }
+        foreach (['https://[2001:db8::b]:8443/Video/', 'https://[2001:db8::a]/Video/', 'https://[2001:db8::a]:8443/video/'] as $other) {
+            $this->assertRefused('aud', function () use ($other) {
+                $this->verify($this->token($this->claims(['aud' => $other])), self::NONCE, 'https://[2001:DB8::A]:8443/Video');
+            });
+        }
+    }
+
+    public function testInvalidRootsDoNotProvideAnAlternateAudience()
+    {
+        foreach ([
+            'ftp://site.example/', 'https://site.example:0/', 'https://bad_host/', 'https://[invalid]/',
+            'https://site.example/a/../b/', 'https://site.example/a//b/', 'https://site.example/a b/',
+            'https://site.example/' . str_repeat('a', 234),
+        ] as $root) {
+            $this->assertNull(\LoginAVideoProtocol::brokerSiteForm($root), $root);
+        }
+        foreach (['https://site.example/?lang=en', 'https://site.example/#top', 'https://name@site.example/', 'not a root'] as $root) {
+            $this->assertRefused('aud', function () use ($root) {
+                $this->verify($this->token($this->claims()), self::NONCE, $root);
+            });
+        }
+        $this->assertRefused('aud', function () {
+            $this->verify($this->token($this->claims(['aud' => ''])), self::NONCE, 'not a root');
         });
     }
 

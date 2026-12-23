@@ -2,7 +2,7 @@
 
 namespace Tests\Security;
 
-require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginAVideoAccount.php';
+require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginSocialPlatformsAccount.php';
 
 use PHPUnit\Framework\TestCase;
 
@@ -108,7 +108,7 @@ class LoginAVideoMemoryStore implements \LoginAVideoUserStoreInterface
  * email never selects an account; an account whose email was never confirmed is secured before its real owner gets
  * in; ambiguous emails and admin accounts are refused before anything is changed.
  */
-class LoginAVideoAccountBindingTest extends TestCase
+class LoginSocialPlatformsAccountBindingTest extends TestCase
 {
     /** @var LoginAVideoMemoryStore */
     private $store;

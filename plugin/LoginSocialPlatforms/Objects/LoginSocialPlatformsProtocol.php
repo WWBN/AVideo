@@ -1,6 +1,6 @@
 <?php
 
-require_once __DIR__ . '/LoginAVideoException.php';
+require_once __DIR__ . '/LoginSocialPlatformsException.php';
 
 use Firebase\JWT\JWK;
 use Firebase\JWT\JWT;
@@ -127,7 +127,8 @@ class LoginAVideoProtocol
         if (!isset($claims['iss']) || !is_string($claims['iss']) || $claims['iss'] !== rtrim($issuer, '/')) {
             throw new LoginAVideoException('iss');
         }
-        if (!isset($claims['aud']) || !is_string($claims['aud']) || $claims['aud'] !== $audience) {
+        if (!isset($claims['aud']) || !is_string($claims['aud'])
+            || ($claims['aud'] !== $audience && $claims['aud'] !== self::brokerSiteForm($audience))) {
             throw new LoginAVideoException('aud');
         }
         foreach (['exp', 'iat'] as $name) {
@@ -148,6 +149,41 @@ class LoginAVideoProtocol
             throw new LoginAVideoException('nonce');
         }
         return self::normalizeIdentity($claims);
+    }
+
+    /**
+     * Normalize only the configured root, never the received aud. Keep in sync with SiteUrl::normalize() in ypt-login.
+     * A value the broker would reject cannot supply an alternate audience.
+     */
+    public static function brokerSiteForm($site)
+    {
+        $site = is_string($site) ? trim($site) : '';
+        if ($site === '' || strlen($site) > 255 || preg_match('/[\x00-\x20\x7f\\\\?#]/', $site)) {
+            return null;
+        }
+        $parts = parse_url($site);
+        if (empty($parts['scheme']) || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+            return null;
+        }
+        $scheme = strtolower($parts['scheme']);
+        $host = strtolower($parts['host']);
+        if (!in_array($scheme, ['http', 'https'], true) || ($parts['port'] ?? 1) < 1 || strlen($host) > 253) {
+            return null;
+        }
+        if ($host[0] === '[') {
+            if (!filter_var(trim($host, '[]'), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+                return null;
+            }
+        } elseif (str_ends_with($host, '.') || !filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+            return null;
+        }
+        $port = isset($parts['port']) && (int) $parts['port'] !== ($scheme === 'https' ? 443 : 80) ? ':' . (int) $parts['port'] : '';
+        $path = $parts['path'] ?? '/';
+        if (preg_match('#(^|/)\.\.?(/|$)#', $path) || str_contains($path, '//')) {
+            return null;
+        }
+        $normalized = $scheme . '://' . $host . $port . rtrim($path, '/') . '/';
+        return strlen($normalized) <= 255 ? $normalized : null;
     }
 
     /** Validates the identity part of the claims; email_verified is true only when the token says exactly true. */

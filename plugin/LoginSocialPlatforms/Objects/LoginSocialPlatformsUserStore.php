@@ -1,6 +1,6 @@
 <?php
 
-require_once __DIR__ . '/LoginAVideoUserStoreInterface.php';
+require_once __DIR__ . '/LoginSocialPlatformsUserStoreInterface.php';
 
 /** LoginAVideoUserStoreInterface over the AVideo users table (User and sqlDAL). */
 class LoginAVideoUserStore implements LoginAVideoUserStoreInterface

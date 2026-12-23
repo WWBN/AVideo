@@ -4,7 +4,7 @@
  * browser to https://auth.ypt.me/start. The broker always returns to plugin/LoginSocialPlatforms/callback.php of this site.
  */
 require_once dirname(__FILE__) . '/../../videos/configuration.php';
-require_once __DIR__ . '/Objects/LoginAVideoBroker.php';
+require_once __DIR__ . '/Objects/LoginSocialPlatformsBroker.php';
 
 if (!AVideoPlugin::isEnabledByName('LoginSocialPlatforms')) {
     forbiddenPage(__('This login is disabled'));
@@ -14,7 +14,7 @@ header('Cache-Control: no-store');
 
 $provider = isset($_GET['provider']) && is_string($_GET['provider']) ? $_GET['provider'] : '';
 enforceRateLimit('loginAVideo_start', 30, 300);
-$providers = ($_GET['review'] ?? '') === '1' ? LoginAVideoBroker::getReviewProviders() : LoginAVideoBroker::getButtons();
+$providers = LoginAVideoBroker::getStartProviders(($_GET['review'] ?? '') === '1');
 if (!isset($providers[$provider])) {
     $error = $providers === null ? __('The login service is temporarily unavailable, please try again later') : __('This login is disabled');
     header('Location: ' . $global['webSiteRootURL'] . 'user?error=' . urlencode($error));

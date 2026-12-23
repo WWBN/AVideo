@@ -7,9 +7,9 @@
  * single-use code, exchanged server to server for a token signed for this exact site.
  */
 require_once dirname(__FILE__) . '/../../videos/configuration.php';
-require_once __DIR__ . '/Objects/LoginAVideoBroker.php';
-require_once __DIR__ . '/Objects/LoginAVideoAccount.php';
-require_once __DIR__ . '/Objects/LoginAVideoUserStore.php';
+require_once __DIR__ . '/Objects/LoginSocialPlatformsBroker.php';
+require_once __DIR__ . '/Objects/LoginSocialPlatformsAccount.php';
+require_once __DIR__ . '/Objects/LoginSocialPlatformsUserStore.php';
 
 if (!AVideoPlugin::isEnabledByName('LoginSocialPlatforms')) {
     forbiddenPage(__('This login is disabled'));

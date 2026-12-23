@@ -1,7 +1,7 @@
 <?php
 
-require_once __DIR__ . '/LoginAVideoException.php';
-require_once __DIR__ . '/LoginAVideoUserStoreInterface.php';
+require_once __DIR__ . '/LoginSocialPlatformsException.php';
+require_once __DIR__ . '/LoginSocialPlatformsUserStoreInterface.php';
 
 /**
  * Chooses (or creates) the local account for an identity verified by the YPT Login broker.

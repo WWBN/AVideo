@@ -81,24 +81,28 @@ Best regards,
         }
         // check if the user confirmed this device before
         if (!self::ignore2FA($users_id) && self::is2FAEnabled($users_id) && !self::is2FAConfirmed($users_id)) {
-            header('Content-Type: application/json');
             _error_log("LoginControl::onUserSignIn 2FA is required for user ({$users_id}) (" . get_browser_name() . ") (" . getDeviceID() . ") (" . $_SERVER['HTTP_USER_AGENT'] . ")");
-            if (self::send2FAEmail($users_id)) {
-                User::logoff();
-                $object = new stdClass();
-                $u = new User($users_id);
-                $to = $u->getEmail();
-                $hiddenemail = self::getHiddenEmail($to);
-                $object->error = __("Please check your email for 2FA confirmation ") . "<br>($hiddenemail)";
-                die(json_encode($object));
-            } else {
-                // fail closed: do not leave the session authenticated if 2FA cannot be delivered
+            $sent = self::send2FAEmail($users_id);
+            // Keep the device signed out even when the confirmation email cannot be delivered.
+            User::logoff();
+            if (!$sent) {
                 _error_log("LoginControl::onUserSignIn 2FA your email could not be sent ({$users_id})", AVideoLog::$ERROR);
-                User::logoff();
-                $object = new stdClass();
-                $object->error = __("2FA is required but the confirmation email could not be sent, please contact the site administrator");
-                die(json_encode($object));
             }
+            $message = $sent ? __("Please check your email for 2FA confirmation ")
+                : __("2FA is required but the confirmation email could not be sent, please contact the site administrator");
+            // The broker returns to a browser page, including in the login popup. Keep email details out of the URL.
+            if (str_ends_with(str_replace('\\', '/', $_SERVER['SCRIPT_FILENAME'] ?? ''), '/plugin/LoginSocialPlatforms/callback.php')) {
+                global $global;
+                header('Location: ' . $global['webSiteRootURL'] . 'user?error=' . urlencode(trim($message)));
+                exit;
+            }
+            header('Content-Type: application/json');
+            if ($sent) {
+                $u = new User($users_id);
+                $hiddenemail = self::getHiddenEmail($u->getEmail());
+                $message .= "<br>($hiddenemail)";
+            }
+            die(json_encode(['error' => $message]));
         } else {
             /* Cannot use it due the first page cache. it may work with AJAX
               $row = self::getPreviewsLogin(User::getId());

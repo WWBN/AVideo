@@ -1,6 +1,6 @@
 <?php
 
-require_once __DIR__ . '/LoginAVideoProtocol.php';
+require_once __DIR__ . '/LoginSocialPlatformsProtocol.php';
 
 /** HTTP side of the plugin: broker URL, provider list, JWKS and the code exchange, with caches. */
 class LoginAVideoBroker
@@ -77,16 +77,17 @@ class LoginAVideoBroker
     /** @return array[] providers to show, without the ones whose own AVideo login plugin is enabled */
     public static function getButtons()
     {
-        return self::availableProviders(false);
+        return self::getStartProviders(false) ?? [];
     }
 
     /** Direct links only. Null means discovery failed, while an empty list means no review is enabled. */
     public static function getReviewProviders()
     {
-        return self::availableProviders(true);
+        return self::getStartProviders(true);
     }
 
-    private static function availableProviders($review)
+    /** Start needs to distinguish unavailable discovery (null) from a disabled provider (empty list). */
+    public static function getStartProviders($review)
     {
         $selected = self::selectedProviders(AVideoPlugin::getObjectData('LoginSocialPlatforms'));
         if ($selected === []) {
@@ -105,7 +106,10 @@ class LoginAVideoBroker
                 return null;
             }
         } else {
-            $providers = self::getProviders();
+            $providers = self::readProviderCatalog();
+            if ($providers === null) {
+                return null;
+            }
         }
         foreach ($providers as $id => $provider) {
             if (!self::allowsProvider($id, $selected)) {
@@ -123,6 +127,11 @@ class LoginAVideoBroker
     }
 
     public static function getProviders()
+    {
+        return self::readProviderCatalog() ?? [];
+    }
+
+    private static function readProviderCatalog()
     {
         $name = 'LoginAVideoProviders_' . md5(self::brokerURL());
         $cached = self::cachedArray(ObjectYPT::getCacheGlobal($name, self::PROVIDERS_CACHE, true, true, true));
@@ -142,7 +151,7 @@ class LoginAVideoBroker
             return $providers;
         }
         // A failed request cannot tell us which providers are active. Retry on the next request.
-        return [];
+        return null;
     }
 
     /**

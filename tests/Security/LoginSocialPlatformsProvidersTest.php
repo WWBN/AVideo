@@ -4,8 +4,33 @@ namespace Tests\Security;
 
 use PHPUnit\Framework\TestCase;
 
-class LoginAVideoProvidersTest extends TestCase
+class LoginSocialPlatformsProvidersTest extends TestCase
 {
+    /** @dataProvider browserResponses */
+    public function testLoginResponse($scenario, $expected)
+    {
+        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/fixtures/LoginSocialPlatformsResponse.php');
+        exec($command . ' ' . escapeshellarg($scenario), $output, $status);
+        $this->assertSame(0, $status);
+        $this->assertSame($expected, implode('', $output));
+    }
+
+    public static function browserResponses()
+    {
+        $unavailable = 'The login service is temporarily unavailable, please try again later';
+        $sent = 'Please check your email for 2FA confirmation ';
+        $failed = '2FA is required but the confirmation email could not be sent, please contact the site administrator';
+        return [
+            'cold timeout' => ['timeout', $unavailable],
+            'invalid response' => ['malformed', $unavailable],
+            'empty catalog' => ['empty', 'This login is disabled'],
+            'callback email sent' => ['callback-sent', 'logged-off ' . trim($sent)],
+            'callback email failed' => ['callback-failed', 'logged-off ' . $failed],
+            'AJAX email sent' => ['ajax-sent', 'logged-off ' . json_encode(['error' => $sent . '<br>(masked)'])],
+            'AJAX email failed' => ['ajax-failed', 'logged-off ' . json_encode(['error' => $failed])],
+        ];
+    }
+
     public function testRenamedPluginLoadsRestoredRowsAndUsesOneDirectory()
     {
         require_once dirname(__DIR__) . '/fixtures/social-login-user.php';
@@ -54,7 +79,7 @@ class LoginAVideoProvidersTest extends TestCase
         } finally {
             [$getAllEnabledRows, $getPluginByUUID, $pluginJustInstalled] = $previous;
         }
-        require_once $root . 'LoginSocialPlatforms/Objects/LoginAVideoProtocol.php';
+        require_once $root . 'LoginSocialPlatforms/Objects/LoginSocialPlatformsProtocol.php';
         $this->assertSame('plugin/LoginSocialPlatforms/callback.php', \LoginAVideoProtocol::callbackPath());
         foreach (['start.php', 'callback.php', 'view/loginButtons.php'] as $path) {
             $this->assertFileExists($root . 'LoginSocialPlatforms/' . $path);
@@ -63,7 +88,7 @@ class LoginAVideoProvidersTest extends TestCase
 
     public function testDirectReviewUsesConfiguredSiteAndRespectsBothPluginControls()
     {
-        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/fixtures/loginAVideoReview.php');
+        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/fixtures/LoginSocialPlatformsReview.php');
         exec($command, $output, $status);
         $this->assertSame(0, $status);
         $this->assertSame([
@@ -86,8 +111,8 @@ class LoginAVideoProvidersTest extends TestCase
      */
     public function testColdCacheNeverAdvertisesUnconfirmedProvidersAndRetries()
     {
-        require __DIR__ . '/fixtures/loginAVideoProviders.php';
-        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginAVideoBroker.php';
+        require __DIR__ . '/fixtures/LoginSocialPlatformsProviders.php';
+        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginSocialPlatformsBroker.php';
         foreach ([false, '<html>Unavailable</html>', '{"providers":[{}]}'] as $response) {
             \ObjectYPT::$response = $response;
             $this->assertSame([], \LoginAVideoBroker::getProviders());
@@ -103,8 +128,8 @@ class LoginAVideoProvidersTest extends TestCase
      */
     public function testDecodedCachePreservesTheActiveProvidersWithoutAnotherRequest()
     {
-        require __DIR__ . '/fixtures/loginAVideoProviders.php';
-        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginAVideoBroker.php';
+        require __DIR__ . '/fixtures/LoginSocialPlatformsProviders.php';
+        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginSocialPlatformsBroker.php';
         \ObjectYPT::$entry = json_decode('{"providers":[{"id":"twitch","label":"Twitch"},{"id":"discord","label":"Discord"}]}');
         \ObjectYPT::$response = false;
         $this->assertSame(['twitch', 'discord'], array_keys(\LoginAVideoBroker::getProviders()));
@@ -113,7 +138,7 @@ class LoginAVideoProvidersTest extends TestCase
 
     public function testExistingSitesKeepAutomaticDiscovery()
     {
-        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginAVideoBroker.php';
+        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginSocialPlatformsBroker.php';
         $selected = \LoginAVideoBroker::selectedProviders(new \stdClass());
         $this->assertNull($selected);
         $this->assertTrue(\LoginAVideoBroker::allowsProvider('google', $selected));
@@ -122,7 +147,7 @@ class LoginAVideoProvidersTest extends TestCase
 
     public function testCustomSelectionCanAllowExactlyOneProviderOrNone()
     {
-        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginAVideoBroker.php';
+        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginSocialPlatformsBroker.php';
         $fields = [
             'google' => 'enableGoogle', 'facebook' => 'enableFacebook', 'apple' => 'enableApple',
             'linkedin' => 'enableLinkedIn', 'microsoft' => 'enableMicrosoft', 'twitch' => 'enableTwitch',
@@ -144,7 +169,7 @@ class LoginAVideoProvidersTest extends TestCase
 
     public function testPartialSettingsRespectExplicitFalseAndDefaultMissingSettingsToOn()
     {
-        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginAVideoBroker.php';
+        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginSocialPlatformsBroker.php';
         $selected = \LoginAVideoBroker::selectedProviders((object) ['enableGoogle' => false, 'enableApple' => 0]);
         $this->assertFalse(\LoginAVideoBroker::allowsProvider('google', $selected));
         $this->assertFalse(\LoginAVideoBroker::allowsProvider('apple', $selected));
@@ -158,8 +183,8 @@ class LoginAVideoProvidersTest extends TestCase
      */
     public function testEmptyListSurvivesTimeoutAndRefreshesWhenAProviderIsEnabled()
     {
-        require __DIR__ . '/fixtures/loginAVideoProviders.php';
-        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginAVideoBroker.php';
+        require __DIR__ . '/fixtures/LoginSocialPlatformsProviders.php';
+        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginSocialPlatformsBroker.php';
 
         \ObjectYPT::$response = '{"providers":[]}';
         $this->assertSame([], \LoginAVideoBroker::getProviders());

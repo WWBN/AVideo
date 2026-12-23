@@ -1,7 +1,7 @@
 <?php
 
 require_once $global['systemRootPath'] . 'plugin/Plugin.abstract.php';
-require_once __DIR__ . '/Objects/LoginAVideoBroker.php';
+require_once __DIR__ . '/Objects/LoginSocialPlatformsBroker.php';
 
 class LoginSocialPlatforms extends PluginAbstract
 {

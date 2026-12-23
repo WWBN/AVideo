@@ -4,7 +4,7 @@
  * The list comes from https://auth.ypt.me/providers.json (cached 1 h). A provider whose own
  * AVideo login plugin is enabled (LoginGoogle, LoginFacebook...) is not shown twice.
  */
-require_once dirname(__DIR__) . '/Objects/LoginAVideoBroker.php';
+require_once dirname(__DIR__) . '/Objects/LoginSocialPlatformsBroker.php';
 
 $loginAVideoButtons = LoginAVideoBroker::getButtons();
 if (empty($loginAVideoButtons)) {
@@ -16,7 +16,7 @@ if (!isSafeRedirectURL($loginAVideoRedirect)) {
     $loginAVideoRedirect = $global['webSiteRootURL'];
 }
 ?>
-<link href="<?php echo getURL('plugin/LoginSocialPlatforms/view/loginAVideo.css'); ?>" rel="stylesheet" type="text/css" />
+<link href="<?php echo getURL('plugin/LoginSocialPlatforms/view/LoginSocialPlatforms.css'); ?>" rel="stylesheet" type="text/css" />
 <div class="panel panel-default authCard loginAVideoCard">
     <div class="panel-body">
         <?php if (!$loginAVideoSingle) { ?>
@@ -46,4 +46,4 @@ if (!isSafeRedirectURL($loginAVideoRedirect)) {
         </div>
     </div>
 </div>
-<script src="<?php echo getURL('plugin/LoginSocialPlatforms/view/loginAVideo.js'); ?>"></script>
+<script src="<?php echo getURL('plugin/LoginSocialPlatforms/view/LoginSocialPlatforms.js'); ?>"></script>

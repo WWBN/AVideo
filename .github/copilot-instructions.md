@@ -168,6 +168,23 @@ Other security rules that apply repo-wide (see `avideo-security.instructions.md`
   PHP-executable directory.
 - Secrets: never hardcode API keys/tokens/passwords; read them from `AVideoConf`/`$global`. Never
   print/log secrets, and never commit `videos/configuration.php` (already gitignored).
+- **LoginSocialPlatforms (YPT Login broker)**. Use `LoginSocialPlatforms` for the plugin
+  class and directory. New links start at `plugin/LoginSocialPlatforms/start.php`. Each provider app registered
+  by the broker returns to `https://auth.ypt.me/callback/<provider>` (Apple uses `form_post`).
+  The broker sends a cross-site GET to `plugin/LoginSocialPlatforms/callback.php`. Keep this path in sync
+  with `SiteUrl::CALLBACK_PATH` in the broker. Resolve restored plugin records by UUID before loading files.
+  Never give the callback a `.json.php` suffix because `autoCSRFGuard()` would reject the cross-site request.
+  Validate the single-use session state and nonce. Exchange the single-use code server to server and verify
+  the RS256 token with `aud` equal to the exact `webSiteRootURL`.
+  Preserve the UUID, `$_SESSION['loginAVideo']`, `$global['loginAVideoBrokerURL']` and the `externalOptions`
+  binding key `loginAVideo<Provider>`. Keep these bindings separate from `socialLogin<Provider>` because Facebook,
+  Apple and Microsoft issue app-specific user IDs. Match an existing account by email only when the token says
+  `email_verified === true` (Microsoft never does). Otherwise use only the binding to find or create an account.
+  Admin accounts are refused unless `$global['loginAVideoAllowAdmins'] = true`. See `LoginAVideoAccount.php`,
+  `LoginAVideoProtocol.php` and `LoginAVideoBroker.php` in `plugin/LoginSocialPlatforms/Objects/` and the tests
+  in `tests/Security/LoginAVideo*Test.php`. Every loop over `AVideoPlugin::getLogin()` must skip non-array entries
+  because form include paths are strings (`tests/Security/LoginProviderListFormEntryTest.php`).
+  See `technical/Technical-LoginSocialPlatforms-YPT-Login.md` in the wiki.
 
 ### Video, Encoding, Live Streaming, Storage & CDN (high-risk areas)
 
