@@ -439,6 +439,9 @@
 }
 
 .video-preview img {
+    /* Safari does not resolve height: 100% against the aspect-ratio box, so take the image out of flow. */
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100%;
     max-width: 100%;
