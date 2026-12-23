@@ -8180,6 +8180,9 @@ if (!class_exists('Video')) {
                 $H2_Short_summary = '';
                 $MetaDescription = getSEODescription(emptyHTML($video->getDescription()) ? $video->getTitle() : $video->getDescription());
             }
+            if (empty($MetaDescription)) {
+                $MetaDescription = getSEODescription(emptyHTML($video->getDescription()) ? $video->getTitle() : $video->getDescription());
+            }
 
             $keywords = strip_tags($advancedCustom->keywords);
             if (AVideoPlugin::isEnabledByName('VideoTags')) {
@@ -8209,7 +8212,7 @@ if (!class_exists('Video')) {
                 'thumbnailUrl' => $image->default['url'],
                 'contentURL' => Video::getLink($videos_id, $video->getClean_title()),
                 'embedURL' => Video::getLink($videos_id, $video->getClean_title(), true),
-                'uploadDate' => $video->getCreated(),
+                'uploadDate' => date('c', convertDatabaseDateToUnixTime($video->getCreated()) ?: strtotime($video->getCreated())),
                 'description' => $MetaDescription
             ];
 

@@ -118,6 +118,8 @@ function _json_encode($value) { return json_encode($value); }
 function TimeLogStart($name) { return $name; }
 function TimeLogEnd(...$args) {}
 function durationToSeconds($duration) { return 60; }
+// The real helper asks MySQL; the fixture has no database, so read the date in the PHP time zone.
+function convertDatabaseDateToUnixTime($date) { return intval(strtotime((string) $date)); }
 
 eval('namespace ' . __NAMESPACE__ . '; ?>' . file_get_contents(dirname(__DIR__, 2) . '/objects/images.php'));
 
@@ -471,6 +473,13 @@ class VideoMetadataStatusTest extends TestCase
 
         $_GET['videoName'] = 'clean' . self::ACTIVE;
         $this->assertDescribesVideo(self::ACTIVE, capture(function () { return getLdJson(0); }));
+    }
+
+    public function testUploadDateIsIso8601WithTimeZoneOffset(): void
+    {
+        $isoDate = '/2026-01-01T10:00:00[+-][0-9]{2}:[0-9]{2}/';
+        $this->assertMatchesRegularExpression('/"uploadDate":\s*"' . trim($isoDate, '/') . '"/', capture(function () { return getLdJson(self::ACTIVE); }));
+        $this->assertMatchesRegularExpression('/itemprop="uploadDate" content="' . trim($isoDate, '/') . '"/', capture(function () { return getItemprop(self::ACTIVE); }));
     }
 
     /** @dataProvider refusedStatusProvider */

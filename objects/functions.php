@@ -3503,7 +3503,7 @@ function getLdJson($videos_id)
         "name" => getSEOTitle($video['title']),
         "description" => $description,
         "thumbnailUrl" => array($img),
-        "uploadDate" => date("Y-m-d\Th:i:s", strtotime($video['created'])),
+        "uploadDate" => date('c', convertDatabaseDateToUnixTime($video['created']) ?: strtotime($video['created'])),
         "duration" => $duration,
         "contentUrl" => Video::getLinkToVideo($videos_id, '', false, false),
         "embedUrl" => Video::getLinkToVideo($videos_id, '', true, false),
@@ -3582,7 +3582,7 @@ function getItemprop($videos_id)
     $output = '<span itemprop="name" content="' . getSEOTitle($video['title']) . '"></span>
     <span itemprop="description" content="' . $description . '"></span>
     <span itemprop="thumbnailUrl" content="' . $img . '"></span>
-    <span itemprop="uploadDate" content="' . date("Y-m-d\Th:i:s", strtotime($video['created'])) . '"></span>
+    <span itemprop="uploadDate" content="' . date('c', convertDatabaseDateToUnixTime($video['created']) ?: strtotime($video['created'])) . '"></span>
     <span itemprop="duration" content="' . $duration . '"></span>
     <span itemprop="contentUrl" content="' . Video::getLinkToVideo($videos_id) . '"></span>
     <span itemprop="embedUrl" content="' . parseVideos(Video::getLinkToVideo($videos_id)) . '"></span>
