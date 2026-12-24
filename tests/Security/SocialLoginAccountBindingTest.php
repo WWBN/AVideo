@@ -284,6 +284,106 @@ class SocialLoginAccountBindingTest extends TestCase
         $this->assertSame(User::USER_LOGGED, (new User($id))->login(true));
     }
 
+    /** The provider returned no email, so it confirmed nothing about an address the owner typed later in the profile. */
+    public function testProviderIdSignInDoesNotConfirmATypedEmail()
+    {
+        $profile = $this->profile('42', 'Alice');
+        $id = User::getSocialLoginUserId('Twitter', $profile);
+        $user = new User($id);
+        $user->setEmail('typed@example.net');
+        $user->save();
+        // The second account is found by the stored binding, not by its username.
+        UserStore::$rows[3] = ['email' => ' typed2@example.net ', 'emailVerified' => 0, 'externalOptions' => ['socialLoginFacebook' => '333']] + UserStore::$rows[3];
+        UserStore::$writes = [];
+        $before = UserStore::$rows;
+        $this->assertSame($id, User::getSocialLoginUserId('Twitter', $profile, true));
+        $this->assertSame(3, User::getSocialLoginUserId('Facebook', $this->profile('333', 'Renamed'), true));
+        $this->assertSame($before, UserStore::$rows);
+        $this->assertSame([], UserStore::$writes);
+
+        // The usual rules for an unconfirmed address apply, and its own link still confirms it.
+        $GLOBALS['advancedCustomUser']->unverifiedEmailsCanNOTLogin = true;
+        $this->assertSame(User::USER_NOT_VERIFIED, (new User($id))->login(true));
+        unset($GLOBALS['_createVerificationCode']);
+        $code = User::createVerificationCode($id);
+        unset($GLOBALS['_createVerificationCode']);
+        $this->assertTrue(User::verifyCode($code));
+        $this->assertSame($id, User::getSocialLoginUserId('Twitter', $profile, true));
+        $this->assertSame(User::USER_LOGGED, (new User($id))->login(true));
+    }
+
+    public function testProviderIdSignInStillVerifiesABoundAccountWithoutEmail()
+    {
+        foreach (['', ' '] as $email) {
+            UserStore::$rows[3] = ['email' => $email, 'emailVerified' => 0, 'externalOptions' => ['socialLoginFacebook' => '333']] + UserStore::$rows[3];
+            $this->assertSame(3, User::getSocialLoginUserId('Facebook', $this->profile('333', 'Renamed'), true));
+            $this->assertSame(1, UserStore::$rows[3]['emailVerified']);
+        }
+    }
+
+    /** LoginLDAP calls createUserIfNotExists() on every sign-in with the username as email. */
+    public function testReturningExternalUserDoesNotConfirmATypedEmail()
+    {
+        foreach (['typed@example.net' => 0, '' => 1, ' ' => 1, ' Ldap_User ' => 1] as $email => $verified) {
+            UserStore::$rows[3] = ['user' => 'ldap_user', 'email' => $email, 'emailVerified' => 0] + UserStore::$rows[3];
+            $this->assertSame(3, User::createUserIfNotExists('ldap_user', 'x', 'ldap_user', 'ldap_user', '', false, true));
+            $this->assertSame($email, UserStore::$rows[3]['email']);
+            $this->assertSame($verified, UserStore::$rows[3]['emailVerified']);
+        }
+        // An address that was already confirmed stays confirmed.
+        UserStore::$rows[3] = ['email' => 'typed@example.net', 'emailVerified' => 1] + UserStore::$rows[3];
+        $this->assertSame(3, User::createUserIfNotExists('ldap_user', 'x', 'ldap_user', 'ldap_user', '', false, true));
+        $this->assertSame(1, UserStore::$rows[3]['emailVerified']);
+    }
+
+    public function testReturningExternalUserPreservesAnEmailEditedWhileWaitingForTheLock()
+    {
+        UserStore::$rows[3] = ['user' => 'ldap_user', 'email' => '', 'emailVerified' => 0] + UserStore::$rows[3];
+        UserStore::$beforeLock = static function ($id) {
+            UserStore::$rows[$id]['email'] = 'typed@example.net';
+        };
+        try {
+            $this->assertSame(3, User::createUserIfNotExists('ldap_user', 'x', 'ldap_user', 'ldap_user', '', false, true));
+        } finally {
+            UserStore::$beforeLock = null;
+        }
+        $this->assertSame('typed@example.net', UserStore::$rows[3]['email']);
+        $this->assertSame(0, UserStore::$rows[3]['emailVerified']);
+    }
+
+    public function testProviderIdSignInRechecksTheEmailAfterWaitingForAnEdit()
+    {
+        UserStore::$rows[3] = ['emailVerified' => 0, 'externalOptions' => ['socialLoginFacebook' => '333']] + UserStore::$rows[3];
+        UserStore::$beforeLock = static function ($id) {
+            UserStore::$rows[$id]['email'] = 'typed@example.net';
+        };
+        try {
+            $this->assertSame(3, User::getSocialLoginUserId('Facebook', $this->profile('333', 'Renamed'), true));
+        } finally {
+            UserStore::$beforeLock = null;
+        }
+        $this->assertSame('typed@example.net', UserStore::$rows[3]['email']);
+        $this->assertSame(0, UserStore::$rows[3]['emailVerified']);
+        $this->assertSame([], UserStore::$writes);
+    }
+
+    public function testBrokerSecuresAnAccountWhoseTypedEmailWasNeverConfirmed()
+    {
+        UserStore::$rows[3] = ['email' => 'owner@example.net', 'emailVerified' => 0, 'externalOptions' => ['socialLoginFacebook' => '333']] + UserStore::$rows[3];
+        UserStore::$rows[3] += ['first_name' => '', 'last_name' => ''];
+        $password = UserStore::$rows[3]['password'];
+        $profile = $this->profile('333', 'Renamed');
+        $this->assertSame(3, User::getSocialLoginUserId('Facebook', $profile, true));
+
+        $identity = ['provider' => 'google', 'provider_user_id' => 'g1', 'email' => 'owner@example.net', 'email_verified' => true];
+        $this->assertSame(3, $this->brokerAccount()->resolve($identity)['users_id']);
+        $this->assertSame(1, UserStore::$rows[3]['emailVerified']);
+        $this->assertNotSame($password, UserStore::$rows[3]['password']);
+        $this->assertSame(['loginAVideoGoogle' => 'g1'], UserStore::$rows[3]['externalOptions']);
+        // The binding made before the address was confirmed no longer opens this account.
+        $this->assertNotSame(3, User::getSocialLoginUserId('Facebook', $profile, true));
+    }
+
     public function testWebLoginRetainsVerificationWhenReattachingLegacyAccounts()
     {
         UserStore::$rows[3]['emailVerified'] = 0;
