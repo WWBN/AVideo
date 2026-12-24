@@ -321,7 +321,7 @@ if (empty($advancedCustom)) {
                     $categories_edit = Category::getAllCategories(true);
                     foreach ($categories_edit as $key => $value) {
                         $text = "<i class='{$value['iconClass']}'></i> " . __($value['hierarchyAndName']);
-                        echo PHP_EOL . '<li class="categoryItem"><a href="#" onclick="filterCategory=\'' . $value['clean_name'] . '\'; $(\'.activeFilterCategory\').html(\'' . addcslashes($text, "'") . '\'); $(\'.tooltip\').tooltip(\'hide\');reloadGridAfterFilterChange();return false;">' . $text . '</a></li>';
+                        echo PHP_EOL . '<li class="categoryItem"><a href="#" onclick="filterCategory=\'' . $value['clean_name'] . '\'; $(\'.activeFilterCategory\').html(' . htmlspecialchars(json_encode($text), ENT_QUOTES, 'UTF-8') . '); $(\'.tooltip\').tooltip(\'hide\');reloadGridAfterFilterChange();return false;">' . $text . '</a></li>';
                     }
                     ?>
                 </ul>
@@ -2430,6 +2430,10 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                             continue;
                         }
                         var text = row.tags[i].text;
+                        if (row.tags[i].label === <?php echo json_encode(__("Category")); ?>) {
+                            // the category name is plain text, the other tags can hold an icon
+                            text = $('<div>').text(text).html();
+                        }
                         if (typeof row.tags[i].tooltip !== "undefined" && text != row.tags[i].tooltip) {
                             text += ' ' + row.tags[i].tooltip;
                         }

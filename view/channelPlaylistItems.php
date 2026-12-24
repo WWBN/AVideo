@@ -161,7 +161,7 @@ unset($_POST['current']);
                                                     <i class="<?php echo $category->getIconClass(); ?>"></i>
                                                 <?php }
                                                 ?>
-                                                <?php echo $category->getName(); ?>
+                                                <?php echo xss_esc_once($category->getName()); ?>
                                             </a>
                                             <?php
                                             $serie['tags'] = Video::getTags($serie['id']);

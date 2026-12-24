@@ -146,7 +146,7 @@ $_page = new Page(array("Predefined Category"));
                     ?>
                         <div class="funkyradio-primary">
                             <input type="radio" name="radio" class="categoryRadio" id="radio<?php echo $value['id']; ?>" value="<?php echo $value['id']; ?>" <?php if ($o->defaultCategory == $value['id']) { ?>checked<?php } ?> />
-                            <label for="radio<?php echo $value['id']; ?>"><i class="<?php echo $value['iconClass']; ?>" style="display: unset;"></i> <?php echo $value['name']; ?></label>
+                            <label for="radio<?php echo $value['id']; ?>"><i class="<?php echo $value['iconClass']; ?>" style="display: unset;"></i> <?php echo xss_esc_once($value['name']); ?></label>
                         </div>
                     <?php
                     }
@@ -186,7 +186,7 @@ $_page = new Page(array("Predefined Category"));
                                 ?>
                                     <div class="funkyradio-info">
                                         <input type="radio" name="radioUserCat" class="categoryGroupRadio" id="radioUserCat<?php echo $value['id']; ?>" value="<?php echo $value['id']; ?>" />
-                                        <label for="radioUserCat<?php echo $value['id']; ?>"><i class="<?php echo $value['iconClass']; ?>" style="display: unset;"></i> <?php echo $value['name']; ?></label>
+                                        <label for="radioUserCat<?php echo $value['id']; ?>"><i class="<?php echo $value['iconClass']; ?>" style="display: unset;"></i> <?php echo xss_esc_once($value['name']); ?></label>
                                     </div>
                                 <?php
                                 }

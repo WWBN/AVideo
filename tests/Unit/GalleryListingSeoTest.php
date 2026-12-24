@@ -54,6 +54,9 @@ class GalleryListingSeoTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         // Real helpers in this namespace, so the stubs above stand in for the site and database.
+        foreach (['xss_esc_back', 'xss_esc_once'] as $name) {
+            self::loadFunction('/objects/functionsSecurity.php', $name);
+        }
         foreach (['getShowOnlyListing', 'getListingCanonicalURL', 'getHTMLTitle'] as $name) {
             self::loadFunction('/objects/functions.php', $name);
         }
@@ -144,6 +147,16 @@ class GalleryListingSeoTest extends TestCase
         self::$complement = '';
         // The first spelling of a repeated part is kept.
         self::assertSame('<title>Date added | my site</title>', getHTMLTitle(['Date added', ' ', 'my site']));
+    }
+
+    public function testCategoryTitleMatchesPlainAndEncodedPageTitles()
+    {
+        $_REQUEST['catName'] = 'music';
+        Category::$byName['music'] = ['name' => 'Rock & Roll'];
+        self::$complement = 'Page 2';
+        $expected = '<title>ROCK &amp; Roll | Page 2 | My Site</title>';
+        self::assertSame($expected, getHTMLTitle(['ROCK & Roll']));
+        self::assertSame($expected, getHTMLTitle(['ROCK &amp; Roll']));
     }
 
     public function testListingLinksFollowSortSectionsAndMarkTheCurrentPage()

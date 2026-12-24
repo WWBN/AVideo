@@ -22,7 +22,7 @@ if (!empty($categoryLiveVideos)) {
             ?>
             <h3 class="galleryTitle">
                 <a href="<?php echo $global['webSiteRootURL']; ?>cat/<?php echo $currentCat['clean_name']; ?>">
-                    <i class="<?php echo $currentCat['iconClass']; ?>"></i> <?php echo $currentCat['name']; ?>
+                    <i class="<?php echo $currentCat['iconClass']; ?>"></i> <?php echo xss_esc_once($currentCat['name']); ?>
                 </a>
             </h3>
             <?php

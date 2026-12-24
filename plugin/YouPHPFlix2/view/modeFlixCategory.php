@@ -125,7 +125,7 @@ $videosCounter = 0;
                 if (empty($hideTitle)) {
                     ?>
                     <h2>
-                        <a href="<?php echo $global['webSiteRootURL']; ?>cat/<?php echo $value['clean_name']; ?>"><i class="<?php echo $value['iconClass']; ?>"></i> <?php echo $value['name']; ?></a>
+                        <a href="<?php echo $global['webSiteRootURL']; ?>cat/<?php echo $value['clean_name']; ?>"><i class="<?php echo $value['iconClass']; ?>"></i> <?php echo xss_esc_once($value['name']); ?></a>
                     </h2>
                     <?php
                 }

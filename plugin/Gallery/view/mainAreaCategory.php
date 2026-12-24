@@ -78,14 +78,14 @@ function createCategorySection($videos)
         ?>
             <h3 class="galleryTitle">
                 <a href="<?php echo $global['webSiteRootURL']; ?>cat/<?php echo $videos[0]['clean_category']; ?>">
-                    <i class="<?php echo $videos[0]['iconClass']; ?>"></i> <?php echo $videos[0]['category']; ?>
+                    <i class="<?php echo $videos[0]['iconClass']; ?>"></i> <?php echo xss_esc_once($videos[0]['category']); ?>
                 </a>
                 <?php
                 if (!isHTMLEmpty($videos[0]['category_description'])) {
                     $duid = uniqid();
-                    $titleAlert = str_replace(array('"', "'"), array('``', "`"), $videos[0]['category']);
+                    $titleAlert = htmlspecialchars(json_encode($videos[0]['category']), ENT_QUOTES, 'UTF-8');
                 ?>
-                    <a href="#" class="pull-right" onclick='avideoAlertHTML("<?php echo $titleAlert; ?>", "<div style=\"max-height: 300px; overflow-y: scroll;overflow-x: hidden;\" id=\"categoryDescriptionAlertContent<?php echo $duid; ?>\" ></div>", "");$("#categoryDescriptionAlertContent<?php echo $duid; ?>").html($("#categoryDescription<?php echo $duid; ?>").html());return false;'><i class="far fa-file-alt"></i> <?php echo __("Description"); ?></a>
+                    <a href="#" class="pull-right" onclick='avideoAlertHTML(<?php echo $titleAlert; ?>, "<div style=\"max-height: 300px; overflow-y: scroll;overflow-x: hidden;\" id=\"categoryDescriptionAlertContent<?php echo $duid; ?>\" ></div>", "");$("#categoryDescriptionAlertContent<?php echo $duid; ?>").html($("#categoryDescription<?php echo $duid; ?>").html());return false;'><i class="far fa-file-alt"></i> <?php echo __("Description"); ?></a>
                     <div id="categoryDescription<?php echo $duid; ?>" style="display: none;"><?php echo textToLink(htmlentities($videos[0]['category_description'])); ?></div>
                 <?php
                 }

@@ -7468,7 +7468,7 @@ function getHTMLTitle($titleArray)
     $categoryName = '';
     if (!empty($_REQUEST['catName'])) {
         $cat = Category::getCategoryByName($_REQUEST['catName']);
-        $categoryName = $cat['name'] ?? '';
+        $categoryName = xss_esc_once($cat['name'] ?? '');
         $titleArray[] = $categoryName;
     }
     // The category was added above by its name; the complement would add its URL name again.
@@ -7476,8 +7476,14 @@ function getHTMLTitle($titleArray)
     $titleArray[] = $config->getWebSiteTitle();
     $cleanTitleArray = array();
     $seenTitles = array();
+    $categoryKey = mb_strtolower(trim($cat['name'] ?? ''));
     foreach ($titleArray as $value) {
         $key = mb_strtolower(trim((string) $value));
+        // A page title can already contain the category. Encode the first spelling before comparing it.
+        if ($categoryKey !== '' && $key === $categoryKey) {
+            $value = xss_esc_once($value);
+            $key = mb_strtolower(trim($value));
+        }
         if ($key !== '' && !isset($seenTitles[$key])) {
             $seenTitles[$key] = true;
             $cleanTitleArray[] = $value;

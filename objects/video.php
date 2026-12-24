@@ -7734,7 +7734,7 @@ if (!class_exists('Video')) {
             $category = new Category($value['categories_id']);
             $categoryLink = $category->getLink();
             $categoryIcon = $category->getIconClass();
-            $category = $category->getName();
+            $category = xss_esc_once($category->getName());
 
             // Get video tags
             $tagsHTML = Video::getTagsHTMLLabelIfEnable($value['id']);

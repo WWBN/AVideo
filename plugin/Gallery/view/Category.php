@@ -39,7 +39,7 @@ if ((!empty($videos)) || (!empty($obj) && $obj->SubCategorys)) {
                 <div class="clearfix" style="margin: 10px 0;">
                     <a class="btn btn-default btn-sm pull-left" href="<?php echo $global['webSiteRootURL']; ?>cat/<?php echo $parentCat['clean_name']; ?>?getBackURL=<?php echo urlencode($backURL); ?>">
                         <i class="fa fa-backward"></i>
-                        <?php echo __("Back to") . " " . $parentCat['name']; ?>
+                        <?php echo __("Back to") . " " . xss_esc_once($parentCat['name']); ?>
                     </a>
                 </div>
                 <?php
@@ -73,7 +73,7 @@ if ((!empty($videos)) || (!empty($obj) && $obj->SubCategorys)) {
 
                     foreach ($childCategories as $cat) {
                         $_REQUEST['catName'] = $cat['clean_name'];
-                        $description = $cat['description'];
+                        $description = xss_esc_once($cat['description']);
 
                         $_GET['limitOnceToOne'] = "1";
                         $videos = Video::getAllVideos();
@@ -133,8 +133,8 @@ if ((!empty($videos)) || (!empty($obj) && $obj->SubCategorys)) {
                                             </span>
                                         <?php } ?>
                                     </div>
-                                    <div data-toggle="tooltip" title="<?php echo $cat['name']; ?>" class="subCategoryName">
-                                        <?php echo $cat['name']; ?>
+                                    <div data-toggle="tooltip" title="<?php echo xss_esc_once($cat['name']); ?>" class="subCategoryName">
+                                        <?php echo xss_esc_once($cat['name']); ?>
                                     </div>
                                 </a>
                             </div>

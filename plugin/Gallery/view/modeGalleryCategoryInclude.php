@@ -31,7 +31,7 @@ if (empty($contentSearchFound)) {
     ?>
         <h3 class="galleryTitle">
             <a href="<?php echo $global['webSiteRootURL']; ?>cat/<?php echo $_cat['clean_name']; ?>">
-                <i class="<?php echo $_cat['iconClass']; ?>"></i> <?php echo $_cat['name']; ?>
+                <i class="<?php echo $_cat['iconClass']; ?>"></i> <?php echo xss_esc_once($_cat['name']); ?>
             </a>
         </h3>
     <?php

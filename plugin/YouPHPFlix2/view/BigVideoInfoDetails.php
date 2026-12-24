@@ -33,7 +33,7 @@ if (!empty($ads1)) {
     <?php
     if (!empty($advancedCustom) && empty($advancedCustom->doNotDisplayCategory)) {
         ?>
-        <span class="label label-success"><a style="color: inherit;" class="tile__cat" cat="<?php echo $video['clean_category']; ?>" href="<?php echo $global['webSiteRootURL'] . "cat/" . $video['clean_category']; ?>"><i class="<?php echo $video['iconClass']; ?>"></i> <?php echo $video['category']; ?></a></span>
+        <span class="label label-success"><a style="color: inherit;" class="tile__cat" cat="<?php echo $video['clean_category']; ?>" href="<?php echo $global['webSiteRootURL'] . "cat/" . $video['clean_category']; ?>"><i class="<?php echo $video['iconClass']; ?>"></i> <?php echo xss_esc_once($video['category']); ?></a></span>
     <?php } ?>
     <?php
     foreach ($video['tags'] as $value2) {

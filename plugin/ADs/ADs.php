@@ -298,7 +298,7 @@ class ADs extends PluginAbstract
                 if (!empty($v)) {
                     $channelName = $v["channelName"];
                     $category = $v["category"];
-                    $head .= str_replace(['{ChannelName}', '{Category}'], [addcslashes($channelName, "'"), addcslashes($category, "'")], $obj->tags3rdParty);
+                    $head .= str_replace(['{ChannelName}', '{Category}'], [addcslashes($channelName, "'"), self::getTagScriptText($category)], $obj->tags3rdParty);
 
                     return $head;
                 }
@@ -308,7 +308,7 @@ class ADs extends PluginAbstract
             if (!empty($obj->tags3rdParty)) {
                 $v = Category::getCategoryByName($_REQUEST['catName']);
                 if (!empty($v)) {
-                    $head .= str_replace([',', '{ChannelName}', '{Category}'], ['', '', addcslashes($v["name"], "'")], $obj->tags3rdParty);
+                    $head .= str_replace([',', '{ChannelName}', '{Category}'], ['', '', self::getTagScriptText($v["name"])], $obj->tags3rdParty);
                     return $head;
                 }
             }
@@ -320,6 +320,13 @@ class ADs extends PluginAbstract
             }
         }
         return "{$head}<script> window.abkw = 'home-page'; </script>";
+    }
+
+    /** Category name for the {Category} placeholder, which tags3rdParty uses inside a quoted string of a script. */
+    private static function getTagScriptText($text)
+    {
+        $json = json_encode((string) $text, JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return substr((string) $json, 1, -1);
     }
 
     public static function giveGoogleATimeout($adCode)

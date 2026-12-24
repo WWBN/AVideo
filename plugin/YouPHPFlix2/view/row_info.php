@@ -27,7 +27,7 @@ TimeLogStart($timeLog6);
     <?php
     if (!empty($advancedCustom) && empty($advancedCustom->doNotDisplayCategory)) {
         ?>
-        <span class="label label-success"><a style="color: inherit;" class="tile__cat" cat="<?php echo $value['clean_category']; ?>" href="<?php echo $global['webSiteRootURL'] . "cat/" . $value['clean_category']; ?>"><i class="<?php echo $value['iconClass']; ?>"></i> <?php echo $value['category']; ?></a></span>
+        <span class="label label-success"><a style="color: inherit;" class="tile__cat" cat="<?php echo $value['clean_category']; ?>" href="<?php echo $global['webSiteRootURL'] . "cat/" . $value['clean_category']; ?>"><i class="<?php echo $value['iconClass']; ?>"></i> <?php echo xss_esc_once($value['category']); ?></a></span>
     <?php } ?>
     <?php
     TimeLogEnd($timeLog6, __LINE__, $timeLog6Limit);

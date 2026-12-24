@@ -91,7 +91,7 @@ $_page->setExtraStyles(
                                             <?php
                                             }
                                             ?>
-                                            <?php echo $value['category']; ?>
+                                            <?php echo xss_esc_once($value['category']); ?>
                                         </a>
                                     <?php } ?>
                                     <?php

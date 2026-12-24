@@ -260,7 +260,7 @@ function getLabelTags($video)
         }
         $icon = '<i class="' . $iconClass . '"></i>';
     ?>
-        <a class="label label-default videoCategoryLabel" href="<?php echo $global['webSiteRootURL']; ?>cat/<?php echo $video['clean_category']; ?>" data-toggle="tooltip" title="<?php echo htmlentities($icon . ' ' . $video['category']); ?>" data-html="true">
+        <a class="label label-default videoCategoryLabel" href="<?php echo $global['webSiteRootURL']; ?>cat/<?php echo $video['clean_category']; ?>" data-toggle="tooltip" title="<?php echo htmlentities($icon . ' ' . xss_esc_once($video['category'])); ?>" data-html="true">
             <?php
             echo $icon;
             ?>
@@ -616,7 +616,7 @@ function createGalleryLiveSectionVideo($video, $zindex, $screenColsLarge = 0, $s
                         <?php
                         }
                         ?>
-                        <?php echo $video['category']; ?>
+                        <?php echo xss_esc_once($video['category']); ?>
                     </a>
                 <?php } ?>
             </div>
@@ -808,8 +808,8 @@ function galleryCategoryHeader($category, $total)
         if (mb_strlen($text) > 180) {
             // Same full-text dialog as the category rows (mainAreaCategory.php).
             $duid = uniqid();
-            $titleAlert = str_replace(array('"', "'"), array('``', "`"), $category['name']);
-            $html .= '<a href="#" class="galleryReadMore" onclick=\'avideoAlertHTML("' . $titleAlert . '", "<div style=\"max-height: 300px; overflow-y: scroll;overflow-x: hidden;\" id=\"categoryDescriptionAlertContent' . $duid . '\" ></div>", "");$("#categoryDescriptionAlertContent' . $duid . '").html($("#categoryDescription' . $duid . '").html());return false;\'>'
+            $titleAlert = htmlspecialchars(json_encode($category['name']), ENT_QUOTES, 'UTF-8');
+            $html .= '<a href="#" class="galleryReadMore" onclick=\'avideoAlertHTML(' . $titleAlert . ', "<div style=\"max-height: 300px; overflow-y: scroll;overflow-x: hidden;\" id=\"categoryDescriptionAlertContent' . $duid . '\" ></div>", "");$("#categoryDescriptionAlertContent' . $duid . '").html($("#categoryDescription' . $duid . '").html());return false;\'>'
                 . '<i class="far fa-file-alt" aria-hidden="true"></i> ' . __('Read more') . '</a>'
                 . '<div id="categoryDescription' . $duid . '" style="display: none;">' . textToLink(htmlentities($category['description'])) . '</div>';
         }

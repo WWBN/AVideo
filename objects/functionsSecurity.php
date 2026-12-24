@@ -470,6 +470,15 @@ function xss_esc_back($text)
     return $text;
 }
 
+/**
+ * HTML output (text or quoted attribute) for a value that can be plain or already encoded by xss_esc(), like a
+ * category name: Category::setName() stores it encoded and most readers decode it. It is never encoded twice.
+ */
+function xss_esc_once($text)
+{
+    return htmlspecialchars(xss_esc_back($text), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
 if (!function_exists('csvFormulaEscape')) {
 
     // CWE-1236: prefix cells starting with =+-@ (or tab/CR before them) with a single quote

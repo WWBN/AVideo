@@ -124,7 +124,7 @@ if ($obj->BigVideo && empty($_GET['showOnly'])) {
                                                 <?php
                                                 if (empty($_REQUEST['catName']) && !empty($obj->showCategoryTag)) {
                                                 ?>
-                                                    <a class="label label-default" href="<?php echo "{$global['webSiteRootURL']}cat/{$videoRow['clean_category']}"; ?>" data-toggle="tooltip" title="<?php echo $videoRow['category']; ?>">
+                                                    <a class="label label-default" href="<?php echo "{$global['webSiteRootURL']}cat/{$videoRow['clean_category']}"; ?>" data-toggle="tooltip" title="<?php echo xss_esc_once($videoRow['category']); ?>">
                                                         <?php
                                                         if (!empty($videoRow['iconClass'])) {
                                                         ?>
@@ -132,7 +132,7 @@ if ($obj->BigVideo && empty($_GET['showOnly'])) {
                                                         <?php
                                                         }
                                                         ?>
-                                                        <?php echo $videoRow['category']; ?>
+                                                        <?php echo xss_esc_once($videoRow['category']); ?>
                                                     </a>
                                                 <?php } ?>
                                                 <?php

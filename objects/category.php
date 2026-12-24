@@ -88,7 +88,7 @@ class Category
 
     public function setName($name)
     {
-        // stored raw name reaches modeYoutubeBottom.php/Gallery unescaped, so sanitize on write
+        // stored encoded, but getCategory() and the other readers decode it: print it with xss_esc_once()
         $this->name = _substr(xss_esc($name), 0, 45);
     }
 
