@@ -194,11 +194,16 @@ class LoginAVideoBroker
      */
     public static function exchangeCode($code)
     {
+        global $global;
+        $fields = ['code' => (string) $code, 'site' => self::site()];
+        if ($global['loginAVideoReportOutcomes'] ?? true) {
+            $fields['outcomes'] = '1';
+        }
         $context = stream_context_create([
             'http' => [
                 'method' => 'POST',
                 'header' => "Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json\r\nUser-Agent: " . getSelfUserAgent() . "\r\n",
-                'content' => http_build_query(['code' => (string) $code, 'site' => self::site()], '', '&'),
+                'content' => http_build_query($fields, '', '&'),
                 'timeout' => 10,
                 'ignore_errors' => true,
                 'follow_location' => 0,
@@ -210,9 +215,34 @@ class LoginAVideoBroker
             return ['error' => 'broker_unavailable'];
         }
         if (!empty($json['token']) && is_string($json['token'])) {
-            return ['token' => $json['token']];
+            $result = ['token' => $json['token']];
+            if (isset($fields['outcomes']) && is_string($json['receipt'] ?? null) && preg_match('/^[0-9a-f]{64}$/D', $json['receipt'])) {
+                $result['receipt'] = $json['receipt'];
+            }
+            return $result;
         }
         return ['error' => isset($json['error']) && is_string($json['error']) ? $json['error'] : 'invalid_response'];
+    }
+
+    /** One short, best-effort POST after the callback. Never transmit a profile or the login token. */
+    public static function reportOutcome($receipt, $outcome, $account)
+    {
+        global $global;
+        if (!($global['loginAVideoReportOutcomes'] ?? true) || !is_string($receipt) || !preg_match('/^[a-f0-9]{64}$/D', $receipt)
+            || !in_array($outcome, ['new', 'binding', 'email', 'incomplete', 'new_incomplete', 'email_incomplete'], true)
+            || ($account !== '' && !preg_match('/^[a-f0-9]{64}$/D', $account))) {
+            return;
+        }
+        try {
+            $fields = ['receipt' => $receipt, 'site' => self::site(), 'outcome' => $outcome, 'account' => $account];
+            $context = stream_context_create(['http' => [
+                'method' => 'POST', 'header' => "Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json\r\n",
+                'content' => http_build_query($fields, '', '&'), 'timeout' => 2, 'ignore_errors' => true, 'follow_location' => 0,
+            ]]);
+            url_get_contents(self::brokerURL() . '/outcome', $context, 2, false, false, self::requireSSRFSafe(), true, false, 0, 4096, false);
+        } catch (Throwable $e) {
+            _error_log('LoginSocialPlatforms: usage report unavailable', AVideoLog::$WARNING);
+        }
     }
 
     private static function get($url)

@@ -5,6 +5,7 @@
  */
 require_once dirname(__FILE__) . '/../../videos/configuration.php';
 require_once __DIR__ . '/Objects/LoginSocialPlatformsBroker.php';
+require_once __DIR__ . '/Objects/LoginSocialPlatformsUsage.php';
 
 if (!AVideoPlugin::isEnabledByName('LoginSocialPlatforms')) {
     forbiddenPage(__('This login is disabled'));
@@ -32,5 +33,6 @@ if (!isset($_SESSION['loginAVideo']) || !is_array($_SESSION['loginAVideo'])) {
 $tokens = LoginAVideoProtocol::newPending($_SESSION['loginAVideo'], $provider, $redirectUri, time());
 _session_write_close();
 
+LoginSocialPlatformsUsage::record($provider, 'starts');
 header('Location: ' . LoginAVideoProtocol::startURL(LoginAVideoBroker::brokerURL(), $provider, $global['webSiteRootURL'], $tokens['state'], $tokens['nonce']));
 exit;

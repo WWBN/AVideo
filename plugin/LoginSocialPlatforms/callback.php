@@ -8,6 +8,7 @@
  */
 require_once dirname(__FILE__) . '/../../videos/configuration.php';
 require_once __DIR__ . '/Objects/LoginSocialPlatformsBroker.php';
+require_once __DIR__ . '/Objects/LoginSocialPlatformsUsage.php';
 require_once __DIR__ . '/Objects/LoginSocialPlatformsAccount.php';
 require_once __DIR__ . '/Objects/LoginSocialPlatformsUserStore.php';
 
@@ -34,8 +35,26 @@ try {
     if ($pending === null) {
         throw new LoginAVideoException('state', __('Your login session expired, please try again'));
     }
+    // LoginControl may exit inside login() for 2FA. A resolved account alone is not a sign-in.
+    $usage = (object) ['event' => 'errors', 'account' => '', 'link' => '', 'receipt' => null];
+    register_shutdown_function(static function () use ($usage, $pending) {
+        $provider = $pending['provider'] ?? '';
+        LoginSocialPlatformsUsage::record($provider, $usage->event, $usage->account);
+        if ($usage->receipt !== null) {
+            $outcome = $usage->event === 'signins' ? $usage->link
+                : (in_array($usage->link, ['new', 'email'], true) ? $usage->link . '_incomplete' : 'incomplete');
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                _session_write_close();
+            }
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            }
+            LoginAVideoBroker::reportOutcome($usage->receipt, $outcome, $usage->account);
+        }
+    });
     if (!empty($_GET['error'])) {
         $error = is_string($_GET['error']) ? $_GET['error'] : '';
+        $usage->event = $error === 'access_denied' ? 'canceled' : 'errors';
         throw new LoginAVideoException('broker_error: ' . preg_replace('/[^a-z_]/', '', $error), $loginAVideoMessages[$error] ?? '');
     }
     $code = isset($_GET['code']) && is_string($_GET['code']) ? $_GET['code'] : '';
@@ -54,6 +73,7 @@ try {
         throw new LoginAVideoException('provider_not_allowed', __('This login is disabled'));
     }
 
+    $usage->receipt = $exchange['receipt'] ?? null;
     $account = new LoginAVideoAccount(
         new LoginAVideoUserStore(),
         !empty($global['loginAVideoAllowAdmins']),
@@ -63,6 +83,11 @@ try {
         '__'
     );
     $result = $account->resolve($identity);
+    $usage->link = $result['linked'];
+    $usage->event = 'incomplete';
+    if ($result['created'] || $result['linked'] === 'email') {
+        LoginSocialPlatformsUsage::record($identity['provider'], $result['created'] ? 'registrations' : 'linked');
+    }
 
     if (User::isLogged() && (int) User::getId() !== (int) $result['users_id']) {
         // Signing in with another identity switches accounts instead of keeping the current one.
@@ -78,6 +103,8 @@ try {
     if ($status !== User::USER_LOGGED || (int) User::getId() !== (int) $result['users_id']) {
         throw new LoginAVideoException('login_status_' . intval($status));
     }
+    $usage->event = 'signins';
+    $usage->account = LoginSocialPlatformsUsage::accountKey($result['users_id']);
     _error_log("LoginSocialPlatforms: users_id={$result['users_id']} signed in with {$identity['provider']} ({$result['linked']})");
     if (!empty($pending['redirectUri']) && isSafeRedirectURL($pending['redirectUri'])) {
         $location = $pending['redirectUri'];

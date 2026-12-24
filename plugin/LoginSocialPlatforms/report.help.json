@@ -1,0 +1,17 @@
+[
+    {
+        "element": "#socialUsageFilters",
+        "intro": "Choose up to 90 days in UTC and a provider. Apply the filters to update the report.",
+        "position": "bottom"
+    },
+    {
+        "element": "#socialUsageTotals",
+        "intro": "Sign-ins count completed logins. Accounts count once across providers. New links connect a provider to an existing account.",
+        "position": "bottom"
+    },
+    {
+        "element": "#socialUsageCsv",
+        "intro": "Download the current totals and breakdowns by provider and day as a CSV file.",
+        "position": "bottom"
+    }
+]

@@ -6,6 +6,36 @@ use PHPUnit\Framework\TestCase;
 
 class LoginSocialPlatformsProvidersTest extends TestCase
 {
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testOutcomeExchangeIsOptionalAndDoesNotSendLoginCredentials()
+    {
+        global $global;
+        $global['webSiteRootURL'] = 'https://example.test/';
+        require __DIR__ . '/fixtures/LoginSocialPlatformsProviders.php';
+        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginSocialPlatformsBroker.php';
+        $receipt = str_repeat('b', 64);
+        $account = str_repeat('a', 64);
+        \ObjectYPT::$response = '{"token":"legacy"}';
+        $this->assertSame(['token' => 'legacy'], \LoginAVideoBroker::exchangeCode('example'));
+        $this->assertStringContainsString('outcomes=1', \ObjectYPT::$options['content']);
+        \ObjectYPT::$response = json_encode(['token' => 'current', 'receipt' => $receipt]);
+        $this->assertSame($receipt, \LoginAVideoBroker::exchangeCode('example')['receipt']);
+        \LoginAVideoBroker::reportOutcome($receipt, 'new', $account);
+        $this->assertSame('https://auth.ypt.me/outcome', \ObjectYPT::$url);
+        parse_str(\ObjectYPT::$options['content'], $fields);
+        $this->assertSame(['receipt' => $receipt, 'site' => 'https://example.test/', 'outcome' => 'new', 'account' => $account], $fields);
+        $this->assertSame(0, \ObjectYPT::$options['follow_location']);
+        \LoginAVideoBroker::reportOutcome($receipt, 'new', 'raw-local-id');
+        $global['loginAVideoReportOutcomes'] = false;
+        \LoginAVideoBroker::reportOutcome($receipt, 'new', $account);
+        $this->assertSame(3, \ObjectYPT::$requests);
+        $this->assertSame(['token' => 'current'], \LoginAVideoBroker::exchangeCode('example'));
+        $this->assertStringNotContainsString('outcomes', \ObjectYPT::$options['content']);
+    }
+
     /** @dataProvider browserResponses */
     public function testLoginResponse($scenario, $expected)
     {

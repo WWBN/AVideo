@@ -4,6 +4,7 @@
 class ObjectYPT
 {
     public static $url;
+    public static $options;
     public static $entry;
     public static $response;
     public static $requests = 0;
@@ -20,8 +21,14 @@ class ObjectYPT
     }
 }
 
-function url_get_contents($url)
+function getSelfUserAgent()
 {
+    return 'test';
+}
+
+function url_get_contents($url, $context = '')
+{
+    ObjectYPT::$options = is_resource($context) ? stream_context_get_options($context)['http'] : [];
     ObjectYPT::$url = $url;
     ObjectYPT::$requests++;
     if (is_array(ObjectYPT::$response)) {

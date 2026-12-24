@@ -35,7 +35,7 @@ class LoginSocialPlatforms extends PluginAbstract
 
     public function getPluginVersion()
     {
-        return '1.2';
+        return '1.3';
     }
 
     public function getEmptyDataObject()
@@ -52,6 +52,21 @@ class LoginSocialPlatforms extends PluginAbstract
             $settings->enableTwitter = LoginAVideoBroker::selectedProviders($saved) === null;
         }
         return $settings;
+    }
+
+    public function getPluginMenu()
+    {
+        if (!User::isAdmin()) {
+            return '';
+        }
+        return '<button type="button" class="btn btn-primary btn-xs btn-block" onclick="avideoModalIframe(webSiteRootURL+\'plugin/LoginSocialPlatforms/report.php\')">'
+            . '<i class="fas fa-chart-bar"></i> ' . __('Usage report') . '</button>';
+    }
+
+    public function executeEveryDay()
+    {
+        require_once __DIR__ . '/Objects/LoginSocialPlatformsUsage.php';
+        LoginSocialPlatformsUsage::purge();
     }
 
     public function getLogin()

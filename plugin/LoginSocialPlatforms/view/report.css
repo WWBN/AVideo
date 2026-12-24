@@ -1,0 +1,16 @@
+.socialUsage { max-width: 1240px; margin: 15px auto; font-variant-numeric: tabular-nums; }
+#socialUsageFilters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+#socialUsageFilters label { margin: 0; flex: 1 1 155px; min-width: 0; }
+#socialUsageFilters .form-control { margin-top: 5px; }
+#socialUsageTotals { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin: 20px 0 10px; }
+#socialUsageTotals .well { margin: 0; padding: 14px; border-radius: 10px; }
+#socialUsageTotals strong { display: block; font-size: 2em; }
+.socialUsage .usageCanvas { height: 260px; position: relative; }
+.socialUsage details { margin-top: 20px; }
+.socialUsage summary { display: list-item; cursor: pointer; font-weight: bold; font-size: 16px; }
+.socialUsage .table-responsive { overflow: auto; max-height: 400px; margin-top: 8px; }
+.socialUsage .table :is(td, th):not(:first-child) { text-align: right; }
+@media (max-width: 767px) {
+    #socialUsageTotals { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .socialUsage { padding: 0 5px; }
+}
