@@ -308,21 +308,22 @@ class Message implements MessageComponentInterface
         }
         refreshSocketAdminTimeout($from, $msgObj);
 
-        switch ($json->msg) {
+        $this->msgToArray($json);
+        // Strip transport credentials before routing, including TESTING echoes and nested broadcast batches.
+        unset($json['serverSignature'], $json['webSocketToken']);
+        // Only the signature of the original wire message proves server origin (GHSA-5mj4-54qv-p3mj).
+        if (!isSocketServerMessage($msg)) {
+            $this->removeAutoEvalCodeOnHTMLRecursive($json);
+            if (isset($json['callback']) && !preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', (string)$json['callback'])) {
+                unset($json['callback']);
+            }
+        }
+
+        switch ($json['msg']) {
             case \SocketMessageType::TESTING:
                 $this->msgToResourceId($json, $from->resourceId, \SocketMessageType::TESTING);
                 break;
             default:
-                $this->msgToArray($json);
-                //_log_message("onMessage:msgObj: " . json_encode($json));
-                // Strip eval-able fields from browser/guest messages.
-                if (empty($msgObj->isCommandLineInterface) && ($msgObj->sentFrom ?? '') !== 'php') {
-                    // Remove from any nested carrier so msgToResourceId cannot relay it via msg/json/fallback paths.
-                    $this->removeAutoEvalCodeOnHTMLRecursive($json);
-                    if (isset($json['callback']) && !preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', (string)$json['callback'])) {
-                        unset($json['callback']);
-                    }
-                }
                 if (!empty($msgObj->send_to_uri_pattern)) {
                     $this->msgToSelfURI($json, $msgObj->send_to_uri_pattern);
                 } else if (!empty($json['resourceId'])) {

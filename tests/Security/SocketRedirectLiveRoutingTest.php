@@ -139,6 +139,20 @@ class SocketRedirectLiveRoutingTest extends TestCase
         $this->assertSame($redirect, $batch['msg'][0]['msg']['msg']);
     }
 
+    public function testOrdinaryBroadcastDropsSenderCredentialsBeforeBatching()
+    {
+        $router = self::wireRouter();
+        $notice = ['title' => 'Live now'];
+        $input = ['webSocketToken' => 'fixture-server-credential', 'callback' => 'socketLiveONCallback',
+            'to_users_id' => 0, 'json' => $notice, 'msg' => json_encode($notice)];
+        $router->onMessage(new SocketRedirectLive\Connection(), json_encode($input));
+        $this->assertCount(1, $router::$msgToAll);
+        $queued = $router::$msgToAll[0]['msg'];
+        $this->assertArrayNotHasKey('webSocketToken', $queued);
+        $this->assertSame('socketLiveONCallback', $queued['callback']);
+        $this->assertSame($notice, $queued['json']);
+    }
+
     /** @dataProvider malformedRedirects */
     public function testMalformedRedirectsAreIgnoredWithoutWarnings($redirect)
     {
@@ -192,6 +206,7 @@ function _json_decode($value) { return json_decode($value); }
 function object_to_array($value) { return json_decode(json_encode($value), true); }
 function getDecryptedInfo($token) { return (object) ['sentFrom' => 'php']; }
 function refreshSocketAdminTimeout($connection, $info) {}
+function isSocketServerMessage($message) { return false; }
 function _log_message($message) {}
 function dbGetUniqueUsers() { return []; }
 function dbGetAllResourcesIdFromLive($key, $server) { return []; }

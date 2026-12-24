@@ -153,6 +153,36 @@ function verifyTokenSocket($token, $enforceTimeout = false) {
     return true;
 }
 
+/**
+ * Marks a message built by YPTSocket::sendOLD() as sent by this server. The PHP socket servers trust only this
+ * signature, never sentFrom/isCommandLineInterface: a token can be reused by any connection, while the HMAC covers the
+ * exact message (GHSA-5mj4-54qv-p3mj). The connection address cannot be used, PHP connects through the public host.
+ */
+function signSocketServerMessage($message) {
+    $signature = getSocketServerMessageSignature($message);
+    if ($signature === '') {
+        return $message;
+    }
+    return substr($message, 0, -1) . ',"serverSignature":"' . $signature . '"}';
+}
+
+function isSocketServerMessage($message) {
+    if (!is_string($message) || !preg_match('/,"serverSignature":"([0-9a-f]{64})"}$/D', $message, $matches)) {
+        return false;
+    }
+    $signature = getSocketServerMessageSignature(substr($message, 0, -strlen($matches[0])) . '}');
+    return $signature !== '' && hash_equals($signature, $matches[1]);
+}
+
+function getSocketServerMessageSignature($message) {
+    global $global;
+    $secret = !empty($global['saltV2']) ? $global['saltV2'] : @$global['salt'];
+    if (empty($secret)) {
+        return '';
+    }
+    return hash_hmac('sha256', 'YPTSocketServerMessage|' . $message, $secret);
+}
+
 function refreshSocketAdminTimeout($conn, $info) {
     // An ordinary token must never extend a connection's existing admin authorization.
     if (empty($info->isAdmin) || empty($info->socketTokenExpiresAt)) {

@@ -227,7 +227,18 @@ class Message implements MessageComponentInterface {
         }
         refreshSocketAdminTimeout($from, $msgObj);
 
-        switch ($json->msg) {
+        $this->msgToArray($json);
+        // Strip transport credentials before routing, including TESTING echoes and nested broadcast batches.
+        unset($json['serverSignature'], $json['webSocketToken']);
+        // Only the signature of the original wire message proves server origin (GHSA-5mj4-54qv-p3mj).
+        if (!isSocketServerMessage($msg)) {
+            $this->removeAutoEvalCodeOnHTMLRecursive($json);
+            if (isset($json['callback']) && !preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', (string)$json['callback'])) {
+                unset($json['callback']);
+            }
+        }
+
+        switch ($json['msg']) {
             case "webSocketToken":
                 if (empty($this->clients[$from->resourceId]['users_id'])) {
                     _log_message("onMessage:webSocketToken");
@@ -245,23 +256,11 @@ class Message implements MessageComponentInterface {
                 $this->msgToResourceId($json, $from->resourceId, \SocketMessageType::TESTING);
                 break;
             default:
-                $this->msgToArray($json);
                 // Enforce authoritative sender identity from the validated token.
                 // Prevents injection of arbitrary HTML/script into from_identification,
                 // since the WebSocket server relays messages as-is without re-validating fields.
                 if (isset($json['from_identification'])) {
                     $json['from_identification'] = strip_tags((string)($msgObj->user_name ?? ''));
-                }
-                // Strip eval-able fields from browser/guest messages.
-                // autoEvalCodeOnHTML is a server-to-client feature (e.g. Live/getImage.php);
-                // browser clients must not inject it into broadcasts.
-                // callback must be a valid JS identifier to prevent eval injection on clients.
-                if (empty($msgObj->isCommandLineInterface) && ($msgObj->sentFrom ?? '') !== 'php') {
-                    // Remove from any nested carrier so msgToResourceId cannot relay it via msg/json/fallback paths.
-                    $this->removeAutoEvalCodeOnHTMLRecursive($json);
-                    if (isset($json['callback']) && !preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', (string)$json['callback'])) {
-                        unset($json['callback']);
-                    }
                 }
                 if (!empty($msgObj->send_to_uri_pattern)) {
                     $this->msgToSelfURI($json, $msgObj->send_to_uri_pattern);

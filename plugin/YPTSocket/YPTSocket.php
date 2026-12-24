@@ -220,7 +220,7 @@ class YPTSocket extends PluginAbstract
         $SocketSendResponseObj = new stdClass();
         $SocketSendResponseObj->error = true;
         $SocketSendResponseObj->msg = "";
-        $SocketSendResponseObj->msgObj = $SocketSendObj;
+        // Do not add $SocketSendObj here: endpoints echo this response and it holds the server webSocketToken.
         $SocketSendResponseObj->callbackJSFunction = $callbackJSFunction;
 
         // Get WebSocket URL
@@ -330,7 +330,7 @@ class YPTSocket extends PluginAbstract
         $SocketSendResponseObj = new stdClass();
         $SocketSendResponseObj->error = true;
         $SocketSendResponseObj->msg = "";
-        $SocketSendResponseObj->msgObj = $SocketSendObj;
+        // Do not add $SocketSendObj here: endpoints echo this response and it holds the server webSocketToken.
         $SocketSendResponseObj->callbackJSFunction = $callbackJSFunction;
 
         require_once $global['systemRootPath'] . 'objects/autoload.php';
@@ -366,7 +366,7 @@ class YPTSocket extends PluginAbstract
                         _error_log("Socket sendMessages: JSON encoding failed. Error: " . json_last_error_msg());
                     } else {
                         _error_log("Socket sendMessages: Sending message ");
-                        $conn->send($message, function () use ($users, $index, $sendMessages) {
+                        $conn->send(signSocketServerMessage($message), function () use ($users, $index, $sendMessages) {
                             _error_log("Socket sendMessages $index total=" . count($users) . " line=" . __LINE__);
                         });
                     }
