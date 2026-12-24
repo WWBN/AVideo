@@ -249,6 +249,7 @@ usort($pluginTagsList, function ($a, $b) {
         'deprecatedHelp' => __('No longer recommended. Avoid enabling it for new setups.', true),
         'installFirst' => __('Install tables before enabling this plugin.', true),
         'version' => __('Version', true),
+        'setupGuide' => __('Setup guide', true),
         'updatePending' => __('Installed version %s, the files are version %s: run the update', true),
         'update' => __('Update', true),
         'runUpdateScript' => __('Run Update Script', true),
@@ -288,6 +289,24 @@ usort($pluginTagsList, function ($a, $b) {
         });
     }
 
+    // Link to the plugin's own wiki page (Plugin::$wikiGuides); empty for plugins without a public guide.
+    function pluginGuideLink(row) {
+        if (!row.wikiURL) {
+            return '';
+        }
+        return ' <a class="btn btn-default btn-xs plugin-guide-link" href="' + pluginEscapeHTML(row.wikiURL) + '" target="_blank" rel="noopener noreferrer" aria-label="' + pluginEscapeHTML(pluginManagerText.setupGuide + ': ' + row.name) + '"><i class="fas fa-book-open" aria-hidden="true"></i> ' + pluginEscapeHTML(pluginManagerText.setupGuide) + '</a>';
+    }
+
+    // Many descriptions end with their own wiki "Help" link: drop it when the guide link is already shown.
+    function pluginDescriptionHTML(row) {
+        var description = String(row.description || '');
+        if (!row.wikiURL) {
+            return description;
+        }
+        var link = '<a\\s[^>]*github\\.com/WWBN/AVideo/wiki/[^>]*>\\s*(?:<i\\s[^>]*></i>)?\\s*Help\\s*</a>';
+        return description.replace(new RegExp('(?:<br\\s*/?>\\s*)?(?:<small>\\s*' + link + '\\s*</small>|' + link + ')', 'gi'), '');
+    }
+
     // Status, version and Free/Premium of a plugin, under the title of its parameters modal.
     function pluginParamsModalMeta(row) {
         var html = row.enabled ?
@@ -307,6 +326,7 @@ usort($pluginTagsList, function ($a, $b) {
         if (row.dir && row.dir !== row.name) {
             html += ' <small class="text-muted">plugin/' + pluginEscapeHTML(row.dir) + '</small>';
         }
+        html += pluginGuideLink(row);
         return html;
     }
 
@@ -841,6 +861,7 @@ usort($pluginTagsList, function ($a, $b) {
                     if ((row.tags || []).indexOf('update') !== -1) {
                         html += ' <a class="label label-warning" href="https://streamphp.com/marketplace/" target="_blank" rel="noopener noreferrer"><i class="fas fa-cloud-download-alt"></i> ' + pluginEscapeHTML(pluginManagerText.storeUpdate) + ': v' + pluginEscapeHTML(row.pluginversionMarketPlace) + '</a>';
                     }
+                    html += pluginGuideLink(row);
                     html += '</div>';
                     if (row.isDeprecated) {
                         html += '<div class="plugin-item-deprecated"><i class="fas fa-exclamation-triangle text-danger" aria-hidden="true"></i> ' + pluginEscapeHTML(pluginManagerText.deprecatedHelp) + '</div>';
@@ -854,7 +875,7 @@ usort($pluginTagsList, function ($a, $b) {
                             '<button type="button" class="btn btn-xs btn-danger command-sql" data-row-id="' + pluginEscapeHTML(row.id) + '"><i class="fa fa-database" aria-hidden="true"></i> ' + pluginEscapeHTML(pluginManagerText.installTables) + '</button></div>';
                     }
                     // the description is HTML written by the plugin (getDescription()), shown as it was before
-                    html += '<div class="plugin-item-description pluginDescription"><button type="button" class="btn btn-default btn-xs plugin-desc-toggle hidden" onclick="tooglePluginDescription(this);" title="' + pluginEscapeHTML(pluginManagerText.moreLess) + '"><i class="fas fa-plus"></i></button> ' + (row.description || '') + '</div>';
+                    html += '<div class="plugin-item-description pluginDescription"><button type="button" class="btn btn-default btn-xs plugin-desc-toggle hidden" onclick="tooglePluginDescription(this);" title="' + pluginEscapeHTML(pluginManagerText.moreLess) + '"><i class="fas fa-plus"></i></button> ' + pluginDescriptionHTML(row) + '</div>';
                     html += pluginFormatters.tags(row);
                     html += pluginFormatters.dependencyWarning(row);
                     return html;
@@ -1061,7 +1082,7 @@ usort($pluginTagsList, function ($a, $b) {
             $('#pluginsFormModalMeta').html(pluginParamsModalMeta(row));
             $('#pluginParamsSearch').val('');
             // jsonToForm() also fills the Code tab (#inputData), so going back to the Visual tab applies nothing.
-            jsonToForm(row.data_object, row.data_object_helper, row.data_object_info, {description: row.description});
+            jsonToForm(row.data_object, row.data_object_helper, row.data_object_info, {description: pluginDescriptionHTML(row)});
             $('#pluginParamsVisualTab').tab('show');
             $('#pluginsFormModal').modal('show');
             $('#pluginsFormModal .modal-body').scrollTop(0);

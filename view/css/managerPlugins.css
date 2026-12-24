@@ -273,6 +273,10 @@
     white-space: nowrap;
 }
 
+.plugin-guide-link {
+    margin: 1px 0 1px 4px;
+}
+
 .plugin-item-alert {
     margin-top: 6px;
 }

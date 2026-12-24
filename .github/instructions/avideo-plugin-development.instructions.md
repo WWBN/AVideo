@@ -87,7 +87,9 @@ class PluginName extends PluginAbstract {
 **Required methods** (must implement):
 - `getUUID()` — globally unique plugin identifier (UUID v4 string)
 - `getName()` — plugin name (must match directory and class name)
-- `getDescription()` — short description
+- `getDescription()` — short description. Do not add a wiki link here: the Plugin Manager shows a **Setup guide**
+  button from `Plugin::$wikiGuides` (`objects/plugin.php`). For each new public or Marketplace plugin, write its wiki
+  page, list it in the wiki `Plugin-Documentation-Index` and add it to that list
 
 **Do not** override methods you do not use. Empty overrides waste context.
 

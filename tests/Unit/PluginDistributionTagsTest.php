@@ -24,8 +24,11 @@ class PluginDistributionTagsTest extends TestCase
         if (!preg_match('/public static \$corePluginDirs = \[.*?\];/s', $source, $coreDirs)) {
             throw new \RuntimeException('Plugin::$corePluginDirs not found');
         }
-        $methods = \Tests\Security\SocialLoginFixtures\extractProductionMethods('objects/plugin.php', ['isCorePlugin', 'hasTag', 'getDistributionTags']);
-        eval('namespace Tests\\Unit\\PluginDistributionFixture; ' . $tagsClass[0] . ' class Plugin { ' . $coreDirs[0] . $methods . ' }');
+        if (!preg_match('/const WIKI_URL = .*?;/', $source, $wikiURL) || !preg_match('/public static \$wikiGuides = \[.*?\];/s', $source, $wikiGuides)) {
+            throw new \RuntimeException('Plugin::$wikiGuides not found');
+        }
+        $methods = \Tests\Security\SocialLoginFixtures\extractProductionMethods('objects/plugin.php', ['isCorePlugin', 'hasTag', 'getDistributionTags', 'getWikiURL']);
+        eval('namespace Tests\\Unit\\PluginDistributionFixture; ' . $tagsClass[0] . ' class Plugin { ' . $coreDirs[0] . $wikiURL[0] . $wikiGuides[0] . $methods . ' }');
     }
 
     public function testCoreListMatchesThePluginFoldersTrackedByGit()
@@ -70,5 +73,23 @@ class PluginDistributionTagsTest extends TestCase
         $this->assertFalse($plugin::isCorePlugin('VideoHLS'));
         $this->assertFalse($plugin::isCorePlugin('live'));
         $this->assertTrue($plugin::isCorePlugin('Live'));
+    }
+
+    public function testEveryPublicPluginHasAWikiGuide()
+    {
+        $plugin = \Tests\Unit\PluginDistributionFixture\Plugin::class;
+        // OptionsTest is only a sample for developers
+        $missing = array_diff($plugin::$corePluginDirs, array_keys($plugin::$wikiGuides), ['OptionsTest']);
+        $this->assertSame([], array_values($missing), 'Write the wiki page and add it to Plugin::$wikiGuides in objects/plugin.php');
+
+        foreach ($plugin::$wikiGuides as $dir => $page) {
+            $this->assertMatchesRegularExpression('/^[A-Za-z0-9_()-]+$/', $page, $dir);
+        }
+        $this->assertSame('https://github.com/WWBN/AVideo/wiki/Live-Plugin', $plugin::getWikiURL('Live'));
+        $this->assertSame('https://github.com/WWBN/AVideo/wiki/Subscription-Plugin', $plugin::getWikiURL('Subscription'));
+        // customer-specific, test, not sold and unknown plugins have no guide link
+        foreach (['Flixhouse', 'PedagoFlix', 'WebAuthnLogin', 'OptionsTest', 'SomethingElse', ''] as $dir) {
+            $this->assertSame('', $plugin::getWikiURL($dir));
+        }
     }
 }
