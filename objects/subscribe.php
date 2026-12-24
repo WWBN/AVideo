@@ -129,12 +129,13 @@ class Subscribe extends ObjectYPT{
     {
         global $global;
         $status = str_replace("'", "", $status);
-        $sql = "SELECT * FROM subscribes WHERE  email = '$email' AND users_id = {$user_id} ";
+        $sql = "SELECT * FROM subscribes WHERE  email = ? AND users_id = ? ";
         if (!empty($status)) {
             $sql .= " AND status = '{$status}' ";
         }
         $sql .= " LIMIT 1";
-        $res = sqlDAL::readSql($sql);
+        // The request cache concatenates values without a delimiter, so an email ending in digits can overlap the id.
+        $res = sqlDAL::readSql($sql, "si", [(string) $email, intval($user_id)], true);
         $data = sqlDAL::fetchAssoc($res);
         sqlDAL::close($res);
         if ($res !== false) {
@@ -153,6 +154,8 @@ class Subscribe extends ObjectYPT{
         }
         global $global;
         $status = str_replace("'", "", $status);
+        // Both ids are already integers. Keep them in the SQL text: the readSql() request cache key joins the bound
+        // values without a separator, so binding (1, 23) and (12, 3) would return the same cached row.
         $sql = "SELECT * FROM subscribes WHERE  subscriber_users_id = '$subscriber_users_id' AND users_id = {$user_id} ";
         if (!empty($status)) {
             $sql .= " AND status = '{$status}' ";
@@ -191,6 +194,8 @@ class Subscribe extends ObjectYPT{
     public static function getAllSubscribes($user_id = "", $status = "a", $verifiedOnly = false)
     {
         global $global;
+        // Only an empty value lists every channel. Keep a nonempty value cast to 0 distinct from that sentinel.
+        $user_id = empty($user_id) ? '' : intval($user_id);
         // Normalize search/sort BEFORE building the cache key - otherwise the key never varied with
         // an active search phrase or a DataTables GET-based sort, so searching (or sorting) could
         // silently return another request's cached, differently-filtered rows.
@@ -200,17 +205,23 @@ class Subscribe extends ObjectYPT{
             'sort' => empty($_POST['sort']) ? null : $_POST['sort'],
             'search' => empty($_POST['searchPhrase']) ? '' : $_POST['searchPhrase'],
         ]));
-        $cacheName = "getAllSubscribes_{$user_id}_{$status}_" . getCurrentPage() . "_" . getRowCount() . "_{$cacheKeyExtra}";
+        // Older builds cached all channels under 0. A bound zero must never read that list.
+        $cacheUserId = $user_id === 0 ? 'bound0' : $user_id;
+        $cacheName = "getAllSubscribes_{$cacheUserId}_{$status}_" . getCurrentPage() . "_" . getRowCount() . "_{$cacheKeyExtra}";
         $subscribe = ObjectYPT::getCache($cacheName, 300); // 5 minutes
         if (empty($subscribe)) {
             $status = str_replace("'", "", $status);
+            $formats = '';
+            $values = [];
             $sql = "SELECT subscriber_users_id as subscriber_id, s.id, s.status, s.ip, s.users_id, s.notify, "
                     . " s.subscriber_users_id , s.created , s.modified, suId.email as email, suId.emailVerified as emailVerified FROM subscribes as s "
                     //. " LEFT JOIN users as su ON s.email = su.email   "
                     . " LEFT JOIN users as suId ON suId.id = s.subscriber_users_id   "
                     . " LEFT JOIN users as u ON users_id = u.id  WHERE 1=1 AND subscriber_users_id > 0 ";
-            if (!empty($user_id)) {
-                $sql .= " AND users_id = {$user_id} ";
+            if ($user_id !== '') {
+                $sql .= " AND users_id = ? ";
+                $formats .= 'i';
+                $values[] = $user_id;
             }
             if (!empty($status)) {
                 $sql .= " AND u.status = '{$status}' ";
@@ -227,7 +238,7 @@ class Subscribe extends ObjectYPT{
             $sql .= BootGrid::getSqlFromPost(['email'], "", "", false, "", ['id', 's.id', 'status', 's.status', 'created', 's.created', 'modified', 's.modified', 'email', 'notify', 's.notify', 'users_id', 's.users_id', 'subscriber_users_id', 's.subscriber_users_id']);
 
 
-            $res = sqlDAL::readSql($sql);
+            $res = sqlDAL::readSql($sql, $formats, $values);
             $fullData = sqlDAL::fetchAllAssoc($res);
             sqlDAL::close($res);
             $subscribe = [];
@@ -275,11 +286,15 @@ class Subscribe extends ObjectYPT{
     public static function getTotalSubscribesFiltered($user_id = "", $status = "a", $verifiedOnly = false)
     {
         $status = str_replace("'", "", $status);
+        $formats = '';
+        $values = [];
         $sql = "SELECT COUNT(*) as total FROM subscribes as s "
                 . " LEFT JOIN users as suId ON suId.id = s.subscriber_users_id   "
                 . " LEFT JOIN users as u ON users_id = u.id  WHERE 1=1 AND subscriber_users_id > 0 ";
         if (!empty($user_id)) {
-            $sql .= " AND users_id = {$user_id} ";
+            $sql .= " AND users_id = ? ";
+            $formats .= 'i';
+            $values[] = intval($user_id);
         }
         if (!empty($status)) {
             $sql .= " AND u.status = '{$status}' ";
@@ -290,7 +305,7 @@ class Subscribe extends ObjectYPT{
         }
         $sql .= BootGrid::getSqlSearchFromPost(['email']);
 
-        $res = sqlDAL::readSql($sql);
+        $res = sqlDAL::readSql($sql, $formats, $values);
         $row = sqlDAL::fetchAssoc($res);
         sqlDAL::close($res);
         return intval($row['total'] ?? 0);
@@ -365,14 +380,18 @@ class Subscribe extends ObjectYPT{
     public static function getTotalSubscribes($user_id = 0)
     {
         global $global;
+        $formats = '';
+        $values = [];
         $sql = "SELECT id FROM subscribes WHERE status = 'a' AND users_id > 0 ";
         if (!empty($user_id)) {
-            $sql .= " AND users_id = '{$user_id}' ";
+            $sql .= " AND users_id = ? ";
+            $formats .= 'i';
+            $values[] = intval($user_id);
         }
 
         //$sql .= BootGrid::getSqlSearchFromPost(['email']);
         //echo $sql, '<br>', PHP_EOL;
-        $res = sqlDAL::readSql($sql);
+        $res = sqlDAL::readSql($sql, $formats, $values);
         $numRows = sqlDAL::num_rows($res);
         sqlDAL::close($res);
 

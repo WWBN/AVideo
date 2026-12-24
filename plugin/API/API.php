@@ -4119,15 +4119,27 @@ class API extends PluginAbstract
         if (!self::isAPISecretValid()) {
             return new ApiObject("Invalid APISecret");
         }
+        if (empty($parameters['users_id'])) {
+            return new ApiObject("User ID can not be empty");
+        }
+        // JSON body fields are merged after objects/security.php, so the "_id" integer filter does not apply to them
+        $users_id = $parameters['users_id'];
+        if (is_string($users_id) && ctype_digit($users_id)) {
+            $users_id = ltrim($users_id, '0');
+        } elseif (!is_int($users_id)) {
+            return new ApiObject("Invalid User ID");
+        }
+        $users_id = filter_var($users_id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($users_id === false) {
+            return new ApiObject("Invalid User ID");
+        }
+        $parameters['users_id'] = $users_id;
         $name = "get_api_subscribers" . json_encode($parameters);
         $subscribers = ObjectYPT::getCacheGlobal($name, 3600);
         if (empty($subscribers)) {
             $obj = $this->startResponseObject($parameters);
-            if (empty($parameters['users_id'])) {
-                return new ApiObject("User ID can not be empty");
-            }
             require_once $global['systemRootPath'] . 'objects/subscribe.php';
-            $subscribers = Subscribe::getAllSubscribes($parameters['users_id']);
+            $subscribers = Subscribe::getAllSubscribes($users_id);
             ObjectYPT::setCacheGlobal($name, $subscribers);
         }
         return new ApiObject("", false, $subscribers);
