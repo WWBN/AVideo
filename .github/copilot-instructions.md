@@ -445,9 +445,12 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `signature` field of `Live_restreams_logs` action tokens, both through `Live_restreams::signRestreamTokenData()`
   (GHSA-34m8-8x26-hhf7, `tests/Security/LiveRestreamTokenForgeryTest.php`). The same applies to the external FFmpeg
   worker's `notifyCode` (`getFFMPEGNotifyCode()`/`isFFMPEGNotifyCodeValid()`, `<time>-<HMAC>`, echoed back unchanged by
-  `plugin/API/standAlone/ffmpeg.json.php`; GHSA-4jfq-4x9v-jhxq, `tests/Security/NotifyFFmpegCodeForgeryTest.php`). `getToken()` is safe only because its
-  plaintext contains `$global['salt']`, and it proves nothing about purpose: every public page renders one
-  (`globalToken`). `plugin/Live/verifyToken.json.php` (the only check of the standalone restreamer/control files)
+  `plugin/API/standAlone/ffmpeg.json.php`; GHSA-4jfq-4x9v-jhxq, `tests/Security/NotifyFFmpegCodeForgeryTest.php`). `getToken()` carries
+  `saltVerifier`, an HMAC of its `$salt` argument (`getTokenSaltVerifier()`/`isTokenSaltValid()`; the raw-salt field of older
+  tokens is still accepted), and a plain `getToken()` proves nothing about purpose: every public page renders one
+  (`globalToken`). Never put `$global['salt']`/`saltV2` or another secret in an `encryptString()` payload that leaves the server,
+  never return a decrypted payload, and give one identical answer for "does not decrypt" and "decrypts to something else"
+  (different answers reveal the padding and then the plaintext; GHSA-h24h-wr68-cfw4, `tests/Security/TokenSaltDisclosureTest.php`). `plugin/Live/verifyToken.json.php` (the only check of the standalone restreamer/control files)
   accepts only `Live::getStandAloneToken()` (GHSA-m85x-4fv7-xcwp, `tests/Security/LiveStandAloneTokenTest.php`).
   The restreamer's log-callback `responseToken` is still unsigned (every streamer gets one), so
   `Live_restreams_logs/add.json.php` only inserts rows, for a destination listed in the token and a log name with

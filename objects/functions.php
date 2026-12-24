@@ -3925,11 +3925,34 @@ function decryptString($string)
     return encrypt_decrypt($string, 'decrypt');
 }
 
-function getToken($timeout = 0, $salt = "", $videos_id = 0)
+/**
+ * Proves inside a getToken() payload that it was minted here for this $salt, without carrying the installation salt:
+ * every public page renders a token and encryptString() has no integrity check, so its plaintext must hold no secret
+ * (GHSA-h24h-wr68-cfw4). saltV2 is part of the key because the salt of old installations (uniqid) can be guessed offline.
+ */
+function getTokenSaltVerifier($salt = "")
 {
     global $global;
+    return hash_hmac('sha256', 'avideo-token|' . $salt, ($global['saltV2'] ?? '') . $global['salt']);
+}
+
+/** Checks the decoded payload of a getToken() token. Tokens issued before saltVerifier existed carry the raw salt. */
+function isTokenSaltValid($obj, $salt = "")
+{
+    global $global;
+    if (!is_object($obj)) {
+        return false;
+    }
+    if (isset($obj->saltVerifier)) {
+        return is_string($obj->saltVerifier) && hash_equals(getTokenSaltVerifier($salt), $obj->saltVerifier);
+    }
+    return isset($obj->salt) && is_string($obj->salt) && hash_equals($global['salt'] . $salt, $obj->salt);
+}
+
+function getToken($timeout = 0, $salt = "", $videos_id = 0)
+{
     $obj = new stdClass();
-    $obj->salt = $global['salt'] . $salt;
+    $obj->saltVerifier = getTokenSaltVerifier($salt);
     $obj->timezone = date_default_timezone_get();
     $obj->videos_id = $videos_id;
 
@@ -3967,13 +3990,12 @@ function isTokenValid($token, $salt = "")
 // getToken() (Live control/record URLs, restream callbacks, cron/CLI). If re-reported, see the triage.
 function verifyToken($token, $salt = "")
 {
-    global $global;
     $obj = _json_decode(decryptString($token));
     if (empty($obj)) {
         _error_log("verifyToken invalid token");
         return false;
     }
-    if ($obj->salt !== $global['salt'] . $salt) {
+    if (!isTokenSaltValid($obj, $salt)) {
         _error_log("verifyToken salt fail");
         return false;
     }

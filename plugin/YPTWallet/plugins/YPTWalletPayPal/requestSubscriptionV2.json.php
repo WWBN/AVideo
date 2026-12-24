@@ -26,16 +26,15 @@ if(empty($_REQUEST['hash'])){
 }
 
 $json = decryptString($_REQUEST['hash']);
-if(empty($json)){
-    $obj->msg = 'Hash not decrypted';
-    die(json_encode($obj));
-}
+$json = empty($json) ? null : _json_decode($json);
 
-$json = _json_decode($json);
-
-$value = floatval($json->total);
-if(empty($value)){
-    $obj->msg = 'Value is empty';
+// Same answer when it does not decrypt and when it decrypts to something else, otherwise the response tells whether
+// any ciphertext has valid padding (GHSA-h24h-wr68-cfw4)
+if(!is_object($json) || !is_numeric($json->total ?? null) || empty(floatval($json->total))
+    || !isset($json->currency, $json->frequency, $json->interval)
+    || !property_exists($json, 'name') || !property_exists($json, 'json')
+    || !property_exists($json, 'trialDays') || !property_exists($json, 'addFunds_Success')){
+    $obj->msg = 'Invalid hash';
     die(json_encode($obj));
 }
 

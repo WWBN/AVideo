@@ -942,9 +942,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
 
     public static function isStandAloneTokenData($data)
     {
-        global $global;
-        return is_array($data) && isset($data['salt']) && is_string($data['salt'])
-            && hash_equals($global['salt'] . self::getStandAloneTokenSalt(), $data['salt']);
+        return is_array($data) && isTokenSaltValid((object) $data, self::getStandAloneTokenSalt());
     }
 
     private static function getStandAloneTokenSalt()

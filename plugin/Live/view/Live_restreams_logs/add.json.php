@@ -22,20 +22,21 @@ if(empty($_POST['responseToken'])){
 
 $string = decryptString($_POST['responseToken']);
 
-if(empty($string)){
-   forbiddenPage('Invalid responseToken');
-   _error_log("Invalid responseToken {$_POST['responseToken']}", AVideoLog::$WARNING, true);
-}
+$token = empty($string) ? null : json_decode($string);
 
-$token = json_decode($string);
-
+// Same answer when it does not decrypt and when it decrypts to something else, otherwise the response tells whether
+// any ciphertext has valid padding (GHSA-h24h-wr68-cfw4)
+// Reverse restreams can carry a null history ID.
+$invalidToken = !is_object($token) || !property_exists($token, 'liveTransmitionHistory_id');
 if(!User::isAdmin()){
-    if(empty($token->users_id)){
-        forbiddenPage('Invalid token');
-    }
-    if($token->time < strtotime('-10 minutes')){
+    $invalidToken = $invalidToken || empty($token->users_id) || !is_numeric($token->time ?? null);
+    if(!$invalidToken && $token->time < strtotime('-10 minutes')){
         forbiddenPage('Token expired');
     }
+}
+if($invalidToken){
+    _error_log('add.json.php restream log invalid responseToken', AVideoLog::$WARNING, true);
+    forbiddenPage('Invalid responseToken');
 }
 
 _error_log('add.json.php restream log POST '.json_encode($_POST), AVideoLog::$DEBUG, true);

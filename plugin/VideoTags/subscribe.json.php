@@ -15,27 +15,23 @@ if (empty($_REQUEST['encryptedIdAndUser'])) {
     die(json_encode($obj));
 }
 
-$obj->decryptedIdAndUser = decryptString($_REQUEST['encryptedIdAndUser']);
+$decryptedIdAndUser = decryptString($_REQUEST['encryptedIdAndUser']);
+$decryptedIdAndUser = empty($decryptedIdAndUser) ? null : json_decode($decryptedIdAndUser, true);
 
-if (empty($obj->decryptedIdAndUser)) {
-    $obj->msg = 'Decryption error';
+// Same answer when it does not decrypt and when it decrypts to something else, and never return what was decrypted:
+// any other encryptString() value (e.g. the public globalToken) can be sent here (GHSA-h24h-wr68-cfw4).
+if (!is_array($decryptedIdAndUser) || empty($decryptedIdAndUser['tags_id']) || empty($decryptedIdAndUser['users_id'])) {
+    $obj->msg = 'Invalid encrypted info';
     die(json_encode($obj));
 }
 
-$obj->decryptedIdAndUser = object_to_array(json_decode($obj->decryptedIdAndUser));
-
-if (empty($obj->decryptedIdAndUser['tags_id'])) {
-    $obj->msg = 'tags_id error';
-    die(json_encode($obj));
-}
-
-if (empty($obj->decryptedIdAndUser['users_id']) || $obj->decryptedIdAndUser['users_id'] !== User::getId()) {
+if ($decryptedIdAndUser['users_id'] !== User::getId()) {
     $obj->msg = 'users_id error';
     die(json_encode($obj));
 }
 
-$obj->tags_id = $obj->decryptedIdAndUser['tags_id'];
-$obj->users_id = $obj->decryptedIdAndUser['users_id'];
+$obj->tags_id = $decryptedIdAndUser['tags_id'];
+$obj->users_id = User::getId();
 $obj->notify = intval(@$_REQUEST['notify']);
 
 if(!isset($_REQUEST['add'])){ //toggle
@@ -51,10 +47,10 @@ if(!isset($_REQUEST['add'])){ //toggle
 
 if ($obj->add) {
     $obj->msg = 'Tag subscribed';
-    $obj->response = Tags_subscriptions::subscribe($obj->decryptedIdAndUser['tags_id'], $obj->decryptedIdAndUser['users_id'], intval(@$_REQUEST['notify']));
+    $obj->response = Tags_subscriptions::subscribe($obj->tags_id, $obj->users_id, $obj->notify);
 } else {
     $obj->msg = 'Tag unsubscribed';
-    $obj->response = Tags_subscriptions::unsubscribe($obj->decryptedIdAndUser['tags_id'], $obj->decryptedIdAndUser['users_id']);
+    $obj->response = Tags_subscriptions::unsubscribe($obj->tags_id, $obj->users_id);
 }
 clearFirstPageCache();
 //ObjectYPT::clearSessionCache();

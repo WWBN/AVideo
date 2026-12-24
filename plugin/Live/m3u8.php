@@ -10,7 +10,10 @@ if (empty($_GET['uuid'])) {
 }
 $uuid = decryptString($_GET['uuid']);
 
-if (empty($uuid)) {
+// Same answer when it does not decrypt and when it decrypts to something that is not a stream name, otherwise the
+// response tells whether any ciphertext has valid padding (GHSA-h24h-wr68-cfw4). Stream names are free text chosen by
+// the streamer (brackets and braces included), so only what never worked in the playlist URL built below is refused.
+if (empty($uuid) || !preg_match('/^[^\s\p{C}"\'<>\\\\\/?#%&]+$/uD', $uuid)) {
     die("uuid decrypt error");
 }
 header("Content-Type: audio/x-mpegurl");

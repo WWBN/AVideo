@@ -112,6 +112,8 @@ class AutoPostOnSocialMedia
 eval(autopostProductionFunction('objects/functions.php', 'encrypt_decrypt')
     . autopostProductionFunction('objects/functions.php', 'encryptString')
     . autopostProductionFunction('objects/functions.php', 'decryptString')
+    . autopostProductionFunction('objects/functions.php', 'getTokenSaltVerifier')
+    . autopostProductionFunction('objects/functions.php', 'isTokenSaltValid')
     . autopostProductionFunction('objects/functions.php', 'getToken')
     . autopostProductionFunction('objects/functions.php', 'isTokenValid')
     . autopostProductionFunction('objects/functions.php', 'verifyToken')

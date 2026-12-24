@@ -45,7 +45,7 @@ class YPTSocket extends PluginAbstract
 
     public function getPluginVersion()
     {
-        return "2.3";
+        return "2.4";
     }
 
     public static function getServerVersion()
@@ -62,6 +62,20 @@ class YPTSocket extends PluginAbstract
           }
          *
          */
+        // The running socket server keeps the old token check in memory and refuses the tokens this version issues
+        // (GHSA-h24h-wr68-cfw4) until it restarts. Same conditions as restart.json.php: Scheduler::run() never finishes a
+        // SocketRestart while this plugin is disabled.
+        if (AVideoPlugin::compareVersion($this->getName(), "2.4") < 0) {
+            try {
+                if (AVideoPlugin::isEnabledByName('YPTSocket') && AVideoPlugin::loadPluginIfEnabled('Scheduler') && Scheduler::isActive()) {
+                    if (empty(self::scheduleRestart())) {
+                        _error_log('YPTSocket::updateScript could not queue the restart. Restart the socket server manually.', AVideoLog::$WARNING);
+                    }
+                }
+            } catch (\Throwable $th) {
+                _error_log('YPTSocket::updateScript could not schedule the socket restart: ' . $th->getMessage(), AVideoLog::$WARNING);
+            }
+        }
         return true;
     }
 

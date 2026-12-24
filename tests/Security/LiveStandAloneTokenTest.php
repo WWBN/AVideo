@@ -56,6 +56,8 @@ eval('namespace ' . __NAMESPACE__ . '; use stdClass; '
     . productionFunction('objects/functions.php', 'encrypt_decrypt', false)
     . productionFunction('objects/functions.php', 'encryptString', false)
     . productionFunction('objects/functions.php', 'decryptString', false)
+    . productionFunction('objects/functions.php', 'getTokenSaltVerifier', false)
+    . productionFunction('objects/functions.php', 'isTokenSaltValid', false)
     . productionFunction('objects/functions.php', 'getToken', false)
     . productionFunction('objects/functions.php', 'addQueryStringParameter', false)
     . productionFunction('objects/functions.php', 'removeQueryStringParameter', false)

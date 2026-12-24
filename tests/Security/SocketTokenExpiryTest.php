@@ -86,6 +86,12 @@ namespace Tests\Security {
                 $end = strpos($source, "\n}\n", $start);
                 $code .= substr($source, $start, $end - $start + 2) . "\n";
             }
+            $core = str_replace("\r\n", "\n", file_get_contents(\APP_ROOT . '/objects/functions.php'));
+            foreach (['getTokenSaltVerifier', 'isTokenSaltValid'] as $name) {
+                $start = strpos($core, "function {$name}(");
+                self::assertNotFalse($start, "{$name}() not found");
+                $code .= substr($core, $start, strpos($core, "\n}\n", $start) - $start + 2) . "\n";
+            }
             eval('namespace Tests\Security\SocketTokenExpiry; use stdClass; ' . $code);
         }
 

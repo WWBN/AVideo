@@ -18,14 +18,10 @@ if (empty($objAI)) {
 
 $token = AI::getTokenFromRequest();
 
-if (empty($token)) {
+// Use the same rate-limit bucket and response for all invalid callback tokens.
+if (!is_object($token) || empty($token->ai_responses_id) || !isset($token->videos_id, $token->users_id)) {
     rateLimitedLog('AI-receiveAsync-invalid-token-' . md5(json_encode([$_REQUEST['type'] ?? '', $_REQUEST['ai_responses_id'] ?? '', getRealIpAddr()])), 'AI: ' . basename(__FILE__) . ' line=' . __LINE__ . ' invalid token type=' . ($_REQUEST['type'] ?? 'unknown'));
     forbiddenPage('invalid token');
-}
-
-if (empty($token->ai_responses_id)) {
-    rateLimitedLog('AI-receiveAsync-empty-ai-responses-id', 'AI: ' . basename(__FILE__) . ' line=' . __LINE__);
-    forbiddenPage('invalid ai_responses_id');
 }
 
 $jsonDecoded = new stdClass();

@@ -125,13 +125,12 @@ function getDecryptedInfo($string) {
 }
 
 function verifyTokenSocket($token, $enforceTimeout = false) {
-    global $global;
     $obj = _json_decode(decryptString($token));
     if (empty($obj)) {
         _error_log("verifyToken invalid token");
         return false;
     }
-    if ($obj->salt !== $global['salt']) {
+    if (!isTokenSaltValid($obj)) {
         _error_log("verifyToken salt fail");
         return false;
     }
