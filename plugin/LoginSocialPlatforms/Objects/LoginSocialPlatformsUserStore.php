@@ -27,6 +27,15 @@ class LoginAVideoUserStore implements LoginAVideoUserStoreInterface
         return $found;
     }
 
+    public function lockAccount($users_id, $key = null, $value = null)
+    {
+        $lock = UserAccountMutationLock::acquire($users_id);
+        if ($lock && $key !== null && (string) (new User($users_id))->getExternalOption($key) !== (string) $value) {
+            return false;
+        }
+        return $lock;
+    }
+
     public function getUser($users_id)
     {
         $res = sqlDAL::readSql('SELECT id, user, email, emailVerified, isAdmin, status, name, first_name, last_name, photoURL FROM users WHERE id = ? LIMIT 1', 'i', [(int) $users_id], true);
@@ -41,7 +50,10 @@ class LoginAVideoUserStore implements LoginAVideoUserStoreInterface
         if ($email === '') {
             return [];
         }
-        $res = sqlDAL::readSql('SELECT id, user, email, emailVerified, isAdmin, status FROM users WHERE LOWER(user) = LOWER(?) OR LOWER(email) = LOWER(?) LIMIT 20', 'ss', [$email, $email], true);
+        // Keep the username and verified matches in the candidate set before applying the limit.
+        $sql = 'SELECT id, user, email, emailVerified, isAdmin, status FROM users WHERE LOWER(user) = LOWER(?) OR ' . User::socialLoginEmailSql() . ' = LOWER(?)
+                ORDER BY LOWER(user) = LOWER(?) DESC, (emailVerified = 1) DESC LIMIT 20';
+        $res = sqlDAL::readSql($sql, 'sss', [$email, $email, $email], true);
         $rows = $res === false ? [] : sqlDAL::fetchAllAssoc($res);
         sqlDAL::close($res);
         return is_array($rows) ? $rows : [];
@@ -55,7 +67,7 @@ class LoginAVideoUserStore implements LoginAVideoUserStoreInterface
     public function createUser($username, $name, $email, $emailVerified, array $externalOptions)
     {
         // onlyCreate: an account that already has this username is never changed here.
-        $users_id = User::createUserIfNotExists($username, '', $name, $email, '', false, $emailVerified, $externalOptions, true);
+        $users_id = User::createUserIfNotExists($username, '', $name, $email, '', false, $emailVerified, $externalOptions, true, requireEmail: $email !== '');
         return (int) $users_id;
     }
 
@@ -95,17 +107,12 @@ class LoginAVideoUserStore implements LoginAVideoUserStoreInterface
         return (bool) $user->save();
     }
 
-    public function secureUnverifiedAccount($users_id)
+    public function secureUnverifiedAccount($users_id, $email = null, array $bindings = [])
     {
         $user = new User($users_id);
-        $user->setEmailVerified(1);
-        // A random password also revokes the "remember me" cookies and app tokens: User::getUserHash() is bound to it.
-        $user->setPassword(bin2hex(random_bytes(32)));
-        // Replaces a pending password recovery link.
-        $user->setRecoverPass(true);
         // Known and accepted limitation (maintainer, 2026-12-22): AVideo has no helper to end the account's other PHP
         // sessions that are already open; they stay valid until they expire.
-        return (bool) $user->save();
+        return $user->secureSocialLoginAccount($email ?? $user->getEmail(), $bindings);
     }
 
     public function fillEmptyProfile($users_id, array $profile)

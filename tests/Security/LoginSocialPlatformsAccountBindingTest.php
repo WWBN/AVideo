@@ -30,6 +30,11 @@ class LoginAVideoMemoryStore implements \LoginAVideoUserStoreInterface
         return 0;
     }
 
+    public function lockAccount($users_id, $key = null, $value = null)
+    {
+        return $key === null || (string) ($this->options[$users_id][$key] ?? '') === (string) $value;
+    }
+
     public function getUser($users_id)
     {
         return $this->rows[$users_id] ?? null;
@@ -38,7 +43,7 @@ class LoginAVideoMemoryStore implements \LoginAVideoUserStoreInterface
     public function findByEmail($email)
     {
         return array_values(array_filter($this->rows, function ($row) use ($email) {
-            return strcasecmp($row['user'], $email) === 0 || strcasecmp($row['email'], $email) === 0;
+            return strcasecmp($row['user'], $email) === 0 || strcasecmp(trim((string) $row['email']), $email) === 0;
         }));
     }
 
@@ -80,8 +85,13 @@ class LoginAVideoMemoryStore implements \LoginAVideoUserStoreInterface
         return true;
     }
 
-    public function secureUnverifiedAccount($users_id)
+    public function secureUnverifiedAccount($users_id, $email = null, array $bindings = [])
     {
+        if (trim((string) $this->rows[$users_id]['email']) === '') {
+            $this->rows[$users_id]['email'] = $email;
+        }
+        $this->removeBindings($users_id, ['loginAVideo', 'socialLogin'], null);
+        $this->options[$users_id] += $bindings;
         $this->rows[$users_id]['emailVerified'] = 1;
         $this->rows[$users_id]['password'] = 'random';
         $this->secured[] = $users_id;
@@ -261,12 +271,104 @@ class LoginSocialPlatformsAccountBindingTest extends TestCase
         $this->assertSame('own-app-id', $this->store->options[12]['socialLoginGoogle']);
     }
 
+    /** GHSA-x9jh-m628-84fg: a username equal to the verified email does not prove that the account belongs to its owner. */
+    public function testUsernameMatchWithAnotherEmailIsRefusedWithoutChanges()
+    {
+        foreach ([1, 0] as $verified) {
+            $this->store->add(30, ['user' => 'Ann@example.com', 'email' => 'other@example.org', 'emailVerified' => $verified], ['loginAVideoTwitch' => 'tw']);
+            $this->assertRefusedWithoutChanges('username_email_mismatch', $this->identity());
+        }
+        $this->assertCount(2, $this->logged);
+    }
+
+    public function testUsernameMatchWithAnotherEmailDoesNotBlockTheAccountWithTheEmail()
+    {
+        foreach ([1, 0] as $verified) {
+            $this->setUp();
+            $this->store->add(30, ['user' => 'Ann@example.com', 'email' => 'other@example.org'], ['loginAVideoTwitch' => 'tw']);
+            $this->store->add(31, ['user' => 'ann_a', 'email' => 'ann@example.com', 'emailVerified' => $verified]);
+            $named = [$this->store->rows[30], $this->store->options[30]];
+            $result = $this->account()->resolve($this->identity());
+            $this->assertSame(31, $result['users_id']);
+            $this->assertSame('email', $result['linked']);
+            $this->assertSame($verified ? [] : [31], $this->store->secured);
+            $this->assertSame(['loginAVideoGoogle' => 'g-1'], $this->store->options[31]);
+            $this->assertSame($named, [$this->store->rows[30], $this->store->options[30]], 'the other account is untouched');
+            $this->assertStringContainsString('account 30 ', $this->logged[0]);
+        }
+    }
+
+    public function testSelectionRulesStillApplyAfterIgnoringTheUsernameMatch()
+    {
+        $this->store->add(30, ['user' => 'ann@example.com', 'email' => 'other@example.org']);
+        $this->store->add(31, ['user' => 'ann_a', 'email' => 'ann@example.com', 'emailVerified' => 0]);
+        $this->store->add(32, ['user' => 'ann_b', 'email' => 'ann@example.com', 'emailVerified' => 0]);
+        $this->assertRefusedWithoutChanges('ambiguous_email', $this->identity());
+        $this->store->rows[32]['isAdmin'] = $this->store->rows[32]['emailVerified'] = 1;
+        $this->assertRefusedWithoutChanges('admin', $this->identity());
+        $this->store->rows[32]['isAdmin'] = 0;
+        $this->assertSame(32, $this->account()->resolve($this->identity())['users_id']);
+    }
+
+    public function testUsernameMatchWithoutEmailIsSecuredEvenWhenMarkedVerified()
+    {
+        $this->store->add(32, ['user' => 'ann@example.com', 'email' => ' ', 'emailVerified' => 1], ['loginAVideoTwitch' => 'tw']);
+        $this->assertSame(32, $this->account()->resolve($this->identity())['users_id']);
+        $this->assertSame([32], $this->store->secured);
+        $this->assertSame('ann@example.com', $this->store->rows[32]['email']);
+        $this->assertSame(1, $this->store->rows[32]['emailVerified']);
+        $this->assertSame(['loginAVideoGoogle' => 'g-1'], $this->store->options[32]);
+    }
+
+    public function testChangedEmailIsRecheckedBeforeBindingOrSecuring()
+    {
+        $this->store = new class extends LoginAVideoMemoryStore {
+            public function findByEmail($email)
+            {
+                // The lookup saw a blank email. The fresh getUser() read has the current address.
+                return [['id' => 30, 'user' => $email, 'email' => '']];
+            }
+        };
+        foreach ([0, 1] as $verified) {
+            $this->store->add(30, ['user' => 'ann@example.com', 'email' => 'other@example.org', 'emailVerified' => $verified]);
+            $this->assertRefusedWithoutChanges('username_email_mismatch', $this->identity());
+        }
+    }
+
     public function testSeveralAccountsPreferTheUsernameMatch()
+    {
+        $this->store->add(13, ['user' => 'ann_a', 'email' => 'ann@example.com', 'emailVerified' => 0]);
+        $this->store->add(14, ['user' => 'ANN@example.com', 'email' => '', 'emailVerified' => 0]);
+        $this->store->add(15, ['user' => 'ann_b', 'email' => 'ann@example.com', 'emailVerified' => 0]);
+        $this->assertSame(14, $this->account()->resolve($this->identity())['users_id']);
+    }
+
+    public function testVerifiedEmailWinsOverEmptyUsernameMatch()
+    {
+        $this->store->add(13, ['user' => 'ann_a', 'email' => 'ANN@example.com', 'emailVerified' => 1]);
+        $this->store->add(14, ['user' => 'ann@example.com', 'email' => ' ', 'emailVerified' => 1], ['socialLoginTwitter' => 'old']);
+        $this->store->add(15, ['user' => 'ann_b', 'email' => 'ann@example.com', 'emailVerified' => 0]);
+        $before = [$this->store->rows[14], $this->store->options[14]];
+        $this->assertSame(13, $this->account()->resolve($this->identity())['users_id']);
+        $this->assertSame(['loginAVideoGoogle' => 'g-1'], $this->store->options[13]);
+        $this->assertSame([], $this->store->secured);
+        $this->assertSame($before, [$this->store->rows[14], $this->store->options[14]]);
+    }
+
+    public function testTwoVerifiedEmailsRemainAmbiguousWithAnEmptyUsernameMatch()
     {
         $this->store->add(13, ['user' => 'ann_a', 'email' => 'ann@example.com']);
         $this->store->add(14, ['user' => 'ANN@example.com', 'email' => '', 'emailVerified' => 0]);
         $this->store->add(15, ['user' => 'ann_b', 'email' => 'ann@example.com']);
+        $this->assertRefusedWithoutChanges('ambiguous_email', $this->identity());
+    }
+
+    public function testUsernameWithMatchingNonemptyEmailKeepsPriority()
+    {
+        $this->store->add(13, ['user' => 'ann_a', 'email' => 'ann@example.com']);
+        $this->store->add(14, ['user' => 'ANN@example.com', 'email' => ' ann@example.com ', 'emailVerified' => 0]);
         $this->assertSame(14, $this->account()->resolve($this->identity())['users_id']);
+        $this->assertSame([14], $this->store->secured);
     }
 
     public function testSeveralAccountsThenTheOnlyVerifiedOne()
@@ -295,6 +397,38 @@ class LoginSocialPlatformsAccountBindingTest extends TestCase
 
         $this->store->options[1] = ['loginAVideoGoogle' => 'g-1'];
         $this->assertRefusedWithoutChanges('admin', $this->identity());
+    }
+
+    public function testAccountLockIsReleasedEvenWhileTheRefusalExceptionIsKept()
+    {
+        $this->store = new class extends LoginAVideoMemoryStore {
+            public $guard;
+
+            public function lockAccount($users_id, $key = null, $value = null)
+            {
+                $lock = new \stdClass();
+                $this->guard = \WeakReference::create($lock);
+                return $lock;
+            }
+        };
+        $this->store->add(1, ['user' => 'admin', 'email' => 'ann@example.com', 'isAdmin' => 1]);
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            $this->account()->resolve($this->identity());
+            $this->fail('The admin account must be refused');
+        } catch (\LoginAVideoException $e) {
+            $this->assertSame('admin', $e->reason);
+            $this->assertNull($this->store->guard->get(), 'The exception trace retained the account lock');
+        } finally {
+            ini_set('zend.exception_ignore_args', $previous);
+        }
+    }
+
+    public function testEmailNamedAdminIsRefusedBeforeSecuringAnEmptyEmail()
+    {
+        $this->store->add(1, ['user' => 'ann@example.com', 'email' => '', 'isAdmin' => 1]);
+        $this->assertRefusedWithoutChanges('admin', $this->identity());
+        $this->assertSame([], $this->store->secured);
     }
 
     public function testAdminIsAllowedWithTheFlag()

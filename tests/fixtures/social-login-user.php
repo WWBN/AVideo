@@ -15,6 +15,10 @@ function encryptPassword($value) { return md5($value); }
 function encryptPasswordVerify($value, $hash, $encoded = false) { return md5($value) === $hash; }
 function isAVideoMobileApp() { return false; }
 function isAVideoEncoder() { return false; }
+function encryptString($value) { return base64_encode($value); }
+function decryptString($value) { return base64_decode((string) $value); }
+function _json_decode($value) { return json_decode($value); }
+function url_get_contents($url) { return false; } // Provider photos are unavailable in the offline fixture.
 function _session_start() {}
 function _session_write_close() {}
 function _session_regenerate_id() { UserStore::$regenerated++; }
@@ -22,6 +26,8 @@ function _session_regenerate_id() { UserStore::$regenerated++; }
 class UserStore
 {
     public static $beforeRead;
+    public static $beforeLock;
+    public static $cachedMissingUsername;
     public static $allowLoginAttempt = true;
     public static $reservedAttempts = 0;
     public static $refundedAttempts = 0;
@@ -37,7 +43,15 @@ class UserStore
 
 class UserAccountMutationLock
 {
-    public static function acquire($id) { return new self(); }
+    public static function acquire($id)
+    {
+        if (UserStore::$beforeLock) {
+            $callback = UserStore::$beforeLock;
+            UserStore::$beforeLock = null;
+            $callback($id);
+        }
+        return new self();
+    }
 }
 
 class ObjectYPT
@@ -73,6 +87,13 @@ class sqlDAL
         return $row;
     }
 
+    private static function lookupEmail($sql, $email)
+    {
+        preg_match_all('/CHAR\((\d+)\)/', $sql, $codes);
+        $email = str_replace(array_map('chr', $codes[1]), ' ', (string) $email);
+        return str_contains($sql, 'TRIM(') ? trim($email, ' ') : $email;
+    }
+
     public static function readSql($sql, $formats = '', $values = [], $refresh = false)
     {
         if (UserStore::$beforeRead) {
@@ -88,15 +109,38 @@ class sqlDAL
             }
             return (object) ['rows' => $matches];
         }
+        if (str_contains($sql, 'WHERE TRIM(REPLACE(')) {
+            foreach (UserStore::$rows as $row) {
+                if (strcasecmp(self::lookupEmail($sql, $row['email']), $values[0]) === 0) {
+                    return (object) ['rows' => [['id' => $row['id']]]];
+                }
+            }
+            return (object) ['rows' => []];
+        }
+        if (str_contains($sql, 'WHERE LOWER(user)')) {
+            $matches = array_filter(UserStore::$rows, static function ($row) use ($values, $sql) {
+                $stored = self::lookupEmail($sql, $row['email']);
+                return strcasecmp($row['user'], $values[0]) === 0 || strcasecmp($stored, $values[1]) === 0;
+            });
+            if (str_contains($sql, 'ORDER BY LOWER(user) = LOWER(?) DESC, (emailVerified = 1) DESC')) {
+                $rank = static fn($row) => [strcasecmp($row['user'], $values[2]) === 0, (int) $row['emailVerified'] === 1];
+                usort($matches, static fn($a, $b) => $rank($b) <=> $rank($a));
+            }
+            return (object) ['rows' => array_slice(array_values($matches), 0, 20)];
+        }
         if (preg_match('/WHERE\s+id = \?/', $sql)) {
             return self::storedRow(UserStore::$rows[$values[0]] ?? false);
+        }
+        if (!$refresh && str_contains($sql, 'WHERE user = ? LIMIT 1') && $values[0] === UserStore::$cachedMissingUsername) {
+            return false;
         }
         $rows = UserStore::$rows;
         if (strpos($sql, 'ORDER BY id DESC') !== false) {
             krsort($rows);
         }
         foreach ($rows as $id => $row) {
-            $matches = strcasecmp($row['user'], $values[0]) === 0;
+            $field = str_contains($sql, 'WHERE email = ?') ? 'email' : 'user';
+            $matches = strcasecmp((string) ($row[$field] ?? ''), $values[0]) === 0;
             if (strpos($sql, 'OR email = ?') !== false) {
                 $matches = $matches || strcasecmp($row['email'] ?? '', end($values)) === 0;
             }
@@ -108,6 +152,7 @@ class sqlDAL
     }
 
     public static function fetchAssoc($row) { return is_object($row) ? array_shift($row->rows) : $row; }
+    public static function fetchAllAssoc($result) { return $result->rows; }
     public static function close($result) {}
 
     public static function writeSql($sql, $formats = '', $values = [])
@@ -125,6 +170,11 @@ class sqlDAL
         if (strpos($sql, 'INSERT INTO users ') === 0) {
             if (strlen($values[0]) > 45) {
                 return false;
+            }
+            foreach (UserStore::$rows as $row) {
+                if (strcasecmp($row['user'], $values[0]) === 0) {
+                    return false;
+                }
             }
             $id = count(UserStore::$rows) + 1;
             $fields = ['user', 'password', 'email', 'name', 'isAdmin', 'canStream', 'canUpload', 'canCreateMeet',
@@ -196,10 +246,12 @@ function extractProductionMethods($file, array $names)
 function loadSocialLoginUserFixture()
 {
     $methods = extractProductionMethods('objects/user.php', ['__construct', 'load', 'getUserDb', 'getEmail', 'getIsAdmin', 'getPhotoURL',
+        '_getExternalOptions', '_getName', 'getFirst_name', 'getLast_name', 'setFirst_name', 'setLast_name',
         'setPhotoURL', 'setEmail', 'setName', 'setIsAdmin', 'setEmailVerified', 'getEmailVerified', 'getIs_company', 'save',
-        'userExists', 'createUserIfNotExists', 'getSocialLoginUserId', 'getVerifiedCredentialsUserId', 'addExternalOptions',
+        'userExists', 'getUserFromEmail', 'socialLoginEmailSql', 'setSocialLoginEmail', 'createUserIfNotExists', 'claimAccountNamedAfterEmail', 'secureSocialLoginAccount', 'getSocialLoginUserId',
+        'setPassword', 'getRecoverPass', 'checkRecoverPass', 'setRecoverPass', 'createRecoverPass', 'verifyCode', 'createVerificationCode', 'decodeVerificationCode', 'isRecoverPassValid', 'getVerifiedCredentialsUserId', 'addExternalOptions',
         'setExternalOptions', 'getExternalOption', 'decodeExternalOption', 'setSignInMethod', 'login', 'find', 'setLastLogin']);
-    eval('namespace ' . __NAMESPACE__ . ';
+    eval('namespace ' . __NAMESPACE__ . '; use \stdClass;
         #[\\AllowDynamicProperties]
         class User {
             private $id, $user, $password, $email, $name, $isAdmin, $canStream, $canUpload, $canCreateMeet,

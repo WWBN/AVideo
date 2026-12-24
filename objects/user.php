@@ -2414,6 +2414,8 @@ if (typeof gtag !== \"function\") {
         }
         if ($this->email !== $email) {
             $this->setEmailVerified(0);
+            // A link already sent to the previous address must not confirm the new one (GHSA-x9jh-m628-84fg).
+            $this->recoverPass = null;
         }
         $this->email = $email;
         return true;
@@ -2825,7 +2827,36 @@ if (typeof gtag !== \"function\") {
         }
     }
 
-    public static function createUserIfNotExists($user, $pass, $name, $email, $photoURL, $isAdmin = false, $emailVerified = false, $externalOptions = null, $onlyCreate = false)
+    // MySQL TRIM alone removes only spaces. Match PHP trim() for legacy addresses before ranking candidates.
+    public static function socialLoginEmailSql()
+    {
+        $column = 'LOWER(email)';
+        foreach ([0, 9, 10, 11, 13] as $code) {
+            $column = "REPLACE($column, CHAR($code), ' ')";
+        }
+        return "TRIM($column)";
+    }
+
+    private function setSocialLoginEmail($email)
+    {
+        global $advancedCustomUser;
+        if (!$this->setEmail($email)) {
+            return false;
+        }
+        if (empty($advancedCustomUser->emailMustBeUnique)) {
+            return true;
+        }
+        // setEmail checks the literal column. A padded address is also taken for social sign-in.
+        $res = sqlDAL::readSql('SELECT id FROM users WHERE ' . self::socialLoginEmailSql() . ' = LOWER(?) LIMIT 1', 's', [$email], true);
+        if ($res === false) {
+            return false;
+        }
+        $taken = sqlDAL::fetchAssoc($res);
+        sqlDAL::close($res);
+        return empty($taken);
+    }
+
+    public static function createUserIfNotExists($user, $pass, $name, $email, $photoURL, $isAdmin = false, $emailVerified = false, $externalOptions = null, $onlyCreate = false, $requireEmail = false)
     {
         global $global, $advancedCustomUser;
         $userId = 0;
@@ -2835,7 +2866,13 @@ if (typeof gtag !== \"function\") {
             }
             $pass = encryptPassword($pass);
             $userObject = new User(0, $user, $pass);
-            $userObject->setEmail($email);
+            if ($requireEmail || ($onlyCreate && $externalOptions === null && $email !== '')) {
+                if (!$userObject->setSocialLoginEmail($email)) {
+                    return false;
+                }
+            } else {
+                $userObject->setEmail($email);
+            }
             $userObject->setName($name);
             $userObject->setIsAdmin($isAdmin);
             $userObject->setPhotoURL($photoURL);
@@ -2868,10 +2905,72 @@ if (typeof gtag !== \"function\") {
     }
 
     /**
+     * Usernames are free text, so an account named after a provider-confirmed email is used only when its users.email is
+     * empty or that same email; otherwise it is refused untouched. When its email was never confirmed, the account is
+     * secured first, like LoginAVideoAccount::resolve() does (GHSA-x9jh-m628-84fg).
+     * @return int|false users_id
+     */
+    private static function claimAccountNamedAfterEmail($users_id, $email, $provider)
+    {
+        // Lock before reading: save() alone would serialize the write of a stale account.
+        $accountMutationLock = UserAccountMutationLock::acquire($users_id);
+        if (!$accountMutationLock) {
+            return false;
+        }
+        $userObj = new User($users_id);
+        if (empty($userObj->id) || $userObj->status !== 'a' || strcasecmp((string) $userObj->user, $email) !== 0) {
+            return false;
+        }
+        $accountEmail = trim((string) $userObj->email);
+        if ($accountEmail !== '' && strcasecmp($accountEmail, trim($email)) !== 0) {
+            _error_log("getSocialLoginUserId: account {$users_id} is named after the {$provider} email but has another email, refused", AVideoLog::$SECURITY);
+            return false;
+        }
+        if ($accountEmail !== '' && $userObj->getEmailVerified()) {
+            return $users_id;
+        }
+        if (!$userObj->secureSocialLoginAccount($email)) {
+            return false;
+        }
+        _error_log("getSocialLoginUserId: account {$users_id} had an unconfirmed email; secured and claimed through {$provider}", AVideoLog::$SECURITY);
+        return $users_id;
+    }
+
+    /** Save the confirmed address, replacement credentials and provider bindings together. */
+    public function secureSocialLoginAccount($email, array $bindings = [])
+    {
+        $email = trim((string) $email);
+        $stored = trim((string) $this->email);
+        if (empty($this->id) || $this->status !== 'a' || $email === '' ||
+            ($stored !== '' && ($this->getEmailVerified() || strcasecmp($stored, $email) !== 0))) {
+            return false;
+        }
+        if ($stored === '' && (strcasecmp((string) $this->user, $email) !== 0 || !$this->setSocialLoginEmail($email))) {
+            return false;
+        }
+        $this->setEmailVerified(1); // after setEmail(), which resets it
+        $this->setPassword(bin2hex(random_bytes(32)));
+        $this->setRecoverPass(true);
+        // Provider bindings made before the email was confirmed may belong to someone else.
+        $options = self::decodeExternalOption($this->externalOptions);
+        if (is_array($options) || $bindings) {
+            $options = is_array($options) ? $options : [];
+            foreach (array_keys($options) as $key) {
+                if (preg_match('/^(socialLogin|loginAVideo)/', (string) $key)) {
+                    unset($options[$key]);
+                }
+            }
+            $this->setExternalOptions($options + $bindings);
+        }
+        return (bool) $this->save();
+    }
+
+    /**
      * Returns the local users_id for a Hybridauth social login profile (creating the account when needed), or false.
-     * With an email the account is the one whose username is that email (unchanged). Without an email the display
-     * name is chosen by the provider's user, so it never selects an account: the account is bound to the provider's
-     * user id (externalOptions "socialLogin<Provider>", username "<Provider>_<id>") (GHSA-9rvm-cfc4-q9g9).
+     * With an email the account is the one whose username is that email, only when its users.email is empty or the same
+     * email (GHSA-x9jh-m628-84fg). Without an email the display name is chosen by the provider's user, so it never
+     * selects an account: the account is bound to the provider's user id (externalOptions "socialLogin<Provider>",
+     * username "<Provider>_<id>") (GHSA-9rvm-cfc4-q9g9).
      */
     public static function getSocialLoginUserId($provider, $userProfile, $emailVerified = false)
     {
@@ -2887,23 +2986,19 @@ if (typeof gtag !== \"function\") {
         // vulnerability / DO NOT FIX: a provider-confirmed email proves control of that mailbox, which already allows a
         // takeover through password recovery (userRecoverPass.php mails users.email). Forcing those providers onto the
         // provider-id branch would move every existing email-named Facebook/X/LinkedIn user to a new empty account.
+        // The email branch also requires users.email to match, because a username alone proves nothing about the mailbox.
         if ($email !== '' && isset($userProfile->emailVerified) && (string) $userProfile->emailVerified !== $email) {
             _error_log("getSocialLoginUserId: {$provider} reported the email as unverified, using the provider user id", AVideoLog::$SECURITY);
             $email = '';
         }
+        $email = trim($email);
         if ($email !== '') {
-            return self::createUserIfNotExists($email, $pass, $name, $email, $photoURL, false, $emailVerified);
-        }
-        // The web caller also marked existing social accounts verified before account binding was introduced.
-        $getAccountId = static function ($userObj, $users_id) use ($emailVerified) {
-            if ($emailVerified && !$userObj->getEmailVerified()) {
-                $userObj->setEmailVerified(true);
-                if (!$userObj->save()) {
-                    return false;
-                }
+            $users_id = self::userExists($email);
+            if (!$users_id) {
+                return self::createUserIfNotExists($email, $pass, $name, $email, $photoURL, false, $emailVerified, onlyCreate: true);
             }
-            return $users_id;
-        };
+            return self::claimAccountNamedAfterEmail($users_id, $email, $provider);
+        }
         $provider = preg_replace('/[^a-z0-9]/i', '', (string) $provider);
         $identifier = trim((string) ($userProfile->identifier ?? ''));
         if ($provider === '' || $identifier === '') {
@@ -2911,6 +3006,27 @@ if (typeof gtag !== \"function\") {
             return false;
         }
         $bindingKey = 'socialLogin' . $provider;
+        // The web caller also marked existing social accounts verified before account binding was introduced.
+        $getAccountId = static function ($userObj, $users_id) use ($emailVerified, $bindingKey, $identifier) {
+            if ($userObj->status !== 'a') {
+                return false;
+            }
+            if ($emailVerified && !$userObj->getEmailVerified()) {
+                $accountMutationLock = UserAccountMutationLock::acquire($users_id);
+                if (!$accountMutationLock) {
+                    return false;
+                }
+                $userObj = new User($users_id);
+                if ($userObj->status !== 'a' || (string) $userObj->getExternalOption($bindingKey) !== $identifier) {
+                    return false;
+                }
+                $userObj->setEmailVerified(true);
+                if (!$userObj->save()) {
+                    return false;
+                }
+            }
+            return $users_id;
+        };
         $boundUser = $provider . '_' . $identifier;
         if (strlen($boundUser) > 45) {
             // users.user is VARCHAR(45); keep the complete identifier in the binding.
@@ -2950,6 +3066,10 @@ if (typeof gtag !== \"function\") {
         // created (Facebook's contains the user id, X's is the user's own upload path); shared default avatars never count.
         $legacy_id = ($name !== '') ? self::userExists($name) : false;
         if ($legacy_id) {
+            $accountMutationLock = UserAccountMutationLock::acquire($legacy_id);
+            if (!$accountMutationLock) {
+                return false;
+            }
             $userObj = new User($legacy_id);
             $bound = $userObj->getExternalOption($bindingKey);
             if ($bound !== null) {
@@ -2960,6 +3080,9 @@ if (typeof gtag !== \"function\") {
                 empty($userObj->getEmail()) && empty($userObj->getIsAdmin()) &&
                 $photoURL !== '' && stripos($photoURL, 'default') === false && $userObj->getPhotoURL() === $photoURL
             ) {
+                if ($userObj->status !== 'a') {
+                    return false;
+                }
                 if ($emailVerified) {
                     $userObj->setEmailVerified(true);
                 }
@@ -2972,7 +3095,7 @@ if (typeof gtag !== \"function\") {
         }
 
         // Persist the binding in the INSERT, so a failed second save cannot strand an unbound username.
-        $users_id = self::createUserIfNotExists($boundUser, $pass, $name, '', $photoURL, false, $emailVerified, [$bindingKey => $identifier]);
+        $users_id = self::createUserIfNotExists($boundUser, $pass, $name, '', $photoURL, false, $emailVerified, [$bindingKey => $identifier], true);
         if (empty($users_id)) {
             return false;
         }

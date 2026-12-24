@@ -10,6 +10,9 @@ interface LoginAVideoUserStoreInterface
     /** users_id whose externalOptions[$key] === $value (decoded and compared, not just matched), or 0. */
     public function findIdByBinding($key, $value);
 
+    /** Hold the guard through reads and writes. Refuse a missing account or a binding removed while waiting. */
+    public function lockAccount($users_id, $key = null, $value = null);
+
     /** @return array|null */
     public function getUser($users_id);
 
@@ -31,9 +34,9 @@ interface LoginAVideoUserStoreInterface
 
     /**
      * The email of this account was never confirmed and its real owner just proved it: mark it verified, replace the
-     * password with a random one and revoke the account's other logins.
+     * password and old provider bindings, and save the confirmed email and new binding in the same write.
      */
-    public function secureUnverifiedAccount($users_id);
+    public function secureUnverifiedAccount($users_id, $email = null, array $bindings = []);
 
     /** Sets only the fields that are empty on the account: name, first_name, last_name, email, photo. */
     public function fillEmptyProfile($users_id, array $profile);

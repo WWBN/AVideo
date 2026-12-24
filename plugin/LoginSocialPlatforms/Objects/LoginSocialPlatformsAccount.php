@@ -8,9 +8,11 @@ require_once __DIR__ . '/LoginSocialPlatformsUserStoreInterface.php';
  *
  *  1. Existing binding: externalOptions["loginAVideo<Provider>"] = provider_user_id. The prefix differs from
  *     "socialLogin<Provider>" because Facebook, Apple and Microsoft give each app its own user ids.
- *  2. Verified email: the account whose username is the email, else the one whose users.email is the email. With
- *     several, the username match wins, then the only one with emailVerified = 1; still tied: refused.
- *  3. That account had emailVerified = 0: its email never proved anything, so the account is secured (verified,
+ *  2. Verified email: prefer a matching username, unless its email is empty and a verified address matches.
+ *     Without a preferred username, use the only verified match; refuse a tie.
+ *     A username match whose users.email is a different address is ignored; if no other account matches, the login is
+ *     refused (GHSA-x9jh-m628-84fg).
+ *  3. That account had emailVerified = 0 or no email: its email never proved anything, so the account is secured (verified,
  *     random password, other logins revoked, other provider bindings removed) before the real owner gets in.
  *  4. No verified email: never matched by email; found or created only by the provider binding.
  *  5. Admin accounts are refused unless $global['loginAVideoAllowAdmins'] is true.
@@ -78,7 +80,8 @@ class LoginAVideoAccount
         // 1. Existing binding.
         $users_id = (int) $this->store->findIdByBinding($key, $providerUserId);
         if ($users_id) {
-            $user = $this->loadUsable($users_id);
+            $accountMutationLock = $this->lockAccount($users_id, $key, $providerUserId);
+            $this->loadUsable($users_id);
             $this->store->fillEmptyProfile($users_id, $this->profile($identity, $emailVerified));
             return ['users_id' => $users_id, 'created' => false, 'linked' => 'binding'];
         }
@@ -88,14 +91,19 @@ class LoginAVideoAccount
             $user = $this->chooseByEmail($email);
             if ($user !== null) {
                 $users_id = (int) $user['id'];
+                $accountMutationLock = $this->lockAccount($users_id);
                 $user = $this->loadUsable($users_id);
-                if (empty($user['emailVerified'])) {
-                    if (!$this->store->removeBindings($users_id, [self::BINDING_PREFIX, 'socialLogin'], $key) || !$this->store->secureUnverifiedAccount($users_id)) {
+                // The account may have changed since findByEmail(). Check the fresh row before any write.
+                $stored = trim((string) ($user['email'] ?? ''));
+                if (strcasecmp($stored !== '' ? $stored : (string) $user['user'], $email) !== 0) {
+                    throw new LoginAVideoException('username_email_mismatch', $this->t('Login failed, please try again'));
+                }
+                if (empty($user['emailVerified']) || $stored === '') {
+                    if (!$this->store->secureUnverifiedAccount($users_id, $email, [$key => $providerUserId])) {
                         throw new LoginAVideoException('secure_failed', $this->t('Login failed, please try again'));
                     }
                     $this->security("account {$users_id} had an unconfirmed email; secured and claimed through {$provider}");
-                }
-                if (!$this->store->addBinding($users_id, $key, $providerUserId)) {
+                } elseif (!$this->store->addBinding($users_id, $key, $providerUserId)) {
                     throw new LoginAVideoException('bind_failed', $this->t('Login failed, please try again'));
                 }
                 $this->store->fillEmptyProfile($users_id, $this->profile($identity, true));
@@ -130,9 +138,23 @@ class LoginAVideoAccount
         $rows = [];
         foreach ((array) $this->store->findByEmail($email) as $row) {
             if (is_array($row) && !empty($row['id'])
-                && (strcasecmp((string) ($row['user'] ?? ''), $email) === 0 || strcasecmp((string) ($row['email'] ?? ''), $email) === 0)) {
+                && (strcasecmp((string) ($row['user'] ?? ''), $email) === 0 || strcasecmp(trim((string) ($row['email'] ?? '')), $email) === 0)) {
                 $rows[(int) $row['id']] = $row;
             }
+        }
+        $mismatch = false;
+        foreach ($rows as $id => $row) {
+            // Usernames are free text: one equal to the email does not prove that the account belongs to its owner, and it
+            // must not block the account that has the email.
+            $rowEmail = trim((string) ($row['email'] ?? ''));
+            if (strcasecmp((string) ($row['user'] ?? ''), $email) === 0 && $rowEmail !== '' && strcasecmp($rowEmail, trim($email)) !== 0) {
+                $this->security("account {$id} is named after a verified email but has another email; account ignored");
+                unset($rows[$id]);
+                $mismatch = true;
+            }
+        }
+        if (!$rows && $mismatch) {
+            throw new LoginAVideoException('username_email_mismatch', $this->t('An account with this username already exists. Please sign in with your username and password'));
         }
         if (count($rows) <= 1) {
             return $rows ? reset($rows) : null;
@@ -140,17 +162,31 @@ class LoginAVideoAccount
         $byUsername = array_filter($rows, function ($row) use ($email) {
             return strcasecmp((string) $row['user'], $email) === 0;
         });
-        if (count($byUsername) === 1) {
-            return reset($byUsername);
-        }
-        $verified = array_filter($byUsername ?: $rows, function ($row) {
-            return !empty($row['emailVerified']);
+        $verified = array_filter($rows, function ($row) {
+            // An empty address is not verified, even when the flag is set.
+            return (int) $row['emailVerified'] === 1 && trim((string) $row['email']) !== '';
         });
+        if (count($byUsername) === 1) {
+            $named = reset($byUsername);
+            if (!$verified || trim((string) $named['email']) !== '') {
+                return $named;
+            }
+        }
         if (count($verified) === 1) {
             return reset($verified);
         }
         $this->security('several accounts share a verified email (' . implode(',', array_keys($rows)) . '); login refused');
         throw new LoginAVideoException('ambiguous_email', $this->t('More than one account uses this email. Please sign in with your username and password'));
+    }
+
+    // Keep the guard local to resolve(). Passing it to loadUsable() can retain it in an exception trace.
+    private function lockAccount($users_id, $key = null, $value = null)
+    {
+        $lock = $this->store->lockAccount($users_id, $key, $value);
+        if (!$lock) {
+            throw new LoginAVideoException('user_unavailable', $this->t('Login failed, please try again'));
+        }
+        return $lock;
     }
 
     /** Refuses admins (unless allowed) and inactive accounts, before any change is made to them. */
