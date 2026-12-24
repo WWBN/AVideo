@@ -21,6 +21,7 @@ $global['webSiteRootURL'] = 'https://example.invalid/';
 function getRowCount() { return 10; }
 function getURL($value) { return $value; }
 function object_to_array($value) { return (array) $value; }
+function getVideoListVisibilityCacheKey() { return 'visibility'; }
 function forbiddenPage($message) { echo json_encode(['denied' => $message]); exit; }
 class AVideoConf {
     function getWebSiteTitle() { return 'Site'; }
@@ -46,6 +47,7 @@ PHP
         $this->write('objects/video.php', <<<'PHP'
 <?php
 class Video {
+    static function getFeedFilterCacheKey() { return 'filters'; }
     static function getVideoLight($id, $refreshCache = false) {
         return ['id' => $id, 'video_password' => $id === 22 ? '1' : ''];
     }

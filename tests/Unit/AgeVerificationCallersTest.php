@@ -31,6 +31,7 @@ class Permissions
     public static function canModerateVideos() { return self::$moderator; }
 }
 class CacheHandler {}
+class Video { public static function getFeedFilterCacheKey() { return 'filters'; } }
 function getRequestUniqueString() { return State::$suffix; }
 function getVideoListVisibilityCacheKey() { return 'visibility'; }
 
@@ -103,7 +104,7 @@ class AgeVerificationCallersTest extends TestCase
     public function testFeedCacheSeparatesAgeAndOwnerWithoutChangingDisabledKeys()
     {
         $name = function () { return $this->outputCacheName('feed/index.php', '$cacheName = "feedCache"', '$rows = ObjectYPT::getCache', 'cacheName'); };
-        $this->assertSame('feedCache' . md5(json_encode([])), $name());
+        $this->assertSame('feedCache' . md5(json_encode([])) . '_visibility_filters', $name());
         State::$enabled = true;
         State::$suffix = '_avrequired';
         $required = $name();

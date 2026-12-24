@@ -113,6 +113,7 @@ eval('namespace ' . __NAMESPACE__ . '; class ViewsCountApi extends API {
     private function startResponseObject($parameters) { return new \\stdClass(); }
     ' . $playlistQueryExtract('plugin/API/API.php', 'public function get_api_videosViewsCount($parameters)') . ' }');
 eval('namespace ' . __NAMESPACE__ . '; class Video {
+    public static function getFeedFilterCacheKey() { return "filters"; }
     public static function getUserGroupsCanSeeSQL() { return ""; }
     public static function getVideo($id)
     {

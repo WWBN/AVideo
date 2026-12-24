@@ -61,15 +61,15 @@ if (!empty($_GET['channelName'])) {
 // rows that are then served to anonymous callers — NOT a vulnerability / DO NOT FIX: the file cache path already
 // includes an admin_/user_/notlogged_ directory (ObjectYPT::getCacheDir()) and the Cache plugin adds loggedType, so
 // anonymous requests never read rows built with admin privileges; scheduled ('h') rows exist only in the admin cache.
+// Those directories do not separate one logged-in user from another, so the key below also varies by viewer
+// (user id and user groups, GHSA-g85h-vrv4-5vfg); anonymous callers still share one entry.
 // If re-reported, see the full triage in the advisory thread instead of re-patching.
 $cacheName = "feedCache" . md5(json_encode($_REQUEST));
 if (AgeVerification::isEnabled()) {
     $cacheName .= AgeVerification::getCacheKeySuffix() . '_u' . User::getId();
 }
-if (!empty($_GET['playlist_id'])) {
-    // Include the viewer and current playlist filter even when age verification is enabled.
-    $cacheName .= '_' . getVideoListVisibilityCacheKey();
-}
+// The rows depend on the viewer (user groups, own unlisted videos) and on the current playlist_id filter.
+$cacheName .= '_' . getVideoListVisibilityCacheKey() . '_' . Video::getFeedFilterCacheKey();
 $rows = ObjectYPT::getCache($cacheName, 0);
 $feedRowsFromCache = !empty($rows);
 if (empty($rows)) {
@@ -93,8 +93,8 @@ if (empty($rows)) {
 } else {
     $rows = object_to_array($rows);
 }
-// Feeds carry direct media URLs and their outputs are cached for every viewer, so a title
-// that requires a mandatory playback group or a video password is left out for everyone.
+// Feeds carry direct media URLs, so leave out titles that require a mandatory playback group
+// or a video password for everyone.
 if (is_array($rows)) {
     foreach ($rows as $feedRowKey => $feedRow) {
         if ($feedRowsFromCache) {
@@ -133,7 +133,8 @@ if (empty($description)) {
 }
 // Output caches (including Roku movies) must match the filtered catalog, and must not
 // reuse entries generated before password/playback restrictions were applied.
-$feedCacheSuffix = json_encode($_REQUEST) . ':filtered:' . md5(json_encode(array_column((array) $rows, 'id')));
+// Equal IDs can still produce different content, e.g. age-marked MRSS posters.
+$feedCacheSuffix = md5($cacheName) . ':filtered:' . md5(json_encode(array_column((array) $rows, 'id')));
 //var_dump($title, $cacheName, $_REQUEST);exit;
 if (!empty($_REQUEST['roku'])) {
     include $global['systemRootPath'] . 'feed/roku.json.php';

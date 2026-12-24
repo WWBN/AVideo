@@ -7420,6 +7420,14 @@ if (!class_exists('Video')) {
             return ['evideo' => $evideo, 'video' => $video];
         }
 
+        // Additional getAllVideos("viewable") filters not represented by the group SQL.
+        // Moderators and Videos Admins both skip that SQL, but only the latter see all unlisted rows.
+        public static function getFeedFilterCacheKey()
+        {
+            return md5(serialize([User::isAdmin(), Permissions::canAdminVideos(),
+                $_SESSION['type'] ?? '', self::getBlockedUsersIdsArray()]));
+        }
+
         private static function getBlockedUsersIdsArray($users_id = 0)
         {
             if (empty($users_id)) {
