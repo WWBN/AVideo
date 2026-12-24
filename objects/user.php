@@ -2892,11 +2892,18 @@ if (typeof gtag !== \"function\") {
             if ($onlyCreate) {
                 return false;
             }
+            // Lock before loading: save() writes the whole row and could undo a concurrent email edit.
+            $accountMutationLock = UserAccountMutationLock::acquire($userId);
+            if (!$accountMutationLock) {
+                return $userId; // As with a failed save, keep the existing account without updating it.
+            }
             $userObj = new User($userId);
             //$userObj->setEmail($email);
             //$userObj->setName($name);
             //$userObj->setPhotoURL($photoURL);
-            if ($emailVerified) {
+            // The caller vouches only for the address it sent, not for another one typed later in the profile.
+            $accountEmail = trim((string) $userObj->email);
+            if ($emailVerified && ($accountEmail === '' || strcasecmp($accountEmail, trim((string) $email)) === 0)) {
                 $userObj->setEmailVerified(1);
             }
             $userObj->save();
@@ -3006,7 +3013,8 @@ if (typeof gtag !== \"function\") {
             return false;
         }
         $bindingKey = 'socialLogin' . $provider;
-        // The web caller also marked existing social accounts verified before account binding was introduced.
+        // The web caller also marked existing social accounts verified before account binding was introduced. That is kept
+        // only for accounts with no email: the provider confirmed nothing about an address typed later in the profile.
         $getAccountId = static function ($userObj, $users_id) use ($emailVerified, $bindingKey, $identifier) {
             if ($userObj->status !== 'a') {
                 return false;
@@ -3019,6 +3027,9 @@ if (typeof gtag !== \"function\") {
                 $userObj = new User($users_id);
                 if ($userObj->status !== 'a' || (string) $userObj->getExternalOption($bindingKey) !== $identifier) {
                     return false;
+                }
+                if (trim((string) $userObj->email) !== '') {
+                    return $users_id;
                 }
                 $userObj->setEmailVerified(true);
                 if (!$userObj->save()) {

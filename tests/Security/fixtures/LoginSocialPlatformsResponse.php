@@ -37,6 +37,31 @@ class User
 
 $global['webSiteRootURL'] = 'https://site.example/AVideo/';
 $scenario = $argv[1];
+if (in_array($scenario, ['social-required', 'social-optional', 'social-empty'], true)) {
+    require_once dirname(__DIR__, 3) . '/objects/SessionSignIn.php';
+    $_GET = ['type' => 'Twitter'];
+    $_SERVER['HTTP_USER_AGENT'] = 'social-login-fixture';
+    $_SESSION = $_COOKIE = $_REQUEST = [];
+    $advancedCustomUser = (object) ['unverifiedEmailsCanNOTLogin' => $scenario !== 'social-optional'];
+    $advancedCustom = new \stdClass();
+    $userProfile = (object) ['identifier' => '42', 'displayName' => 'Alice'];
+    \Tests\Security\SocialLoginFixtures\UserStore::$rows[1] = [
+        'id' => 1, 'user' => 'Twitter_42', 'status' => 'a', 'password' => str_repeat('a', 32),
+        'email' => $scenario === 'social-empty' ? '' : 'typed@example.net',
+        'emailVerified' => 0, 'externalOptions' => ['socialLoginTwitter' => '42'],
+    ];
+    $adapter = new class {
+        public function disconnect() {}
+    };
+    // Run the web callback from account selection up to the normal redirect or popup close.
+    $source = file_get_contents(dirname(__DIR__, 3) . '/objects/login.json.php');
+    $start = strpos($source, '$users_id = User::getSocialLoginUserId(');
+    $end = strpos($source, 'if (!empty($_SESSION[\'redirectUri\']))', $start);
+    eval('namespace ' . __NAMESPACE__ . '; use \Tests\Security\SocialLoginFixtures\User; use \SessionSignIn; use \Exception; ' . substr($source, $start, $end - $start));
+    $row = \Tests\Security\SocialLoginFixtures\UserStore::$rows[1];
+    echo (($_SESSION['user']['id'] ?? null) === 1 && isset($row['lastLogin'])) ? 'signed in' : 'silent redirect';
+    exit;
+}
 if (in_array($scenario, ['timeout', 'malformed', 'empty'], true)) {
     $_GET = ['provider' => 'google'];
     \ObjectYPT::$response = ['timeout' => false, 'malformed' => '<html>', 'empty' => '{"providers":[]}'][$scenario];

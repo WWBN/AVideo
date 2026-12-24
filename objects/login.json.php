@@ -138,8 +138,14 @@ if (!empty($_GET['type'])) {
         }
         $userObject = new User($users_id);
         $userObject->setSignInMethod(SessionSignIn::fromProfile($_GET['type'], $userProfile));
-        $userObject->login(true);
+        $status = $userObject->login(true);
         $adapter->disconnect();
+        if ($status === User::USER_NOT_VERIFIED) {
+            // Show the verification instructions even in the login popup, which otherwise closes below.
+            $message = __('Please verify your email address');
+            header('Location: ' . $global['webSiteRootURL'] . 'user?error=' . urlencode($message));
+            exit;
+        }
 
         if (!empty($_SESSION['redirectUri'])) {
             _session_start();
