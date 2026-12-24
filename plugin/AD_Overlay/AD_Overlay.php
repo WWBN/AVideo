@@ -19,12 +19,14 @@ class AD_Overlay extends PluginAbstract
             PluginTags::$ADS,
             PluginTags::$FREE,
             PluginTags::$PLAYER,
+            PluginTags::$DEPRECATED,
         );
     }
 
     public function getDescription()
     {
-        $txt = "Display simple overlays - similar to YouTube's \"Annotations\" feature in appearance - during video playback.";
+        $txt = "<strong class='text-danger'>Deprecated.</strong> For new sites use the ADs plugin (banners on the page) or GoogleAds_IMA (video ads).<br>";
+        $txt .= "Display simple overlays - similar to YouTube's \"Annotations\" feature in appearance - during video playback.";
         $help = "<br><small><a href='https://github.com/WWBN/AVideo/wiki/AD_Overlay-Plugin' target='_blank'><i class='fas fa-question-circle'></i> Help</a></small>";
 
         return $txt . $help;

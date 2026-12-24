@@ -8,6 +8,7 @@ class LoginApple extends PluginAbstract {
         return array(
             PluginTags::$FREE,
             PluginTags::$LOGIN,
+            PluginTags::$DEPRECATED,
         );
     }
     public function getDescription() {
@@ -17,7 +18,8 @@ class LoginApple extends PluginAbstract {
         
         $obj = $this->getLogin();
         $name = $obj->type;
-        $str = "Login with {$name} OAuth Integration";
+        $str = "<strong class='text-danger'>Deprecated.</strong> Use the LoginSocialPlatforms plugin instead: it needs no ID or Key.<br>";
+        $str .= "Login with {$name} OAuth Integration";
         $str .= "<br><a href='{$obj->linkToDevelopersPage}'>Get {$name} ID and Key</a>"
         . "<br>Domains and Subdomains: <strong>". $parse['host']."</strong>"
         . "<br>Return URLs: <strong>{$global['webSiteRootURL']}objects/login.json.php?type=$name</strong>"

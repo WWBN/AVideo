@@ -8,13 +8,15 @@ class LoginTwitter extends PluginAbstract {
         return array(
             PluginTags::$FREE,
             PluginTags::$LOGIN,
+            PluginTags::$DEPRECATED,
         );
     }
     public function getDescription() {
         global $global;
         $obj = $this->getLogin();
         $name = $obj->type;
-        $str = "Login with {$name} OAuth Integration";
+        $str = "<strong class='text-danger'>Deprecated.</strong> For new sites use the LoginSocialPlatforms plugin, which needs no ID or Key. It does not offer Twitter / X.<br>";
+        $str .= "Login with {$name} OAuth Integration";
         $str .= "<br><a href='{$obj->linkToDevelopersPage}'>Get {$name} ID and Key</a>"
         . "<br>Valid OAuth redirect URIs: <strong>{$global['webSiteRootURL']}objects/login.json.php</strong>"
         . "<br>For mobile a Valid OAuth redirect URIs: <strong>{$global['webSiteRootURL']}plugin/MobileManager/oauth2.php</strong>";
