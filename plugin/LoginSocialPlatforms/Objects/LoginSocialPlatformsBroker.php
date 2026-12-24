@@ -20,7 +20,12 @@ class LoginAVideoBroker
         'discord' => 'Discord',
         'github' => 'GitHub',
         'twitter' => 'Twitter',
+        'tiktok' => 'TikTok',
+        'steam' => 'Steam',
     ];
+
+    // New switches stay off on sites with a customized selection from an older version.
+    const ADDED_PROVIDERS = ['twitter', 'tiktok', 'steam'];
 
     /** The site's own login plugin for a provider; when it is enabled the broker button is hidden. */
     const OWN_PLUGINS = [
@@ -69,9 +74,10 @@ class LoginAVideoBroker
         if ($selected === self::PROVIDER_LABELS) {
             return null;
         }
-        // A customized 1.1 selection never included X, even when all eight switches were off.
-        if (!isset($settings->enableTwitter)) {
-            unset($selected['twitter']);
+        foreach (self::ADDED_PROVIDERS as $id) {
+            if (!isset($settings->{'enable' . self::PROVIDER_LABELS[$id]})) {
+                unset($selected[$id]);
+            }
         }
         return $selected;
     }

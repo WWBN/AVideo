@@ -39,6 +39,8 @@
 }
 
 /* Black brands follow the text color so they stay visible on light and dark themes. */
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="tiktok"],
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="steam"],
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="twitter"],
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"],
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="microsoft"] {
@@ -46,6 +48,8 @@
     background: color-mix(in srgb, currentColor 7%, transparent);
 }
 
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="tiktok"] > i,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="steam"] > i,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="twitter"] > i,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"] > i,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="microsoft"] > i {
@@ -64,7 +68,11 @@
     color: #fff;
 }
 
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="tiktok"]:hover,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="steam"]:hover,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="twitter"]:hover,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="tiktok"]:focus,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="steam"]:focus,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="twitter"]:focus,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"]:hover,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"]:focus,
@@ -75,7 +83,11 @@
     color: inherit;
 }
 
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="tiktok"]:hover > i,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="steam"]:hover > i,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="twitter"]:hover > i,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="tiktok"]:focus > i,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="steam"]:focus > i,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="twitter"]:focus > i,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"]:hover > i,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"]:focus > i,
