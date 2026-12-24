@@ -105,6 +105,9 @@ class LoginSocialPlatformsProvidersTest extends TestCase
             null, // Both requests failed.
             8,
             ['google'],
+            ['linkedin', 'twitter'],
+            ['linkedin'], // X disabled by the administrator.
+            ['linkedin'], // LoginTwitter already supplies the button.
         ], json_decode(implode('', $output), true));
     }
 
@@ -154,7 +157,7 @@ class LoginSocialPlatformsProvidersTest extends TestCase
         $fields = [
             'google' => 'enableGoogle', 'facebook' => 'enableFacebook', 'apple' => 'enableApple',
             'linkedin' => 'enableLinkedIn', 'microsoft' => 'enableMicrosoft', 'twitch' => 'enableTwitch',
-            'discord' => 'enableDiscord', 'github' => 'enableGitHub',
+            'discord' => 'enableDiscord', 'github' => 'enableGitHub', 'twitter' => 'enableTwitter',
         ];
         $settings = (object) array_fill_keys(array_values($fields), false);
         $this->assertSame([], \LoginAVideoBroker::selectedProviders($settings));
@@ -178,6 +181,41 @@ class LoginSocialPlatformsProvidersTest extends TestCase
         $this->assertFalse(\LoginAVideoBroker::allowsProvider('apple', $selected));
         $this->assertTrue(\LoginAVideoBroker::allowsProvider('github', $selected));
         $this->assertTrue(\LoginAVideoBroker::allowsProvider('discord', $selected));
+        $this->assertFalse(\LoginAVideoBroker::allowsProvider('twitter', $selected));
+    }
+
+    public function testUpgradingPreservesExistingSelectionsBeforeDefaultsAreMerged()
+    {
+        require_once dirname(__DIR__) . '/fixtures/social-login-user.php';
+        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginSocialPlatformsBroker.php';
+        $methods = \Tests\Security\SocialLoginFixtures\extractProductionMethods(
+            'plugin/LoginSocialPlatforms/LoginSocialPlatforms.php', ['getEmptyDataObject', 'getUUID']
+        );
+        eval('namespace Tests\\Security\\ProviderDefaults; use \\LoginAVideoBroker; use \\stdClass;
+            class Settings {
+                public static $stored;
+                public $labels = [];
+                public static function getObjectDataFromDatabase($uuid) { return self::$stored; }
+                public function addDataObjectHelper($field, $label) { $this->labels[$field] = $label; }
+            ' . $methods . '}');
+        $plugin = new \Tests\Security\ProviderDefaults\Settings();
+        $plugin::$stored = [];
+        $this->assertNull(\LoginAVideoBroker::selectedProviders($plugin->getEmptyDataObject()));
+        $this->assertSame('X (Twitter)', $plugin->labels['enableTwitter']);
+        $legacy = (array) $plugin->getEmptyDataObject();
+        unset($legacy['enableTwitter']);
+        $plugin::$stored = (object) $legacy;
+        $this->assertTrue($plugin->getEmptyDataObject()->enableTwitter);
+        $legacy = array_fill_keys(array_keys($legacy), false);
+        foreach ([[], ['linkedin'], ['linkedin', 'twitter'], ['twitter']] as $expected) {
+            $settings = $legacy;
+            foreach ($expected as $id) {
+                $settings['enable' . \LoginAVideoBroker::PROVIDER_LABELS[$id]] = true;
+            }
+            $plugin::$stored = (object) $settings;
+            $merged = (object) array_merge((array) $plugin->getEmptyDataObject(), $settings);
+            $this->assertSame($expected, array_keys(\LoginAVideoBroker::selectedProviders($merged)));
+        }
     }
 
     /**

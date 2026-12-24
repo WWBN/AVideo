@@ -19,6 +19,7 @@ class LoginAVideoBroker
         'twitch' => 'Twitch',
         'discord' => 'Discord',
         'github' => 'GitHub',
+        'twitter' => 'Twitter',
     ];
 
     /** The site's own login plugin for a provider; when it is enabled the broker button is hidden. */
@@ -65,7 +66,14 @@ class LoginAVideoBroker
                 $selected[$id] = $label;
             }
         }
-        return $selected === self::PROVIDER_LABELS ? null : $selected;
+        if ($selected === self::PROVIDER_LABELS) {
+            return null;
+        }
+        // A customized 1.1 selection never included X, even when all eight switches were off.
+        if (!isset($settings->enableTwitter)) {
+            unset($selected['twitter']);
+        }
+        return $selected;
     }
 
     /** The same local choice applies to the button list, the start URL and an in-flight callback. */

@@ -38,13 +38,15 @@
     color: var(--loginavideo-color, currentColor);
 }
 
-/* Black brands (Apple, Microsoft) follow the text color, so they stay visible on light and dark themes. */
+/* Black brands follow the text color so they stay visible on light and dark themes. */
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="twitter"],
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"],
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="microsoft"] {
     border-color: color-mix(in srgb, currentColor 35%, transparent);
     background: color-mix(in srgb, currentColor 7%, transparent);
 }
 
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="twitter"] > i,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"] > i,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="microsoft"] > i {
     color: currentColor;
@@ -62,6 +64,8 @@
     color: #fff;
 }
 
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="twitter"]:hover,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="twitter"]:focus,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"]:hover,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"]:focus,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="microsoft"]:hover,
@@ -71,6 +75,8 @@
     color: inherit;
 }
 
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="twitter"]:hover > i,
+.loginAVideoButtons .btn.loginAVideoButton[data-provider="twitter"]:focus > i,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"]:hover > i,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="apple"]:focus > i,
 .loginAVideoButtons .btn.loginAVideoButton[data-provider="microsoft"]:hover > i,

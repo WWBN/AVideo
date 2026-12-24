@@ -35,7 +35,7 @@ class LoginSocialPlatforms extends PluginAbstract
 
     public function getPluginVersion()
     {
-        return '1.1';
+        return '1.2';
     }
 
     public function getEmptyDataObject()
@@ -44,7 +44,12 @@ class LoginSocialPlatforms extends PluginAbstract
         foreach (LoginAVideoBroker::PROVIDER_LABELS as $label) {
             $field = 'enable' . $label;
             $settings->$field = true;
-            $this->addDataObjectHelper($field, $label);
+            $this->addDataObjectHelper($field, $label === 'Twitter' ? 'X (Twitter)' : $label);
+        }
+        // PluginAbstract merges defaults before the provider filter sees the stored selection.
+        $saved = self::getObjectDataFromDatabase($this->getUUID());
+        if (!isset($saved->enableTwitter)) {
+            $settings->enableTwitter = LoginAVideoBroker::selectedProviders($saved) === null;
         }
         return $settings;
     }
