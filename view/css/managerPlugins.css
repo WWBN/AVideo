@@ -85,6 +85,18 @@
     gap: 6px;
 }
 
+.plugin-manager-group-by {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-weight: normal;
+}
+
+.plugin-manager-group-by .form-control {
+    width: auto;
+}
+
 .plugin-manager-tags-label {
     margin-right: 4px;
 }
@@ -158,6 +170,37 @@
 
 #grid > tbody > tr.plugin-row-deprecated > td:first-child {
     box-shadow: inset 4px 0 0 var(--plugin-manager-deprecated-color);
+}
+
+/* Title of each group ("Group by") */
+#grid > tbody > tr.plugin-group-row > td {
+    padding: 14px 0 4px;
+    border-top: 0;
+    border-bottom: 2px solid var(--plugin-manager-separator-color);
+    background-color: transparent;
+}
+
+#grid > tbody > tr.plugin-group-enabled > td {
+    border-bottom-color: var(--plugin-manager-enabled-color);
+}
+
+#grid > tbody > tr.plugin-group-deprecated > td {
+    border-bottom-color: var(--plugin-manager-deprecated-color);
+}
+
+.plugin-group-toggle,
+.plugin-group-toggle:hover,
+.plugin-group-toggle:focus,
+.plugin-group-toggle[disabled] {
+    color: inherit;
+    font-size: 16px;
+    font-weight: bold;
+    text-decoration: none;
+    opacity: 1;
+}
+
+.plugin-group-toggle > .fas {
+    width: 16px;
 }
 
 .plugin-item-deprecated {

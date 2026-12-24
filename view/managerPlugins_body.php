@@ -72,6 +72,14 @@ usort($pluginTagsList, function ($a, $b) {
                         </div>
                         <div class="plugin-manager-filter-tools">
                             <button type="button" class="btn btn-default btn-sm" data-toggle="collapse" data-target="#pluginCategoryFilters" aria-expanded="false" aria-controls="pluginCategoryFilters"><i class="fas fa-tags"></i> <?php echo __('Categories'); ?> <i class="fas fa-angle-down"></i></button>
+                            <label class="plugin-manager-group-by" for="pluginGroupBy"><i class="fas fa-layer-group" aria-hidden="true"></i> <?php echo __('Group by'); ?>
+                                <select class="form-control input-sm" id="pluginGroupBy">
+                                    <option value="status"><?php echo __('Status'); ?></option>
+                                    <option value="category"><?php echo __('Category'); ?></option>
+                                    <option value="type"><?php echo __('Free'); ?> / <?php echo __('Premium'); ?></option>
+                                    <option value="none"><?php echo __('No groups'); ?></option>
+                                </select>
+                            </label>
                             <button type="button" class="btn btn-link btn-sm hidden" id="pluginFiltersClear"><i class="fas fa-times"></i> <?php echo __('Clear filters'); ?></button>
                             <span class="plugin-manager-summary text-muted" id="PluginTagsTotal" aria-live="polite"></span>
                         </div>
@@ -97,6 +105,7 @@ usort($pluginTagsList, function ($a, $b) {
                                     <th class="plugin-col-name"><?php echo __("Plugin"); ?></th>
                                     <th class="plugin-col-modified hidden-sm hidden-xs"><?php echo __("Modified"); ?></th>
                                     <th class="plugin-col-actions"><?php echo __('Actions'); ?></th>
+                                    <th></th>
                                 </tr>
                             </thead>
                         </table>
@@ -243,6 +252,9 @@ usort($pluginTagsList, function ($a, $b) {
         'on' => __('On', true),
         'off' => __('Off', true),
         'alwaysEnabled' => __('Always enabled', true),
+        'enabled' => __('Enabled', true),
+        'disabled' => __('Disabled', true),
+        'other' => __('Other', true),
         'free' => __('Free', true),
         'premium' => __('Premium', true),
         'deprecated' => __('Deprecated', true),
@@ -265,6 +277,28 @@ usort($pluginTagsList, function ($a, $b) {
         'loadError' => __('The plugin list could not be loaded. Please reload the page.', true),
         'switchError' => __('The plugin status could not be changed. Please try again.', true),
     ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+
+    // Translated name of every category, by PluginTags key.
+    var pluginTagNames = <?php echo json_encode(array_map(function ($value) {
+        return __($value[1], true);
+    }, array_column($pluginTagsList, null, 3)), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+
+    // How the list is organized, remembered in this browser: the grouping and the groups the admin closed.
+    var pluginGroupModes = ['status', 'category', 'type', 'none'];
+    var pluginGrouping = { by: 'status', closed: {} };
+    try {
+        var savedPluginGrouping = JSON.parse(localStorage.getItem('pluginManagerGrouping')) || {};
+        if (pluginGroupModes.indexOf(savedPluginGrouping.by) !== -1) {
+            pluginGrouping.by = savedPluginGrouping.by;
+        }
+        if ($.isPlainObject(savedPluginGrouping.closed)) {
+            pluginGrouping.closed = savedPluginGrouping.closed;
+        }
+    } catch (e) {
+        // storage blocked or invalid: keep the default
+    }
+    // uuid of a plugin just switched on or off: its row moves, so it is brought back into view after the reload
+    var pluginSwitchedUuid = '';
 
     // Current filters of the plugin list: free text, one status and every selected category (all must match).
     var pluginFilters = {
@@ -415,9 +449,89 @@ usort($pluginTagsList, function ($a, $b) {
         return true;
     }
 
-    // tbody-only data rows: excludes the thead row and any DataTables "no data available" placeholder row
+    // Group of a row: its key and title. Deprecated plugins have their own group in every mode, even while enabled.
+    function pluginRowGroup(row, by) {
+        if (row.isDeprecated) {
+            return { key: 'deprecated', title: pluginManagerText.deprecated };
+        }
+        if (by === 'status') {
+            return row.enabled ? { key: 'enabled', title: pluginManagerText.enabled } : { key: 'disabled', title: pluginManagerText.disabled };
+        }
+        if (by === 'type') {
+            return row.isCorePlugin ? { key: 'free', title: pluginManagerText.free } : { key: 'premium', title: pluginManagerText.premium };
+        }
+        if (by === 'category') {
+            // a plugin may have several categories: the first subject it declares is the main one
+            var main = pluginRowTags(row).filter(function(tag) {
+                return ['FREE', 'PREMIUM', 'DEPRECATED', 'RECOMMENDED', 'UNDERDEVELOPMENT'].indexOf(tag[3]) === -1;
+            })[0];
+            return main ? { key: 'tag' + main[3], title: pluginTagNames[main[3]] || main[1] } : { key: 'other', title: pluginManagerText.other };
+        }
+        return { key: 'all', title: '' };
+    }
+
+    // Position of every row before the column chosen by the admin: groups in order (deprecated last) and, inside a
+    // group, enabled plugins first. Without groups only the deprecated ones are moved, to the end.
+    function pluginGroupPositions(rows, by) {
+        var titles = {};
+        rows.forEach(function(row) {
+            var group = pluginRowGroup(row, by);
+            titles[group.key] = group.title;
+        });
+        var last = ['other', 'deprecated'];
+        var fixed = ['enabled', 'disabled', 'free', 'premium', 'all'];
+        var keys = Object.keys(titles).sort(function(a, b) {
+            return (last.indexOf(a) - last.indexOf(b)) || (fixed.indexOf(a) - fixed.indexOf(b)) || titles[a].localeCompare(titles[b]);
+        });
+        return rows.map(function(row) {
+            return keys.indexOf(pluginRowGroup(row, by).key) * 2 + (by === 'none' || row.enabled ? 0 : 1);
+        });
+    }
+
+    function savePluginGrouping() {
+        try {
+            localStorage.setItem('pluginManagerGrouping', JSON.stringify(pluginGrouping));
+        } catch (e) {
+            // storage blocked: the choice lasts until the page is reloaded
+        }
+    }
+
+    // Title row above each group. Closed groups are ignored while filtering, so no match stays hidden.
+    function updatePluginGroupHeaders(filtering) {
+        $('#grid tbody tr.plugin-group-row').remove();
+        if (pluginGrouping.by === 'none') {
+            return;
+        }
+        var table = $('#grid').DataTable();
+        var columns = $('#grid thead th:visible').length || 4;
+        var groups = {};
+        table.rows({ order: 'applied' }).every(function() {
+            var $row = $(this.node());
+            if ($row.hasClass('hidden')) {
+                return;
+            }
+            var group = pluginRowGroup(this.data(), pluginGrouping.by);
+            var id = pluginGrouping.by + ':' + group.key;
+            var closed = !filtering && !!pluginGrouping.closed[id];
+            if (!groups[id]) {
+                groups[id] = { count: 0, header: $('<tr class="plugin-group-row"><td><button type="button" class="btn btn-link plugin-group-toggle"><i class="fas" aria-hidden="true"></i> <span class="plugin-group-title"></span> <span class="badge"></span></button></td></tr>') };
+                groups[id].header.addClass('plugin-group-' + group.key).children('td').attr('colspan', columns);
+                groups[id].header.find('.plugin-group-title').text(group.title);
+                groups[id].header.find('button').attr({ 'data-group': id, 'aria-expanded': closed ? 'false' : 'true' }).prop('disabled', filtering);
+                groups[id].header.find('i').addClass(closed ? 'fa-chevron-right' : 'fa-chevron-down');
+                $row.before(groups[id].header);
+            }
+            groups[id].count++;
+            $row.toggleClass('hidden', closed);
+        });
+        Object.keys(groups).forEach(function(id) {
+            groups[id].header.find('.badge').text(groups[id].count);
+        });
+    }
+
+    // tbody-only data rows: excludes the thead row, the group titles and any DataTables "no data available" placeholder row
     function getGridDataRows() {
-        return $('#grid tbody tr').not(':has(td.dataTables_empty)');
+        return $('#grid tbody tr').not('.plugin-group-row').not(':has(td.dataTables_empty)');
     }
 
     function getPluginGridRows() {
@@ -482,6 +596,7 @@ usort($pluginTagsList, function ($a, $b) {
         $('#pluginFiltersClear').toggleClass('hidden', !filtering);
         $('#pluginEmptyState').toggleClass('hidden', !(total > 0 && visible === 0));
         $('#PluginTagsTotal').text(total ? pluginFormatText(pluginManagerText.showing, [visible, total]) : '');
+        updatePluginGroupHeaders(filtering);
         updatePluginDescriptionToggles();
     }
 
@@ -572,10 +687,32 @@ usort($pluginTagsList, function ($a, $b) {
             togglePluginTagFilter($(this).attr('data-tag'));
         });
         $('#pluginFiltersClear, #pluginEmptyStateClear').on('click', clearPluginFilters);
+        $('#pluginGroupBy').val(pluginGrouping.by).on('change', function() {
+            pluginGrouping.by = $(this).val();
+            savePluginGrouping();
+            $('#grid').DataTable().draw();
+        });
+        $('#grid').on('click', '.plugin-group-toggle', function() {
+            var id = $(this).attr('data-group');
+            if (pluginGrouping.closed[id]) {
+                delete pluginGrouping.closed[id];
+            } else {
+                pluginGrouping.closed[id] = true;
+            }
+            savePluginGrouping();
+            applyPluginFilters();
+            // the title rows were rebuilt: keep the keyboard focus on the same one
+            $('.plugin-group-toggle').filter(function() {
+                return $(this).attr('data-group') === id;
+            }).trigger('focus');
+        });
         var resizeTimeout = null;
         $(window).on('resize', function() {
             clearTimeout(resizeTimeout);
-            resizeTimeout = setTimeout(updatePluginDescriptionToggles, 200);
+            resizeTimeout = setTimeout(function() {
+                $('#grid .plugin-group-row > td').attr('colspan', $('#grid thead th:visible').length || 4);
+                updatePluginDescriptionToggles();
+            }, 200);
         });
     });
 
@@ -963,11 +1100,18 @@ usort($pluginTagsList, function ($a, $b) {
         // and the filters (applyPluginFilters()) show/hide the <tr> elements directly, so every row must stay rendered
         // in the DOM at once (paging: false). The HTML is built only for display: DataTables also renders for
         // sorting/filtering, and the "switch" formatter may enable a required plugin.
+        // hidden column with the position of the row's group; recalculated by DataTables on every sort
+        $.fn.dataTable.ext.order['plugin-group'] = function(settings) {
+            return pluginGroupPositions(settings.aoData.map(function(item) {
+                return item._aData;
+            }), pluginGrouping.by);
+        };
         avideoDataTable("#grid", {
             paging: false,
             dom: 't',
             autoWidth: false,
             order: [[1, 'asc']],
+            orderFixed: { pre: [[4, 'asc']] },
             columns: [
                 {
                     data: 'enabled', className: 'plugin-switch-cell',
@@ -1000,7 +1144,8 @@ usort($pluginTagsList, function ($a, $b) {
                     render: function(data, type, row) {
                         return type === 'display' ? pluginFormatters.commands(null, row) : '';
                     }
-                }
+                },
+                { data: null, visible: false, defaultContent: '', orderDataType: 'plugin-group', type: 'num' }
             ],
             createdRow: function(tr, row) {
                 $(tr).toggleClass('plugin-row-enabled', !!row.enabled).toggleClass('plugin-row-disabled', !row.enabled).toggleClass('plugin-row-deprecated', !!row.isDeprecated);
@@ -1062,6 +1207,7 @@ usort($pluginTagsList, function ($a, $b) {
                             }
                         });
                     } else {
+                        pluginSwitchedUuid = row.uuid;
                         $("#grid").bootgrid('reload');
                     }
                 },
@@ -1145,6 +1291,14 @@ usort($pluginTagsList, function ($a, $b) {
             // otherwise a sort/reload could silently drop the currently active tag filter
             updatePluginFilterCounts();
             applyPluginFilters();
+            if (pluginSwitchedUuid) {
+                var switched = document.getElementById('enable' + pluginSwitchedUuid);
+                pluginSwitchedUuid = '';
+                if (switched && $(switched).is(':visible')) {
+                    $(switched).closest('tr')[0].scrollIntoView({ block: 'center' });
+                    switched.focus({ preventScroll: true });
+                }
+            }
 
             if ($(".command-edit[data-pname=WWBNIndex]").length > 0) {
                 $(".command-edit[data-pname=WWBNIndex]").remove();
