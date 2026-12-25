@@ -1,5 +1,10 @@
 <?php
 
+require_once __DIR__ . '/YPTSocketCodeWatcher.php';
+$codeWatcher = new YPTSocketCodeWatcher(dirname(__DIR__, 2) . '/');
+$retireDeadline = null;
+$parentRespawns = false;
+
 require_once dirname(__FILE__) . '/../../videos/configuration.php';
 require_once $global['systemRootPath'] . 'plugin/YPTSocket/functions.php';
 
@@ -25,13 +30,67 @@ if (empty($SystemAPIs)) {
     $SystemPluginsAPIs = $SystemAPIs['plugins'];
 }
 while (true) {
-    // Lê a linha do STDIN (bloqueia até que algo chegue)
-    $input = fgets($stdin);
+    $readLength = null;
+    // Check after every reply, including errors, before blocking for another request.
+    if ($parentRespawns && ($retireDeadline !== null || $codeWatcher->hasChanged())) {
+        // PHPWorker.js can dispatch the next request immediately. Drain for at most one second.
+        $now = hrtime(true);
+        if ($retireDeadline === null) {
+            // A readable pipe may contain only part of a request. Never block waiting for its newline.
+            if (PHP_OS_FAMILY !== 'Windows' && !stream_set_blocking($stdin, false)) {
+                break;
+            }
+            $retireDeadline = $now + 1000000000;
+            $partialInput = '';
+        }
+        $read = [$stdin];
+        $write = $except = null;
+        // Allow an in-flight line the remaining drain budget, but wait only 50 ms for a new one.
+        $wait = (int) (($retireDeadline - $now) / 1000);
+        if ($partialInput === '') {
+            $wait = min(50000, $wait);
+        }
+        if ($wait <= 0) {
+            break;
+        }
+        if (PHP_OS_FAMILY === 'Windows') {
+            // Windows pipes cannot switch to non-blocking mode. Node may have sent its next
+            // request already. Read at most the buffered or currently available bytes.
+            $until = $now + $wait * 1000;
+            do {
+                $available = stream_get_meta_data($stdin)['unread_bytes'] ?: (fstat($stdin)['size'] ?? 0);
+                if ($available > 0) {
+                    break;
+                }
+                usleep(1000);
+            } while (hrtime(true) < $until);
+            if ($available <= 0) {
+                break;
+            }
+            $readLength = $available + 1;
+        } elseif (stream_select($read, $write, $except, 0, $wait) !== 1) {
+            break;
+        }
+    }
 
-    // Se não retornou nada (EOF ou falha momentânea), pausa um pouco e continua
+    // Lê a linha do STDIN (bloqueia até que algo chegue)
+    $input = fgets($stdin, $readLength);
+
     if ($input === false) {
-        usleep(10000); // 0.01s
+        if (feof($stdin)) {
+            break;
+        }
+        // A temporary read failure must not strand a parent that cannot respawn us.
+        usleep(10000);
         continue;
+    }
+    if ($retireDeadline !== null) {
+        $partialInput .= $input;
+        if (!str_ends_with($input, "\n")) {
+            continue;
+        }
+        $input = $partialInput;
+        $partialInput = '';
     }
 
     $input = trim($input);
@@ -57,8 +116,12 @@ while (true) {
             "msg" => "Invalid JSON or missing fields",
             "response" => null
         ]) . PHP_EOL;
+        flush();
         continue;
     }
+    // Only a PHPWorker.js that sends <time>-<sequence> ids starts a new worker after this one exits. Older AVideo-Socket
+    // checkouts and AVideo-NodeAPIBoost send digits only and spawn it once: retiring there would stop their service.
+    $parentRespawns = $parentRespawns || (is_string($data["id"]) && preg_match('/^\d+-\d+$/D', $data["id"]));
     if(!empty($data['headers']) && !empty($data['headers']['Authorization'])){
         if(preg_match('/Bearer\s(\S+)/', $data['headers']['Authorization'], $matches)) {
             $_REQUEST['APISecret'] = $matches[1];
@@ -143,7 +206,7 @@ while (true) {
         "error" => $error,
         "msg" => $msg,
         "response" => $result,
-        "headers" => $data["headers"]
+        "headers" => $data["headers"] ?? null
     ]) . PHP_EOL;
 
     echo $response;

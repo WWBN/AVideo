@@ -85,7 +85,7 @@ $objMM->EULA_original = $objMM->EULA->value;
 $objMM->EULA = nl2br($objMM->EULA->value);
 $objMM->YPTSocket = AVideoPlugin::getDataObjectIfEnabled('YPTSocket');
 $unset = array('debugSocket', 'debugAllUsersSocket',
-'server_crt_file', 'server_key_file', 'allow_self_signed', 'showTotalOnlineUsersPerVideo',
+'server_crt_file', 'server_key_file', 'showTotalOnlineUsersPerVideo',
 'showTotalOnlineUsersPerLive', 'showTotalOnlineUsersPerLiveLink', 'enableCalls');
 
 foreach ($unset as $value) {

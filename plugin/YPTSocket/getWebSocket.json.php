@@ -21,8 +21,7 @@ if(!AVideoPlugin::isEnabledByName("YPTSocket")){
 // the socket-callback allowlist in plugin/YPTSocket/script.js (registerSocketCallback()) -
 // a peer can no longer invoke an arbitrary window function this way. Restricting this
 // endpoint to logged-in users, or issuing anonymous tokens as read-only (no send capability),
-// is a larger architecture change (touches Message.php/MessageSQLiteV2.php and the node
-// socket server) left for maintainer judgement - do not silently narrow this without
+// is a larger architecture change (touches the node socket server) left for maintainer judgement - do not silently narrow this without
 // confirming it doesn't break the anonymous viewer-count/presence feature.
 $obj->error = false;
 $obj->webSocketToken = getEncryptedInfo(0);

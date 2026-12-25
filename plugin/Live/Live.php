@@ -3630,11 +3630,6 @@ Click <a href=\"{link}\">here</a> to join our live.";
         if (isBot()) {
             return true;
         }
-        // The legacy PHP socket server passes true in position three to force a check.
-        if ($live_index === true) {
-            $live_index = '';
-            $force_recreate = true;
-        }
         global $_isLiveAndIsReadyFromKey;
 
         if (!isset($_isLiveAndIsReadyFromKey)) {

@@ -64,7 +64,7 @@ namespace Tests\Security {
     use Tests\Security\SocketTokenExpiry\Stub;
 
     /**
-     * GHSA-g3p9-f8wp-3wj4: the socket servers (Node via worker.php, or the Ratchet servers) check every client's
+     * GHSA-g3p9-f8wp-3wj4: the socket server (Node via worker.php) checks every client's
      * token in a CLI process, where getRealIpAddr() is always 127.0.0.1, so the "trust localhost" exception in
      * verifyTokenSocket() accepted expired tokens from every client. An admin token joins adminsRoom (every online
      * user's IP/location/page), so admin tokens must now expire; ordinary tokens keep the old behavior.
@@ -80,7 +80,7 @@ namespace Tests\Security {
             }
             $source = str_replace("\r\n", "\n", file_get_contents(\APP_ROOT . '/plugin/YPTSocket/functions.php'));
             $code = '';
-            foreach (['getEncryptedInfo', 'removeSocketSelfURICredentials', 'getDecryptedInfo', 'verifyTokenSocket', 'refreshSocketAdminTimeout', 'clearSocketAdminTimeout'] as $name) {
+            foreach (['getEncryptedInfo', 'removeSocketSelfURICredentials', 'getDecryptedInfo', 'verifyTokenSocket'] as $name) {
                 $start = strpos($source, "function {$name}(");
                 self::assertNotFalse($start, "{$name}() not found");
                 $end = strpos($source, "\n}\n", $start);
@@ -133,7 +133,7 @@ namespace Tests\Security {
             $this->assertNotFalse(SocketTokenExpiry\getDecryptedInfo($this->envelope(false, 3600)));
         }
 
-        public function testPreviouslyIssuedTokensAreCleanedBeforeWorkerOrPHPUse()
+        public function testPreviouslyIssuedTokensAreCleanedBeforeWorkerUse()
         {
             foreach ([true, false] as $isAdmin) {
                 $info = SocketTokenExpiry\_json_decode(SocketTokenExpiry\decryptString($this->envelope($isAdmin, 3600)));
@@ -172,50 +172,6 @@ namespace Tests\Security {
             foreach (['MobileYPT', 'MobileManager'] as $plugin) {
                 $source = file_get_contents(\APP_ROOT . '/plugin/' . $plugin . '/getConfiguration.json.php');
                 $this->assertMatchesRegularExpression('/getWebSocketURL\((?:false|true), getEncryptedInfo\(0, \'\', \'browser\', false\)\)/', $source);
-            }
-        }
-
-        public function testRatchetAdminTimerClosesSilentConnectionsAndOrdinaryTokensCannotRenewIt()
-        {
-            $property = new \ReflectionProperty(\React\EventLoop\Loop::class, 'instance');
-            $property->setAccessible(true);
-            $previousLoop = $property->getValue();
-            $loop = $this->createMock(\React\EventLoop\LoopInterface::class);
-            $timer = $this->createMock(\React\EventLoop\TimerInterface::class);
-            $callback = null;
-            $loop->expects($this->once())->method('addTimer')->willReturnCallback(function ($delay, $listener) use ($timer, &$callback) {
-                $this->assertGreaterThanOrEqual(59, $delay);
-                $this->assertLessThanOrEqual(61, $delay);
-                $callback = $listener;
-                return $timer;
-            });
-            $loop->expects($this->once())->method('cancelTimer')->with($timer);
-            \React\EventLoop\Loop::set($loop);
-            $conn = new class {
-                public $closed = false;
-                public $socketAdminTimer;
-                public function close() { $this->closed = true; }
-            };
-            try {
-                SocketTokenExpiry\refreshSocketAdminTimeout($conn, (object) ['isAdmin' => true, 'socketTokenExpiresAt' => time() + 60]);
-                SocketTokenExpiry\refreshSocketAdminTimeout($conn, (object) ['isAdmin' => false]);
-                $this->assertSame($timer, $conn->socketAdminTimer);
-                $callback();
-                $this->assertTrue($conn->closed);
-                SocketTokenExpiry\clearSocketAdminTimeout($conn);
-                $this->assertFalse(isset($conn->socketAdminTimer));
-            } finally {
-                $property->setValue(null, $previousLoop);
-            }
-        }
-
-        public function testEveryRatchetServerSchedulesAndCleansUpTheAdminDeadline()
-        {
-            foreach (['Message.php', 'MessageSQLite.php', 'MessageSQLiteV2.php'] as $file) {
-                $source = file_get_contents(\APP_ROOT . '/plugin/YPTSocket/' . $file);
-                $this->assertStringContainsString('refreshSocketAdminTimeout($conn, $json);', $source);
-                $this->assertStringContainsString('refreshSocketAdminTimeout($from, $msgObj);', $source);
-                $this->assertStringContainsString('clearSocketAdminTimeout($conn);', $source);
             }
         }
 

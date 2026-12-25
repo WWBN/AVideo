@@ -141,14 +141,6 @@ if(empty($_REQUEST['debug'])){
     $result = ObjectYPT::getCache($name, $lifetime, true);
 }
 
-$socketMessage = [];
-$socketMessage['cacheName1'] = $name;
-$socketMessage['iscache'] = !empty($result);
-$socketMessage['src'] = getSelfURI();
-//$socketMessage['src'] = addQueryStringParameter(getSelfURI(), 'cache', time());
-$socketMessage['live'] = $livet;
-$socketMessage['live_servers_id'] = $_REQUEST['live_servers_id'];
-
 if (!empty($result) && !Live::isDefaultImage($result)) {
     file_put_contents($cacheFileImageName, $result);
     if (!file_exists($cacheFileImageNameResized)) {
@@ -157,9 +149,6 @@ if (!empty($result) && !Live::isDefaultImage($result)) {
     }
     echo file_get_contents($cacheFileImageNameResized);
 } else {
-    $socketMessage['key'] = $uuid;
-    $socketMessage['autoEvalCodeOnHTML'] = "if(typeof refreshGetLiveImage == 'function'){refreshGetLiveImage('.live_{$socketMessage['live_servers_id']}_{$socketMessage['key']}');}";
-
     //$uuid = LiveTransmition::keyNameFix($livet['key']);
     $p = AVideoPlugin::loadPlugin("Live");
     $video = Live::getM3U8File($uuid);
@@ -201,11 +190,8 @@ if (!empty($result) && !Live::isDefaultImage($result)) {
             echo $content;
         } else {
             //header('Content-Type: text/plain');var_dump(__LINE__, $url);exit;
-            $socketMessage['cacheName2'] = $name;
-            $socketMessage['cacheName3'] = ObjectYPT::setCache($name, $content);
-            $socketMessage['cacheName4'] = strlen($content);
+            ObjectYPT::setCache($name, $content);
             echo $content;
-            //$socketObj = sendSocketMessageToAll($socketMessage, 'socketLiveImageUpdateCallback');
         }
     } else {
         $result = file_get_contents($filename);

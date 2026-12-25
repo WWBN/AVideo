@@ -284,16 +284,20 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `tools/`) never start a second instance. Its `WebRTC2RTMP.json` heartbeat is written by the binary.
   `htop` lists the binary's threads (and its `sh -c` wrapper) as separate lines with the same
   command — check `ss -ltnp` before assuming there are duplicate instances.
-- **YPTSocket**: the default server (`socketIO = true`) is the Node binary from the public `WWBN/AVideo-Socket`
-  repo (`server.node.php` downloads `dist/yptsocket`), not the PHP `Message*.php` servers. It relays client messages
-  unfiltered, keeping the client's `type` and `webSocketToken`, so the PHP-side filters (e.g.
-  `removeAutoEvalCodeOnHTMLRecursive()`) do not apply. In `script.js` a Socket.IO `MSG_BATCH` counts as the server
-  batch only without a `webSocketToken`, and `autoEvalCodeOnHTML` is evaluated only on the PHP WebSocket path
-  (GHSA-vw5g-hfpm-2m4g). The same rule covers `NEW_CONNECTION`/`NEW_DISCONNECTION`/`ON_VIDEO_MSG`/`ON_LIVE_MSG` in
-  `processSocketJson()`: honored only without a `webSocketToken` and never through the UNDEFINED unwrap, otherwise any
-  client could fire the presence hooks (LoginControl single-device logoff) for other users (GHSA-79j5-8373-p8pp).
-  If the Node server ever stops relaying `webSocketToken`, it must also stop relaying a client-chosen `MSG_BATCH` and
-  these four types. Presence data (`selfURI` from the token, which anonymous callers choose via
+- **YPTSocket**: the only server is the Node binary from the public `WWBN/AVideo-Socket` repo (`server.php` runs
+  `server.node.php`, which downloads `dist/yptsocket`); it calls `worker.php` for the PHP work and needs HTTPS. The
+  PHP server and its `socketIO`, `forceNonSecure` and `allow_self_signed` options were removed in plugin 2.5:
+  `getDataObject()` drops saved values and pages always get `useSocketIO = 1`.
+  Node relays client messages with the client's `type`, and no PHP code filters them (the filters were in the removed
+  server), so `script.js` must. Since AVideo-Socket 64 a relayed message carries the marker
+  `webSocketToken: "relayed"` instead of the sender's token (older binaries relay the token itself), also in nested
+  `msg` objects, and client-sent `users_id_online` and nested `autoUpdateOnHTML` are not relayed. `script.js` treats any
+  non-empty `webSocketToken` as "sent by a client": never compare it with the marker text and never remove the marker
+  in the server. `MSG_BATCH` counts as the server batch only without a `webSocketToken`, and `autoEvalCodeOnHTML` is
+  never evaluated (GHSA-vw5g-hfpm-2m4g). The same rule covers
+  `NEW_CONNECTION`/`NEW_DISCONNECTION`/`ON_VIDEO_MSG`/`ON_LIVE_MSG` in `processSocketJson()`: honored only without a
+  `webSocketToken`, otherwise any client could fire the presence hooks (LoginControl single-device logoff) for other
+  users (GHSA-79j5-8373-p8pp). Presence data (`selfURI` from the token, which anonymous callers choose via
   `webSocketSelfURI`; `page_title`, raw on the Node path) reaches the admin panel unfiltered, so
   `updateSocketUserCard()` escapes it and keeps only http(s)/relative links (GHSA-87w3-h5xx-x49x).
   `users_id_online` (with `selfURI`/`page_title`) goes to every client, anonymous included (only `users_uri` is
@@ -312,6 +316,12 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   Covered by `plugin/YPTSocket/tests/client.test.js` (`node --test`). `sendSocketMessage(..., 0)` /
   `sendSocketMessageToAll()` reach every socket, including anonymous ones (`getWebSocket.json.php` is public): send
   only the fields the callback reads, never a DB row (e.g. `Live::getSendViewersSocketMessage()`, GHSA-63r9-79gw-7r9m).
+  `worker.php` loads new PHP code by itself: `YPTSocketCodeWatcher` checks `plugin/YPTSocket/*.php` and
+  `objects/functions*.php` at most every 30 seconds and requires two matching changed snapshots; the worker then
+  answers the current request and exits, and Node starts a new one on demand. It retires only for a parent that sends
+  `<time>-<sequence>` request ids (AVideo-Socket 61+); older ones and AVideo-NodeAPIBoost never respawn it. The Node
+  program itself changes only when it restarts (daily restart, Restart button, plugin update). Do not restart the Node
+  listener from cron for PHP changes. See `tests/Unit/SocketRestartOnCodeChangeTest.php`.
 - **HLS / VideoHLS**: HLS packaging, encryption keys, and download protection
   (`plugin/VideoHLS/`) gate access to on-demand and live content; do not weaken key/token checks
   when touching this path. Chromecast: the TV loads playlists/segments/keys itself from Google's receiver page
