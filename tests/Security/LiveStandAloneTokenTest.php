@@ -73,9 +73,10 @@ eval('namespace ' . __NAMESPACE__ . '; use stdClass; '
     . productionFunction('plugin/Live/Live.php', 'getStartRecordURL', true)
     . productionFunction('plugin/Live/Live.php', 'getStopRecordURL', true)
     . productionFunction('plugin/Live/Live.php', 'getIsRecording', true)
+    . productionFunction('plugin/Live/Live.php', 'decodeControlResponse', true)
     . productionFunction('plugin/Live/Live.php', 'getSendViewersSocketMessage', true)
     . productionFunction('plugin/Live/Live.php', 'on_publish_done', true)
-    . 'public static function getControlOrPublic(...$args) { return "https://live.invalid/control.json.php"; }'
+    . 'public static function getControlEndpoint(...$args) { return "https://live.invalid/control.json.php"; }'
     . 'public static function getAPPName() { return "live"; }'
     . 'public static function getLiveParametersFromKey($key) { return ["cleanKey" => $key]; }'
     . 'public static function canRestream() { return true; }'
@@ -101,6 +102,8 @@ class LiveStandAloneTokenTest extends TestCase
         EndpointState::$admin = false;
         EndpointState::$owner = 5;
         EndpointState::$controllerError = false;
+        EndpointState::$docker = false;
+        EndpointState::$rawResponse = null;
         EndpointState::$callbackToken = null;
         EndpointState::$body = '';
         EndpointState::$transmissions = [];
@@ -186,6 +189,35 @@ class LiveStandAloneTokenTest extends TestCase
         $this->assertArrayHasKey('commandURL', $response);
         $this->assertSame('', $response['response']['token']);
         $this->assertSame($command === 'drop_publisher_reset_key' ? 'drop_publisher' : $command, $response['response']['command']);
+    }
+
+    /** nginx-rtmp in Docker answers record/start and record/stop with the file path, and nothing for an unknown stream */
+    public function testRecordButtonsAcceptTheDockerRecorderAnswer()
+    {
+        EndpointState::$docker = true;
+        foreach (['record_start', 'record_stop'] as $command) {
+            $request = ['command' => $command, 'key' => 'own-live', 'live_servers_id' => 0];
+            EndpointState::$rawResponse = "/HLS/recordings/own-live.flv\n";
+            $response = runEndpoint('control.json.php', $request);
+            $this->assertFalse($response['error'], $command);
+            $this->assertSame($command, $response['response']['command']);
+            $this->assertSame($command === 'record_start', isset($response['SendRecordedToEncoder']));
+            EndpointState::$rawResponse = '';
+            $this->assertTrue(runEndpoint('control.json.php', $request)['error'], $command);
+        }
+    }
+
+    public function testDockerPublisherCountIsHandledAsAControlResponse()
+    {
+        EndpointState::$docker = true;
+        $request = ['command' => 'drop_publisher', 'key' => 'own-live', 'live_servers_id' => 0];
+        foreach (['1', '0'] as $count) {
+            EndpointState::$rawResponse = $count;
+            $response = runEndpoint('control.json.php', $request);
+            $this->assertFalse($response['error']);
+            $this->assertSame('drop_publisher', $response['response']['command']);
+            $this->assertSame($count, $response['response']['response']);
+        }
     }
 
     public function testBrowserControlFailureDoesNotDiscloseTheWorkerToken()

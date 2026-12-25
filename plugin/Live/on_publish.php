@@ -171,7 +171,6 @@ if (!empty($_GET['p'])) {
             $lth->setTitle(Live::getBroadcastTitleHTML($_POST['name'], $obj->row));
             $lth->setDescription($obj->row['description']);
             $lth->setKey($_POST['name']);
-            $lth->setDomain(@$_REQUEST['domain']);
             $lth->setUsers_id($user->getBdId());
             $lth->setLive_servers_id($live_servers_id);
             $lth->setPublisherClientId($_POST['clientid'] ?? null);
@@ -224,7 +223,6 @@ if (!empty($_GET['p'])) {
                 $lth->setTitle(Live::getBroadcastTitleHTML($publishedKey, $obj->row));
                 $lth->setDescription($obj->row['description']);
                 $lth->setKey($publishedKey);
-                $lth->setDomain(@$_REQUEST['domain']);
                 $lth->setUsers_id($user->getBdId());
                 $lth->setLive_servers_id($live_servers_id);
                 $lth->setPublisherClientId($_POST['clientid'] ?? null);

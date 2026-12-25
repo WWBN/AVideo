@@ -175,6 +175,12 @@ switch ($obj->command) {
         $safeName = preg_replace('/[^a-zA-Z0-9_-]/', '', $obj->name);
         $files = glob("$record_path/{$safeName}*.flv");
         foreach ($files as $value) {
+            // With the bundled record_suffix -%d-%b-%y-%T.flv, compare the entire stream name.
+            // Keep the previous lookup for installations with a custom suffix.
+            if (preg_match('/^(.+)-\d{2}-[A-Za-z]{3}-\d{2}-\d{2}:\d{2}:\d{2}\.flv$/D', basename($value), $recording)
+                && $recording[1] !== $safeName) {
+                continue;
+            }
             if (time()<=filemtime($value)+$tolerance) {
                 $obj->response = true;
                 break;

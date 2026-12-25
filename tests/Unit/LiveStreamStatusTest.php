@@ -17,6 +17,7 @@ class Fixture
 {
     /** live_servers_id => getPublishedKeysFromStats() result */
     public static $applications = [];
+    public static $docker = false;
     public static $events = [];
     public static $history = [];
     public static $bot = false;
@@ -30,7 +31,7 @@ class AVideoPlugin
     public static $multi = false;
     public static function getObjectData($name)
     {
-        return (object) ['server_type' => (object) ['value' => 'rtmp'], 'useLiveServers' => self::$multi];
+        return (object) ['server_type' => (object) ['value' => 0], 'useLiveServers' => self::$multi];
     }
     public static function getDataObject($name) { return self::getObjectData($name); }
     public static function loadPlugin($name) { return new StatsReader(); }
@@ -39,6 +40,9 @@ class AVideoPlugin
 
 class Live_servers
 {
+    private $id;
+    public function __construct($id) { $this->id = $id; }
+    public function getStats_url() { return 'https://server' . $this->id . '.test/stat'; }
     public static function getAllActive()
     {
         return [['id' => 1, 'stats_url' => 'one'], ['id' => 2, 'stats_url' => 'two'], ['id' => 3, 'stats_url' => '']];
@@ -55,6 +59,10 @@ class LiveCacheHandler
     public function getCache($name, $age) { return null; }
 }
 
+function __($label) { return $label; }
+function getToken($seconds) { return 'test'; }
+function isDocker() { return Fixture::$docker; }
+function getDockerStatsURL() { return 'http://live:8080/stat'; }
 function maxLifetime() { return 60; }
 
 function isBot($default = true) { return Fixture::$bot; }
@@ -116,6 +124,7 @@ class LiveStreamStatusTest extends TestCase
         Fixture::$published = [];
         Fixture::$reads = [];
         AVideoPlugin::$multi = false;
+        Fixture::$docker = false;
         if (self::$loaded) {
             return;
         }
@@ -152,6 +161,9 @@ class LiveStreamStatusTest extends TestCase
         eval('namespace ' . __NAMESPACE__ . '; class StatsReader { '
             . self::constantSource('STATS_UNAVAILABLE_NAME')
             . ' public static $publishedKeysFromStats = []; '
+            . ' public function getDataObject() { return (object) ["stats" => "https://site.test/stat", "useLiveServers" => false]; }'
+            . ' public ' . self::methodSource('plugin/Live/Live.php', 'getStatsURL')
+            . ' public ' . self::methodSource('plugin/Live/Live.php', 'getPluginMenu')
             . ' public static function getApplicationName($id = 0) { return $id == 2 ? "live2" : "live"; }'
             . ' public static function getStatsCacheVersion() { return ""; }'
             . ' public function createCacheStatsObject($id, $timeout) { Fixture::$reads[] = $id; return Fixture::$published[$id]; }'
@@ -538,6 +550,25 @@ class LiveStreamStatusTest extends TestCase
         $create = self::methodSource('plugin/Live/Live.php', 'createCacheStatsObject');
         $this->assertStringContainsString('self::STATS_UNAVAILABLE_NAME', $create);
         $this->assertStringContainsString('avideoStatsTime', $create);
+    }
+
+    public function testStatsButtonAndReaderUseTheSameServer()
+    {
+        $saved = $GLOBALS['global'] ?? null;
+        try {
+            $GLOBALS['global']['webSiteRootURL'] = 'https://site.test/';
+            $reader = new StatsReader();
+            foreach ([false, true] as $docker) {
+                Fixture::$docker = $docker;
+                $url = $docker ? getDockerStatsURL() : 'https://site.test/stat';
+                self::assertSame($url, $reader->getStatsURL());
+                self::assertStringContainsString('statsURL=' . urlencode($url), $reader->getPluginMenu());
+                self::assertSame('https://server2.test/stat', $reader->getStatsURL(2));
+            }
+        } finally {
+            $GLOBALS['global'] = $saved;
+            Fixture::$docker = false;
+        }
     }
 
     public function testCachesOfOneStreamAreNotSharedWithTheOtherStreamsOfTheUser()

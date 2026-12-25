@@ -33,9 +33,6 @@ class Live extends PluginAbstract
         );
     }
 
-    public static $public_server_http = 'http';
-    public static $public_server_port = 8080;
-    public static $public_server_domain = 'live.ypt.me';
     public static $posterType_regular = 0;
     public static $posterType_preroll = 1;
     public static $posterType_postroll = 2;
@@ -504,24 +501,15 @@ class Live extends PluginAbstract
         );
     }
 
-    public static function getDataObjectDeprecated()
+    public function getDataObject()
     {
-        return array(
-            'server_type',
-            'requestStatsTimout',
-            'cacheStatsTimout',
-            'requestStatsInterval',
-            'webRTC_isDisabled',
-            'webRTC_server',
-            'webRTC_SelfHostedURL',
-            'webRTC_CertPath',
-            'webRTC_KeyPath',
-            'webRTC_ChainCertPath',
-            'webRTC_PushRTMP',
-            'webRTC_PushRTMP',
-            'webRTC_PushRTMP',
-            'experimentalWebcam',
-        );
+        $obj = parent::getDataObject();
+        // Old installations can still have these keys in saved plugin settings.
+        unset($obj->server_type, $obj->requestStatsTimout, $obj->cacheStatsTimout);
+        unset($obj->requestStatsInterval, $obj->webRTC_isDisabled, $obj->webRTC_server);
+        unset($obj->webRTC_SelfHostedURL, $obj->webRTC_CertPath, $obj->webRTC_KeyPath);
+        unset($obj->webRTC_ChainCertPath, $obj->webRTC_PushRTMP, $obj->experimentalWebcam);
+        return $obj;
     }
 
     public static function getDataObjectExperimental()
@@ -551,11 +539,6 @@ class Live extends PluginAbstract
 
         $obj->button_title = "LIVE";
         self::addDataObjectHelper('button_title', 'Button Title', 'This is the title that will appear in your button to enter in the Live panel');
-        $o = new stdClass();
-        $o->type = [0 => __('Public') . ' UNDER DEVELOPMENT', 1 => __('Self Hosted')];
-        $o->value = 1;
-        $obj->server_type = $o;
-        self::addDataObjectHelper('server_type', 'Server type', "If is set to public you do not need to configure anything");
         $obj->server = "rtmp://{$server['host']}/live";
         self::addDataObjectHelper('server', 'RTMP Server URL', 'Usually it is ' . "rtmp://{$server['host']}/live");
         $obj->playerServer = "{$scheme}://{$server['host']}:{$port}/live";
@@ -677,12 +660,6 @@ class Live extends PluginAbstract
         self::addDataObjectHelper('playLiveInFullScreenOnIframe', 'Play Livestream in Full Screen on IFrame');
         $obj->hls_path = "/HLS/live";
         self::addDataObjectHelper('hls_path', 'HLS Path URL', 'Used only when we stop a Live, we use this path to delete the files');
-        $obj->requestStatsTimout = 4; // if the server does not respond we stop wait
-        self::addDataObjectHelper('requestStatsTimout', 'Stats Timout', 'If a remote server (stats page) does not respond we stop waiting after this timeout');
-        $obj->cacheStatsTimout = 60; // we will cache the result
-        self::addDataObjectHelper('cacheStatsTimout', 'Stats Cache Timeout', 'we will cache the result, this will save some resources');
-        $obj->requestStatsInterval = 60; // how many seconds until requesting the stats again
-        self::addDataObjectHelper('requestStatsInterval', 'Stats Request Interval', 'how many seconds until request the stats again');
         $obj->callbackSecret = '';
         self::addDataObjectHelper('callbackSecret', 'RTMP Callback Secret', 'Required only when your NGINX server is external (not localhost/Docker). Set any strong random string here and add it to your nginx.conf callbacks: on_publish http://your-avideo.com/plugin/Live/on_publish.php?secret=YOUR_SECRET; on_publish_done http://your-avideo.com/plugin/Live/on_publish_done.php?secret=YOUR_SECRET; on_record_done http://your-avideo.com/plugin/Live/on_record_done.php?secret=YOUR_SECRET; — Leave empty if NGINX runs on localhost or Docker.');
         $obj->streamDeniedMsg = "You can not stream live videos";
@@ -832,8 +809,6 @@ Click <a href=\"{link}\">here</a> to join our live.";
     public static function getDestinationApplicationName()
     {
         $app = self::getAPPName();
-        $domain = self::getControl();
-        //return "{$domain}/control/drop/publisher?app={$app}&name={$key}";
         return "{$app}?p=" . User::getUserPass();
     }
 
@@ -874,62 +849,49 @@ Click <a href=\"{link}\">here</a> to join our live.";
     public static function getServer($live_servers_id = -1)
     {
         $obj = AVideoPlugin::getObjectData("Live");
-        if (empty($obj->server_type->value)) {
-            return 'rtmp://' . self::$public_server_domain . '/live';
-        }
         if (!empty($obj->useLiveServers)) {
             if ($live_servers_id < 0) {
                 $live_servers_id = self::getCurrentLiveServersId();
             }
-            $ls = new Live_servers($live_servers_id);
-            if (!empty($ls->getRtmp_server())) {
-                return $ls->getRtmp_server();
+            if (!empty($live_servers_id)) {
+                $ls = new Live_servers($live_servers_id);
+                if (!empty($ls->getRtmp_server())) {
+                    return $ls->getRtmp_server();
+                }
             }
         }
         return trim($obj->server);
     }
 
-    public static function getAPPName()
+    public static function getAPPName($live_servers_id = -1)
     {
-        $obj = AVideoPlugin::getObjectData("Live");
-        if (empty($obj->server_type->value)) {
-            return 'live';
-        } else {
-            $server = self::getPlayerServer();
-            if (preg_match('/.cdn.ypt.me/', $server)) {
-                return 'live';
-            } else {
-                $server = rtrim($server, "/");
-                $parts = explode("/", $server);
-                $app = array_pop($parts);
-            }
-        }
-        return $app;
+        // Control and stats address the same RTMP application, independent of the HLS or CDN path.
+        return self::getApplicationName($live_servers_id);
     }
 
-    public static function getControlOrPublic($key, $live_servers_id = 0)
+    private static function getControlEndpoint($live_servers_id, $nginxPath = null)
     {
         global $global;
-        _error_log("Live::getControlOrPublic: key={$key}, live_servers_id={$live_servers_id}");
-        if (isDocker()) {
-            _error_log("Live::getControlOrPublic: isDocker=true, returning http://live:8080/control/");
-            return 'http://live:8080/control/';
+        $control = self::getControl($live_servers_id);
+        if (!isDocker()) {
+            return $control;
         }
-        $obj = AVideoPlugin::getObjectData("Live");
-        _error_log("Live::getControlOrPublic: server_type=" . json_encode(@$obj->server_type));
-        if (empty($obj->server_type->value)) {
-            $row = LiveTransmitionHistory::getLatest($key, $live_servers_id);
-            _error_log("Live::getControlOrPublic: LiveTransmitionHistory::getLatest row=" . json_encode($row));
-            if (!empty($row['domain'])) {
-                $url = "{$row['domain']}control.json.php";
-                $url = addQueryStringParameter($url, 'webSiteRootURL', $global['webSiteRootURL']);
-                _error_log("Live::getControlOrPublic: Using domain from history, url={$url}");
-                return $url;
-            }
+        // Only the local Docker server accepts raw nginx-rtmp control paths. It also answers for a server without
+        // its own control URL: the default controller calls localhost, which is not the live container.
+        // The site URL can differ between web and command line in Docker (scheme and folder), so compare without them.
+        $normalize = function ($url) {
+            return preg_replace('/^https?:/i', '', str_replace('/var/www/html/AVideo/', '/', (string) $url));
+        };
+        $defaultControl = AVideoPlugin::getObjectData('Live')->controlURL;
+        if ($normalize($control) !== $normalize($defaultControl)) {
+            return $control;
         }
-        $domain = self::getControl($live_servers_id);
-        _error_log("Live::getControlOrPublic: Using getControl, domain={$domain}");
-        return $domain;
+        if ($nginxPath !== null) {
+            return 'http://live:8080/control/' . $nginxPath;
+        }
+        // Only the PHP controller can check recording status in the shared recording directory.
+        $siteControl = ($global['webSiteRootURL'] ?? '') . 'plugin/Live/standAloneFiles/control.json.php';
+        return $normalize($defaultControl) === $normalize($siteControl) ? $siteControl : $defaultControl;
     }
 
     // Token sent to the standalone restreamer.json.php / control.json.php, which check it with
@@ -953,12 +915,8 @@ Click <a href=\"{link}\">here</a> to join our live.";
     public static function getDropURL($key, $live_servers_id = 0)
     {
         _error_log("getDropURL($key, $live_servers_id)", AVideoLog::$WARNING);
-        $obj = AVideoPlugin::getObjectData("Live");
-        $domain = self::getControlOrPublic($key, $live_servers_id);
-        if (isDocker()) {
-            $domain .= 'drop/publisher';
-        }
-        $app = self::getAPPName();
+        $domain = self::getControlEndpoint($live_servers_id, 'drop/publisher');
+        $app = self::getAPPName($live_servers_id);
         $domain = addQueryStringParameter($domain, 'command', 'drop_publisher');
         $domain = addQueryStringParameter($domain, 'app', $app);
         $domain = addQueryStringParameter($domain, 'name', $key);
@@ -968,11 +926,8 @@ Click <a href=\"{link}\">here</a> to join our live.";
 
     public static function getIsRecording($key, $live_servers_id = 0)
     {
-        $domain = self::getControlOrPublic($key, $live_servers_id);
-        if (isDocker()) {
-            $domain .= 'record/status';
-        }
-        $app = self::getAPPName();
+        $domain = self::getControlEndpoint($live_servers_id);
+        $app = self::getAPPName($live_servers_id);
         $domain = addQueryStringParameter($domain, 'command', 'is_recording');
         $domain = addQueryStringParameter($domain, 'app', $app);
         $domain = addQueryStringParameter($domain, 'name', $key);
@@ -982,35 +937,52 @@ Click <a href=\"{link}\">here</a> to join our live.";
 
     public static function getStartRecordURL($key, $live_servers_id = 0)
     {
-        _error_log("Live::getStartRecordURL: key={$key}, live_servers_id={$live_servers_id}");
-        $domain = self::getControlOrPublic($key, $live_servers_id);
-        _error_log("Live::getStartRecordURL: getControlOrPublic returned domain={$domain}");
-        if (isDocker()) {
-            $domain .= 'record/start';
-            _error_log("Live::getStartRecordURL: isDocker, domain={$domain}");
-        }
-        $app = self::getAPPName();
+        $domain = self::getControlEndpoint($live_servers_id, 'record/start');
+        $app = self::getAPPName($live_servers_id);
         $domain = addQueryStringParameter($domain, 'command', 'record_start');
         $domain = addQueryStringParameter($domain, 'rec', 'video');
         $domain = addQueryStringParameter($domain, 'app', $app);
         $domain = addQueryStringParameter($domain, 'name', $key);
         $domain = addQueryStringParameter($domain, 'token', self::getStandAloneToken());
-        _error_log("Live::getStartRecordURL: Final URL={$domain}");
         return $domain;
     }
 
     public static function getStopRecordURL($key, $live_servers_id = 0)
     {
-        $domain = self::getControlOrPublic($key, $live_servers_id);
-        if (isDocker()) {
-            $domain .= 'record/status';
-        }
-        $app = self::getAPPName();
+        $domain = self::getControlEndpoint($live_servers_id, 'record/stop');
+        $app = self::getAPPName($live_servers_id);
         $domain = addQueryStringParameter($domain, 'command', 'record_stop');
+        $domain = addQueryStringParameter($domain, 'rec', 'video');
         $domain = addQueryStringParameter($domain, 'app', $app);
         $domain = addQueryStringParameter($domain, 'name', $key);
         $domain = addQueryStringParameter($domain, 'token', self::getStandAloneToken());
         return $domain;
+    }
+
+    /**
+     * Docker calls nginx-rtmp directly: record/start and record/stop answer the file path,
+     * whereas the standalone PHP controller wraps that path in JSON.
+     */
+    public static function decodeControlResponse($response, $command = '')
+    {
+        $json = _json_decode((string) $response);
+        if (is_object($json) && isset($json->error)) {
+            $json->msg ??= '';
+            $json->command ??= $command;
+            $json->response ??= '';
+            return $json;
+        }
+        if (!isDocker()) {
+            return null;
+        }
+        $raw = trim((string) $response);
+        if (in_array($command, ['drop_publisher', 'drop_publisher_reset_key'], true) && ctype_digit($raw)) {
+            // nginx returns the number of disconnected publishers, including zero for an idle stream.
+            $command = 'drop_publisher';
+        } elseif (!in_array($command, ['', 'record_start', 'record_stop'], true) || !preg_match('~^/[^\r\n]+\.flv$~', $raw)) {
+            return null;
+        }
+        return (object) ['error' => false, 'msg' => '', 'command' => $command, 'response' => $raw];
     }
 
     public static function controlRecording($key, $live_servers_id, $start = true, $try = 0)
@@ -1029,12 +1001,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $obj->msg = "";
         $obj->remoteResponse = false;
         if (!empty($response)) {
-            $json = json_decode($response);
-            // Docker calls nginx-rtmp directly; record/start returns the file path,
-            // whereas the standalone PHP controller wraps that path in JSON.
-            if (isDocker() && empty($json) && preg_match('~^/[^\r\n]+\.flv$~', trim($response))) {
-                $json = (object) ['error' => false, 'msg' => '', 'response' => trim($response)];
-            }
+            $json = self::decodeControlResponse($response);
             if (!empty($json)) {
                 if ($start && empty($json->error) && empty($json->response) && $try < 4) {
                     _error_log("Live:controlRecording start record is not ready trying again in 5 seconds " . (isCommandLineInterface() ? 'From Command Line' : 'Not Command Line'));
@@ -1350,7 +1317,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
         return $key;
     }
 
-    public static function getPlayerServer($ignoreCDN = false)
+    public static function getPlayerServer($ignoreCDN = false, $live_servers_id = null)
     {
         $obj = AVideoPlugin::getObjectData("Live");
         /**
@@ -1361,7 +1328,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
             $url = getCDNOrURL($url, 'CDN_Live');
         }
         if (!empty($obj->useLiveServers)) {
-            $ls = new Live_servers(self::getLiveServersIdRequest());
+            $ls = new Live_servers($live_servers_id ?? self::getLiveServersIdRequest());
             if (!empty($ls->getPlayerServer())) {
                 $url = $ls->getPlayerServer();
                 if (empty($ignoreCDN)) {
@@ -1376,9 +1343,6 @@ Click <a href=\"{link}\">here</a> to join our live.";
     public static function getUseAadaptiveMode()
     {
         $obj = AVideoPlugin::getObjectData("Live");
-        if (empty($obj->server_type->value)) {
-            return true;
-        }
         if (!empty($obj->useLiveServers)) {
             $ls = new Live_servers(self::getCurrentLiveServersId());
             return $ls->getUseAadaptiveMode();
@@ -1507,15 +1471,16 @@ Click <a href=\"{link}\">here</a> to join our live.";
 
     public function getStatsURL($live_servers_id = 0)
     {
-        global $global;
-        $o = $this->getDataObject();
+        if (isDocker() && empty($live_servers_id)) {
+            return getDockerStatsURL();
+        }
         if (!empty($live_servers_id)) {
             $liveServer = new Live_servers($live_servers_id);
             if ($liveServer->getStats_url()) {
                 return $liveServer->getStats_url();
             }
         }
-        return $o->stats;
+        return $this->getDataObject()->stats;
     }
 
     public function getStatsObject($live_servers_id = 0, $force_recreate = false, $tries = 0)
@@ -1561,17 +1526,13 @@ Click <a href=\"{link}\">here</a> to join our live.";
             //_error_log("Live::getStatsObject[$live_servers_id] 5: forced to be recreated");
         }
 
-        $o = AVideoPlugin::getDataObject('Live');
-        if (empty($o->requestStatsTimout)) {
-            $o->requestStatsTimout = 10;
-        }
-        $xml = $this->createCacheStatsObject($live_servers_id, $o->requestStatsTimout);
+        $xml = $this->createCacheStatsObject($live_servers_id, 4);
         unset(self::$publishedKeysFromStats[$live_servers_id]);
         $getStatsObject[$live_servers_id] = $xml;
         return $xml;
     }
 
-    public function createCacheStatsObject($live_servers_id = 0, $requestStatsTimout = 15)
+    public function createCacheStatsObject($live_servers_id = 0, $timeout = 15)
     {
         if (!function_exists('simplexml_load_file')) {
             _error_log("Live::createCacheStatsObject: You need to install the simplexml_load_file function to be able to see the Live stats", AVideoLog::$ERROR);
@@ -1592,25 +1553,20 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $cacheHandler = new LiveCacheHandler();
         $cacheHandler->setSuffix($name);
         ini_set('allow_url_fopen ', 'ON');
-        if (isDocker() && !$live_servers_id) {
-            $url = getDockerStatsURL();
-        } else {
-            $url = $this->getStatsURL($live_servers_id);
-        }
-
+        $url = $this->getStatsURL($live_servers_id);
 
         if (!empty($_REQUEST['debug'])) {
             _error_log("Live::getStatsObject $url ");
         }
 
         $readStarted = time();
-        $statsResponse = $this->get_data($url, $requestStatsTimout);
+        $statsResponse = $this->get_data($url, $timeout);
         $data = $statsResponse['body'];
         if (isset($statsResponse['http_code']) && $statsResponse['http_code'] !== 200) {
             $data = false;
         }
         if (empty($data)) {
-            _error_log("Live::getStatsObject RTMP Server ($url) is OFFLINE requestStatsTimout={$requestStatsTimout} we could not connect on it => live_servers_id = ($live_servers_id) ", AVideoLog::$ERROR);
+            _error_log("Live::getStatsObject RTMP Server ($url) is OFFLINE timeout={$timeout} we could not connect on it => live_servers_id = ($live_servers_id) ", AVideoLog::$ERROR);
             $data = '<?xml version="1.0" encoding="utf-8" ?><?xml-stylesheet type="text/xsl" href="stat.xsl" ?><rtmp><server><application><name>' . self::STATS_UNAVAILABLE_NAME . '</name><live><nclients>0</nclients></live></application></server></rtmp>';
         } else if (!empty($_REQUEST['debug'])) {
             _error_log("Live::getStatsObject $data ");
@@ -1618,7 +1574,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $previousLibxmlState = libxml_use_internal_errors(true);
         $xml = simplexml_load_string($data);
         if ($xml === false) {
-            $this->logStatsXMLFailure($url, $live_servers_id, $requestStatsTimout, $data, $statsResponse);
+            $this->logStatsXMLFailure($url, $live_servers_id, $timeout, $data, $statsResponse);
         }
         libxml_clear_errors();
         libxml_use_internal_errors($previousLibxmlState);
@@ -1990,15 +1946,13 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $btn .= '<button onclick="avideoAjax(webSiteRootURL+\'plugin/Live/view/finishAll.json.php\', {globalToken: \'' . getToken(300) . '\'});" class="btn btn-primary btn-sm btn-xs btn-block"><i class="fas fa-ban"></i> ' . __('Mark all as finished') . '</button>';
         $btn .= '<button onclick="avideoAjax(webSiteRootURL+\'plugin/Live/view/deleteHistory.json.php\', {globalToken: \'' . getToken(300) . '\'});" class="btn btn-primary btn-sm btn-xs btn-block"><i class="fas fa-trash"></i> ' . __('Delete History') . '</button>';
 
-        if ($obj->server_type->value) {
-            if ($obj->useLiveServers) {
-                $servers = Live_servers::getAll();
-                foreach ($servers as $value) {
-                    $btn .= '<button onclick="avideoModalIframeSmall(\'' . $global['webSiteRootURL'] . 'plugin/Live/test.php?statsURL=' . urlencode($value['stats_url']) . '\');" class="btn btn-primary btn-sm btn-xs btn-block"> ' . __('Test Server') . ' ' . $value['id'] . '</button>';
-                }
-            } else {
-                $btn .= '<button onclick="avideoModalIframeSmall(\'' . $global['webSiteRootURL'] . 'plugin/Live/test.php?statsURL=' . urlencode($obj->stats) . '\');" class="btn btn-primary btn-sm btn-xs btn-block"> ' . __('Test Stats') . '</button>';
+        if ($obj->useLiveServers) {
+            $servers = Live_servers::getAll();
+            foreach ($servers as $value) {
+                $btn .= '<button onclick="avideoModalIframe(\'' . $global['webSiteRootURL'] . 'plugin/Live/test.php?statsURL=' . urlencode($value['stats_url']) . '\');" class="btn btn-primary btn-sm btn-xs btn-block"><i class="fas fa-satellite-dish"></i> ' . __('Test Server') . ' ' . $value['id'] . '</button>';
             }
+        } else {
+            $btn .= '<button onclick="avideoModalIframe(\'' . $global['webSiteRootURL'] . 'plugin/Live/test.php?statsURL=' . urlencode($this->getStatsURL()) . '\');" class="btn btn-primary btn-sm btn-xs btn-block"><i class="fas fa-satellite-dish"></i> ' . __('Test Stats') . '</button>';
         }
         return $btn;
     }
@@ -2095,9 +2049,6 @@ Click <a href=\"{link}\">here</a> to join our live.";
     public static function getStatsServersIds()
     {
         $obj = AVideoPlugin::getObjectData("Live");
-        if (empty($obj->server_type->value)) {
-            return [];
-        }
         if (empty($obj->useLiveServers)) {
             return [0];
         }
@@ -2439,21 +2390,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
 
         TimeLogEnd($timeName, __LINE__);
         $obj = AVideoPlugin::getObjectData("Live");
-        if (empty($obj->server_type->value)) {
-            _error_log("Live::getStats obj->server_type->value={$obj->server_type->value}");
-            $rows = LiveTransmitionHistory::getActiveLiveFromUser(0, '', '', 50);
-            TimeLogEnd($timeName, __LINE__);
-            $servers = [];
-            $servers['applications'] = [];
-            foreach ($rows as $value) {
-                if (!is_array($value)) {
-                    continue;
-                }
-                $servers['applications'][] = LiveTransmitionHistory::getApplicationObject($value['id']);
-            }
-            TimeLogEnd($timeName, __LINE__);
-            return $servers;
-        } elseif (empty($obj->useLiveServers)) {
+        if (empty($obj->useLiveServers)) {
             if (!empty($_REQUEST['debug'])) {
                 _error_log("Live::getStats empty obj->useLiveServers}");;
             }
@@ -3452,7 +3389,6 @@ Click <a href=\"{link}\">here</a> to join our live.";
         }
 
         //_error_log("Live::isLiveFromKey($key, $live_servers_id, $live_index, $force_recreate )");
-        $o = AVideoPlugin::getObjectData("Live");
         $parameters = self::getLiveParametersFromKey($key);
         $live_index = $live_index ?: $parameters['live_index'];
         $keyWithIndex = $parameters['cleanKey'];
@@ -3462,12 +3398,9 @@ Click <a href=\"{link}\">here</a> to join our live.";
         if (!empty($parameters['playlists_id_live'])) {
             $keyWithIndex .= '_' . $parameters['playlists_id_live'];
         }
-        if ($doNotCheckDatabase) {
-            if (empty($o->server_type->value) || !empty($live_servers_id)) {
-                //_error_log("Live::isLiveFromKey return LiveTransmitionHistory::isLive($key, $live_servers_id)");
-                $_isLiveFromKeyLineFound = __LINE__;
-                return LiveTransmitionHistory::isLive($keyWithIndex, $live_servers_id);
-            }
+        if ($doNotCheckDatabase && !empty($live_servers_id)) {
+            $_isLiveFromKeyLineFound = __LINE__;
+            return LiveTransmitionHistory::isLive($keyWithIndex, $live_servers_id);
         }
 
         $stats = Live::getStatsApplications($force_recreate);
@@ -3538,12 +3471,8 @@ Click <a href=\"{link}\">here</a> to join our live.";
         }
 
         //_error_log("Live::isLiveFromKey($key, $live_servers_id, $live_index, $force_recreate )");
-        $o = AVideoPlugin::getObjectData("Live");
-        if ($doNotCheckDatabase) {
-            if (empty($o->server_type->value) || !empty($live_servers_id)) {
-                //_error_log("Live::isLiveFromKey return LiveTransmitionHistory::isLive($key, $live_servers_id)");
-                return LiveTransmitionHistory::isLive($key, $live_servers_id);
-            }
+        if ($doNotCheckDatabase && !empty($live_servers_id)) {
+            return LiveTransmitionHistory::isLive($key, $live_servers_id);
         }
 
         //_error_log("Live::isLiveFromKey($key, $live_servers_id, $live_index, $force_recreate )");
@@ -3625,6 +3554,25 @@ Click <a href=\"{link}\">here</a> to join our live.";
         return $_isLiveFromKey[$index];
     }
 
+    private static function isPlaylistReady($m3u8, $live_servers_id)
+    {
+        if (!isDocker()) {
+            return isValidM3U8Link($m3u8, true);
+        }
+        // The web container reads the bundled live server through the internal address.
+        $parts = explode('/live/', $m3u8);
+        if (isset($parts[1]) && isValidM3U8Link(getDockerInternalURL() . 'live/' . $parts[1], true)) {
+            return true;
+        }
+        if (empty($live_servers_id)) {
+            return false;
+        }
+        // A server with its own statistics host is not the bundled one: its playlist exists only there.
+        $statsHost = parse_url((string) (new Live_servers($live_servers_id))->getStats_url(), PHP_URL_HOST);
+        return !empty($statsHost) && $statsHost !== parse_url(getDockerStatsURL(), PHP_URL_HOST)
+            && isValidM3U8Link($m3u8, true);
+    }
+
     public static function isLiveAndIsReadyFromKey($key, $live_servers_id = 0, $live_index = '', $force_recreate = false)
     {
         if (isBot()) {
@@ -3671,13 +3619,9 @@ Click <a href=\"{link}\">here</a> to join our live.";
                 $ls = @$_REQUEST['live_servers_id'];
                 $_REQUEST['live_servers_id'] = $live_servers_id;
                 $m3u8 = self::getM3U8File($key, false, true);
-                if (isDocker()) {
-                    $parts = explode('/live/', $m3u8);
-                    $m3u8 = getDockerInternalURL() . 'live/' . $parts[1];
-                }
                 $_REQUEST['live_servers_id'] = $ls;
                 //_error_log('getStats execute isURL200: ' . __LINE__ . ' ' . __FILE__);
-                $is200 = isValidM3U8Link($m3u8, true);
+                $is200 = self::isPlaylistReady($m3u8, $live_servers_id);
                 //_error_log("isLiveAndIsReadyFromKey the key {$key} m3u8=$m3u8 is200=".json_encode($is200));
                 if (empty($is200)) {
                     //_error_log("isLiveAndIsReadyFromKey the m3u8 file is not present {$m3u8} " . json_encode(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 5)));
@@ -5092,10 +5036,6 @@ Click <a href=\"{link}\">here</a> to join our live.";
             $url = addQueryStringParameter($url, 's', $encrypt);
         }
         $url = addQueryStringParameter($url, 'webSiteRootURL', base64_encode($global['webSiteRootURL']));
-        $o = AVideoPlugin::getObjectDataIfEnabled("Live");
-        if (empty($o->server_type->value)) {
-            $url = addQueryStringParameter($url, 'webSiteRootURL', base64_encode($global['webSiteRootURL']));
-        }
         $url = str_replace('%3D', '', $url);
         return $url;
     }
@@ -5650,7 +5590,7 @@ class LiveStreamObject
         $parts = Live::getLiveParametersFromKey($this->key);
         $objLive = AVideoPlugin::getDataObject("Live");
         if (empty($live_servers_id) && !empty($objLive->useLiveServers)) {
-            $live_servers_id = Live::getLiveServersIdRequest();
+            $this->live_servers_id = Live::getLiveServersIdRequest();
         }
         if (empty($this->live_index)) {
             // check if the index is on the key already
@@ -5768,22 +5708,12 @@ class LiveStreamObject
         $o = AVideoPlugin::getObjectData("Live");
         $uuid = $this->getKeyWithIndex($allowOnlineIndex, $allowOnlineIndex);
         //_error_log("Live:getM3U8($doNotProtect , $allowOnlineIndex e, $ignoreCDN) $uuid ($allowOnlineIndex");
-        if (empty($o->server_type->value)) {
-            $row = LiveTransmitionHistory::getLatest($this->key, $this->live_servers_id);
-            if (!empty($row['domain'])) {
-                if ($row['domain'] == 'http://avideo:8080/') {
-                    $row['domain'] = $o->playerServer;
-                }
-                $url = "{$row['domain']}live/{$uuid}.m3u8";
-                //_error_log("getM3U8($doNotProtect, $allowOnlineIndex, $ignoreCDN) ".__LINE__." {$url}");
-                return $url;
-            }
-        }
-
-        $playerServer = Live::getPlayerServer($ignoreCDN);
-        if (!empty($this->live_servers_id)) {
+        $playerServer = Live::getPlayerServer($ignoreCDN, $this->live_servers_id);
+        if (!empty($o->useLiveServers) && !empty($this->live_servers_id)) {
             $liveServer = new Live_servers($this->live_servers_id);
             if ($liveServer->getStats_url()) {
+                // Server-specific settings must not change the cached defaults for the next stream.
+                $o = clone $o;
                 $o->protectLive = $liveServer->getProtectLive();
                 $o->useAadaptiveMode = $liveServer->getUseAadaptiveMode();
             }

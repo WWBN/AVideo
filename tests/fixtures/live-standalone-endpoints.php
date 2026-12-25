@@ -7,6 +7,8 @@ class EndpointState
     public static $admin = false;
     public static $owner = 5;
     public static $controllerError = false;
+    public static $docker = false;
+    public static $rawResponse = null;
     public static $fetched = [];
     public static $verified = [];
     public static $actionTokens = [];
@@ -99,7 +101,7 @@ class ForbiddenEndpoint extends \RuntimeException {}
 function __($message) { return $message; }
 function header($value) {}
 function error_log($message) {}
-function isDocker() { return false; }
+function isDocker() { return EndpointState::$docker; }
 function isValidURL($url) { return filter_var($url, FILTER_VALIDATE_URL) !== false; }
 function forbidIfNotPost() {}
 function forbidIfInvalidToken() {}
@@ -133,6 +135,9 @@ eval('namespace ' . __NAMESPACE__ . ';' . productionFunction('objects/functionsS
 function url_get_contents($url, ...$options)
 {
     EndpointState::$fetched[] = $url;
+    if (EndpointState::$rawResponse !== null) {
+        return EndpointState::$rawResponse;
+    }
     parse_str(parse_url($url, PHP_URL_QUERY), $query);
     if (isset($query['tokenForAction'])) {
         $action = runEndpoint('view/Live_restreams/verifyTokenForAction.json.php', ['token' => $query['tokenForAction']]);

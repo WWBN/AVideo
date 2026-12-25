@@ -95,19 +95,9 @@ class LiveTransmitionHistory extends ObjectYPT
         return $this->finished;
     }
 
-    public function getDomain()
-    {
-        return $this->domain;
-    }
-
     public function getJson()
     {
         return $this->json;
-    }
-
-    public function setDomain($domain)
-    {
-        $this->domain = $domain;
     }
 
     public function setJson($json)

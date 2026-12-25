@@ -188,10 +188,9 @@ if (User::canStream()) {
                     return false;
                 }
                 if (recurrentCall) {
-                    var timeOut = <?php echo $obj->requestStatsInterval * 1000; ?>;
                     setTimeout(function() {
                         getStatsMenu(true);
-                    }, timeOut);
+                    }, 60000);
                 }
             }
         });
