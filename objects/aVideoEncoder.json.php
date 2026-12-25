@@ -539,7 +539,9 @@ function downloadVideoFromDownloadURL($downloadURL)
     // ssrfPinnedFetch() with CURLOPT_RETURNTRANSFER would exhaust memory_limit for
     // files larger than a few hundred MB and cause the Apache TimeOut to fire.
     _error_log("aVideoEncoder.json: Try to download " . $downloadURL . " to " . $temp);
-    $bytesSaved = ssrfPinnedFetchToFile($downloadURL, $temp, $resolvedIP_download, 7200);
+    // Off by default (self-signed Encoders); see shouldVerifySSLCertificates().
+    $verifyTLS = shouldVerifySSLCertificates();
+    $bytesSaved = ssrfPinnedFetchToFile($downloadURL, $temp, $resolvedIP_download, 7200, 5, $verifyTLS);
 
     // If DNS-pinned fetch failed, re-validate the URL (fresh DNS resolution + SSRF check)
     // and retry with the new pinned IP. This handles transient failures and CDN IP changes
@@ -548,7 +550,7 @@ function downloadVideoFromDownloadURL($downloadURL)
         $freshIP = null;
         if (isSSRFSafeURL($downloadURL, $freshIP) && !empty($freshIP)) {
             _error_log("aVideoEncoder.json: DNS-pinned fetch failed; retrying with fresh IP pin for {$downloadURL}");
-            $bytesSaved = ssrfPinnedFetchToFile($downloadURL, $temp, $freshIP, 7200);
+            $bytesSaved = ssrfPinnedFetchToFile($downloadURL, $temp, $freshIP, 7200, 5, $verifyTLS);
         } else {
             _error_log("aVideoEncoder.json: DNS-pinned fetch failed; SSRF re-check also failed for {$downloadURL}");
         }

@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 // (objects/aVideoEncoder.json.php downloadURL). Runs the real helpers against two local
 // PHP built-in servers: one is the configured webSiteRootURL origin, the other a second port.
 $fetchSource = str_replace("\r\n", "\n", file_get_contents(dirname(__DIR__, 2) . '/objects/functions.php'));
-foreach (['isPrivateOrLoopbackIP', 'isLoopbackIP', 'isSSRFBlockedSpecialPurposeIP', 'ssrfExtractEmbeddedIPv4', 'ssrfResolveHostAddresses', 'ssrfCurlResolveEntry', 'isSSRFSafeURL', 'ssrfResolveRedirectURL', 'ssrfNormalizeRedirectPath', 'ssrfPinnedFetchToFile', 'ssrfPinnedFetch', 'url_get_contents', 'isValidURL', 'remove_utf8_bom', 'isValidM3U8Link'] as $fetchFunctionName) {
+foreach (['isPrivateOrLoopbackIP', 'isLoopbackIP', 'isSSRFBlockedSpecialPurposeIP', 'ssrfExtractEmbeddedIPv4', 'ssrfResolveHostAddresses', 'ssrfCurlResolveEntry', 'isSSRFSafeURL', 'ssrfResolveRedirectURL', 'ssrfNormalizeRedirectPath', 'ssrfPinnedFetchToFile', 'ssrfPinnedFetch', 'url_get_contents', 'getLocalTLSCertificateFile', 'isSameDomain', 'get_domain', 'isValidURL', 'remove_utf8_bom', 'isValidM3U8Link'] as $fetchFunctionName) {
     if (preg_match('/\nfunction ' . $fetchFunctionName . '\(.*?\n}\n/s', $fetchSource, $fetchMatch)) {
         eval('namespace ' . __NAMESPACE__ . ';' . $fetchMatch[0]);
     }
@@ -29,6 +29,8 @@ class FetchLog
     public static $pins = [];
     public static $rejectPin = false;
     public static $connections = [];
+    public static $options = []; // cURL options of each request, in order
+    public static $plainTransport = []; // https prefix => local http server that answers it
 }
 
 // Keep all transport local, including when the environment configures an HTTP proxy.
@@ -62,6 +64,7 @@ function dns_get_record($host, $type)
 function curl_init($url = null)
 {
     $ch = \curl_init($url);
+    FetchLog::$options[] = [];
     \curl_setopt($ch, CURLOPT_PROXY, '');
     \curl_setopt($ch, CURLOPT_CONNECT_TO, FetchLog::$connections);
     return $ch;
@@ -69,6 +72,11 @@ function curl_init($url = null)
 
 function curl_setopt($ch, $option, $value)
 {
+    FetchLog::$options[array_key_last(FetchLog::$options)][$option] = $value;
+    if ($option === CURLOPT_URL) {
+        // The PHP built-in server has no TLS: the code under test keeps its https URL, only the transport changes.
+        $value = strtr($value, FetchLog::$plainTransport);
+    }
     if ($option === CURLOPT_RESOLVE) {
         FetchLog::$pins[] = $value;
         if (FetchLog::$rejectPin) {
@@ -99,6 +107,7 @@ class SSRFPinnedFetchToFileRedirectTest extends TestCase
     private static $otherPort = 0;
     private static $skipReason = '';
     private $previousGlobal;
+    private $previousCertificatePath = false;
 
     public static function setUpBeforeClass(): void
     {
@@ -145,6 +154,7 @@ class SSRFPinnedFetchToFileRedirectTest extends TestCase
             '/two-redirects.mp4' => ['status' => 302, 'location' => $origin . '/same-origin-redirect.mp4'],
             '/missing-location.mp4' => ['status' => 302, 'body' => 'REDIRECT-BODY'],
             '/public-redirect.mp4' => ['status' => 302, 'location' => 'http://cdn.example.test:' . self::$otherPort . '/media//clip.mp4?signature=a%2Fb&part=2'],
+            '/https-redirect.mp4' => ['status' => 302, 'location' => 'HTTPS://cdn.example.test/clip.mp4'],
             '/slow-public-redirect.mp4' => ['status' => 302, 'location' => 'http://cdn.example.test:' . self::$otherPort . '/slow-content.mp4', 'delay' => 650000],
         ];
         $originRouter = '<?php $routes = ' . var_export($routes, true) . ';'
@@ -244,6 +254,9 @@ class SSRFPinnedFetchToFileRedirectTest extends TestCase
         FetchLog::$messages = [];
         FetchLog::$pins = [];
         FetchLog::$rejectPin = false;
+        FetchLog::$options = [];
+        FetchLog::$plainTransport = [];
+        $this->previousCertificatePath = getenv('TLS_CERTIFICATE_FILE');
         foreach (['origin', 'other'] as $name) {
             file_put_contents(self::$scratchDir . DIRECTORY_SEPARATOR . $name . DIRECTORY_SEPARATOR . 'requests.log', '');
         }
@@ -252,6 +265,70 @@ class SSRFPinnedFetchToFileRedirectTest extends TestCase
     protected function tearDown(): void
     {
         $GLOBALS['global'] = $this->previousGlobal;
+        if (self::$skipReason === '') {
+            putenv('TLS_CERTIFICATE_FILE' . ($this->previousCertificatePath === false ? '' : '=' . $this->previousCertificatePath));
+        }
+    }
+
+    /** Follows origin -> CDN and returns the TLS options used on each of the two hops. */
+    private function tlsOptionsOfEachHop($certificatePath, ...$verifyTLS)
+    {
+        putenv('TLS_CERTIFICATE_FILE=' . $certificatePath);
+        $dest = $this->dest();
+        $url = $this->originURL('/public-redirect.mp4');
+        $this->assertSame(strlen(self::OTHER_PORT_BODY), ssrfPinnedFetchToFile($url, $dest, null, 30, 5, ...$verifyTLS));
+        @unlink($dest);
+        $this->assertCount(2, FetchLog::$options);
+        return array_map(function ($options) {
+            return [$options[CURLOPT_SSL_VERIFYPEER], $options[CURLOPT_SSL_VERIFYHOST], $options[CURLOPT_CAINFO] ?? null];
+        }, FetchLog::$options);
+    }
+
+    public function testCertificatesAreNotVerifiedByDefault()
+    {
+        $this->assertSame([[false, 0, null], [false, 0, null]], $this->tlsOptionsOfEachHop(__FILE__));
+    }
+
+    public function testVerificationCoversEveryHopAndTrustsTheLocalCertificateOnlyOnTheSiteHost()
+    {
+        $this->assertSame([[true, 2, __FILE__], [true, 2, null]], $this->tlsOptionsOfEachHop(__FILE__, true));
+        $this->assertContains(['cdn.example.test:' . self::$otherPort . ':93.184.216.34'], FetchLog::$pins);
+    }
+
+    public function testVerificationWithoutALocalCertificateFileUsesTheSystemAuthorities()
+    {
+        $this->assertSame([[true, 2, null], [true, 2, null]], $this->tlsOptionsOfEachHop(self::$scratchDir . '/missing.crt', true));
+    }
+
+    /** @dataProvider httpsRedirects */
+    public function testVerificationRefusesOnlyARedirectFromHttpsToHttp($path, $verifyTLS, $followed)
+    {
+        FetchLog::$plainTransport = [
+            'https://encoder.example.test/' => 'http://encoder.example.test:' . self::$originPort . '/',
+            'HTTPS://cdn.example.test/' => 'http://cdn.example.test:' . self::$otherPort . '/',
+        ];
+        $dest = $this->dest();
+        $result = ssrfPinnedFetchToFile('https://encoder.example.test' . $path, $dest, '93.184.216.34', 30, 5, $verifyTLS);
+        $requests = file_get_contents(self::$scratchDir . '/other/requests.log');
+        if ($followed) {
+            $this->assertSame(strlen(self::OTHER_PORT_BODY), $result);
+            $this->assertNotSame('', $requests);
+            @unlink($dest);
+            return;
+        }
+        $this->assertFalse($result);
+        $this->assertFileDoesNotExist($dest);
+        $this->assertSame('', $requests, 'The http hop must not be requested');
+        $this->assertStringContainsString('HTTPS to HTTP redirect blocked', implode("\n", FetchLog::$messages));
+    }
+
+    public function httpsRedirects(): array
+    {
+        return [
+            'https to http, setting off' => ['/public-redirect.mp4', false, true],
+            'https to http, setting on' => ['/public-redirect.mp4', true, false],
+            'https to https, setting on' => ['/https-redirect.mp4', true, true],
+        ];
     }
 
     private function dest()

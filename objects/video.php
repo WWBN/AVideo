@@ -4659,7 +4659,7 @@ if (!class_exists('Video')) {
          */
         public static function postToEncoderQueue($postFields)
         {
-            global $config, $global;
+            global $config;
 
             $target = $config->getEncoderURL() . 'queue';
             _error_log('postToEncoderQueue: SEND To QUEUE: (' . $target . ') videos_id=' . intval($postFields['videos_id'] ?? 0));
@@ -4677,11 +4677,7 @@ if (!class_exists('Video')) {
                 CURLOPT_SSL_VERIFYPEER => $verifySSL,
                 CURLOPT_SSL_VERIFYHOST => $verifySSL ? 2 : 0,
             ];
-            $localCertificatePath = getenv('TLS_CERTIFICATE_FILE');
-            if ($verifySSL && isSameDomain($target, $global['webSiteRootURL'] ?? '')
-                && is_string($localCertificatePath)
-                && $localCertificatePath !== ''
-                && is_file($localCertificatePath)) {
+            if ($verifySSL && ($localCertificatePath = getLocalTLSCertificateFile($target)) !== '') {
                 $curlOptions[CURLOPT_CAINFO] = $localCertificatePath;
             }
             curl_setopt_array($curl, $curlOptions);

@@ -11,6 +11,11 @@ $start = strpos($source, 'public static function postToEncoderQueue($postFields)
 $next = strpos($source, 'public function queue(', $start);
 $end = strrpos(substr($source, 0, $next), '/**');
 eval('namespace ' . __NAMESPACE__ . '; use stdClass; class QueueSender {' . substr($source, $start, $end - $start) . '}');
+$functionsSource = str_replace("\r\n", "\n", file_get_contents(dirname(__DIR__, 2) . '/objects/functions.php'));
+if (preg_match('/\nfunction getLocalTLSCertificateFile\(.*?\n}\n/s', $functionsSource, $functionMatch)) {
+    eval('namespace ' . __NAMESPACE__ . ';' . $functionMatch[0]);
+}
+unset($functionsSource, $functionMatch);
 
 function curl_init() { return true; }
 function curl_setopt_array($handle, $options) { Transport::$options = $options; }

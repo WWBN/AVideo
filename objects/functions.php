@@ -2173,6 +2173,25 @@ function shouldVerifySSLCertificates($default = false)
     return !empty($default);
 }
 
+/**
+ * Certificate file to trust (CURLOPT_CAINFO) when verifying a connection to the Streamer's own
+ * host, e.g. the Encoder of the Docker stack, which shares the Streamer self-signed certificate.
+ *
+ * @return string file path, or empty to use the system certificate authorities.
+ */
+function getLocalTLSCertificateFile($url)
+{
+    global $global;
+    $certificatePath = getenv('TLS_CERTIFICATE_FILE');
+    if (isSameDomain($url, $global['webSiteRootURL'] ?? '')
+        && is_string($certificatePath)
+        && $certificatePath !== ''
+        && is_file($certificatePath)) {
+        return $certificatePath;
+    }
+    return '';
+}
+
 function url_get_contents($url, $ctx = "", $timeout = 0, $debug = false, $mantainSession = false, $requireSSRFSafe = true, $verifyTLS = false, $failOnError = false, $maxRedirects = 5, $maxBytes = 0, $sendSessionCookie = true)
 {
     global $global, $mysqlHost, $mysqlUser, $mysqlPass, $mysqlDatabase, $mysqlPort;
@@ -5149,8 +5168,11 @@ function ssrfPinnedFetch($url, $resolvedIP = null, $timeout = 0, $maxRedirects =
  * Same-origin hops with an empty resolved IP are requested without DNS pinning.
  * From the first same-origin hop, the remaining chain shares one timeout budget,
  * as it did when cURL followed that part of the chain automatically.
+ *
+ * With $verifyTLS the certificate of every hop is verified (see getLocalTLSCertificateFile()
+ * for hops on the Streamer's own host) and an HTTPS to HTTP redirect is refused.
  */
-function ssrfPinnedFetchToFile($url, $destPath, $resolvedIP = null, $timeout = 0, $maxRedirects = 5)
+function ssrfPinnedFetchToFile($url, $destPath, $resolvedIP = null, $timeout = 0, $maxRedirects = 5, $verifyTLS = false)
 {
     $currentUrl = $url;
     $currentIP  = $resolvedIP;
@@ -5191,8 +5213,11 @@ function ssrfPinnedFetchToFile($url, $destPath, $resolvedIP = null, $timeout = 0
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL,            $currentUrl);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);  // redirects validated below
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, (bool) $verifyTLS);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $verifyTLS ? 2 : 0);
+        if ($verifyTLS && ($localCertificatePath = getLocalTLSCertificateFile($currentUrl)) !== '') {
+            curl_setopt($ch, CURLOPT_CAINFO, $localCertificatePath);
+        }
         curl_setopt($ch, CURLOPT_USERAGENT,      getSelfUserAgent());
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 30);
         curl_setopt($ch, CURLOPT_FILE,           $fp);
@@ -5239,6 +5264,10 @@ function ssrfPinnedFetchToFile($url, $destPath, $resolvedIP = null, $timeout = 0
             $redirectUrl = ssrfResolveRedirectURL($currentUrl, trim($m[1]));
             if (empty($redirectUrl)) {
                 _error_log("ssrfPinnedFetchToFile: invalid redirect Location from {$currentUrl}");
+                return false;
+            }
+            if ($verifyTLS && $scheme === 'https' && strtolower((string) parse_url($redirectUrl, PHP_URL_SCHEME)) !== 'https') {
+                _error_log("ssrfPinnedFetchToFile: HTTPS to HTTP redirect blocked from {$currentUrl}");
                 return false;
             }
             $nextIP = null;

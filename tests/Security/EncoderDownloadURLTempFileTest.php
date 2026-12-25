@@ -38,17 +38,26 @@ class FetchStub
 {
     public static $bytes = 30000;
     public static $destinations = [];
+    public static $verifySSL = false;
+    public static $verifyTLS = [];
+    public static $resolvedIP = null;
+}
+
+function shouldVerifySSLCertificates($default = false)
+{
+    return FetchStub::$verifySSL;
 }
 
 function isSSRFSafeURL($url, &$resolvedIP = null)
 {
-    $resolvedIP = null;
+    $resolvedIP = FetchStub::$resolvedIP;
     return true;
 }
 
-function ssrfPinnedFetchToFile($url, $destPath, $resolvedIP, $timeout)
+function ssrfPinnedFetchToFile($url, $destPath, $resolvedIP = null, $timeout = 0, $maxRedirects = 5, $verifyTLS = false)
 {
     FetchStub::$destinations[] = $destPath;
+    FetchStub::$verifyTLS[] = $verifyTLS;
     file_put_contents($destPath, str_repeat('0', FetchStub::$bytes));
     return FetchStub::$bytes;
 }
@@ -87,6 +96,9 @@ class EncoderDownloadURLTempFileTest extends TestCase
         Video::$storagePath = $this->scratchDir;
         FetchStub::$bytes = 30000;
         FetchStub::$destinations = [];
+        FetchStub::$verifySSL = false;
+        FetchStub::$verifyTLS = [];
+        FetchStub::$resolvedIP = null;
         $this->savedGlobal = $GLOBALS['global'] ?? null;
         $this->savedFiles = $_FILES;
         $GLOBALS['global'] = ['allowedExtension' => ['gif', 'jpg', 'mp4', 'webm', 'mp3', 'm4a', 'ogg', 'zip', 'm3u8', 'webp']];
@@ -156,5 +168,20 @@ class EncoderDownloadURLTempFileTest extends TestCase
         $this->assertFalse(downloadVideoFromDownloadURL('https://example.com/x.mp4'));
         $this->assertCount(1, FetchStub::$destinations);
         $this->assertFileDoesNotExist(FetchStub::$destinations[0]);
+    }
+
+    /** @dataProvider verificationSettings */
+    public function testDownloadAndItsRetryFollowTheCertificateSetting($verifySSL)
+    {
+        FetchStub::$verifySSL = $verifySSL;
+        FetchStub::$resolvedIP = '93.184.216.34';
+        FetchStub::$bytes = 0; // the first fetch fails, so the fresh-IP retry also runs
+        $this->assertFalse(downloadVideoFromDownloadURL('https://encoder.example.com/x.mp4'));
+        $this->assertSame([$verifySSL, $verifySSL], FetchStub::$verifyTLS);
+    }
+
+    public function verificationSettings(): array
+    {
+        return ['default, off' => [false], 'enabled' => [true]];
     }
 }
