@@ -118,6 +118,7 @@ class SocketLiveLinkRemovalTest extends TestCase
 
     private $previousGlobal;
     private $previousApplications;
+    private $previousStandAlone;
 
     private static function extract($file, $signature)
     {
@@ -185,6 +186,9 @@ class SocketLiveLinkRemovalTest extends TestCase
     {
         $this->previousGlobal = $GLOBALS['global'] ?? null;
         $this->previousApplications = $GLOBALS['_getLiveApplicationArrayPlugin'] ?? null;
+        // sqlDAL::writeSql() skips every write in stand-alone mode; another test in the run may leave it set
+        $this->previousStandAlone = $GLOBALS['isStandAlone'] ?? null;
+        $GLOBALS['isStandAlone'] = false;
         $GLOBALS['_getLiveApplicationArrayPlugin'] = [['className' => 'liveLink_42']];
         Fixture::$enabled = [];
         $GLOBALS['global'] = ['systemRootPath' => dirname(__DIR__, 2) . '/', 'mysqli' => new LinkConnection()];
@@ -201,6 +205,7 @@ class SocketLiveLinkRemovalTest extends TestCase
     {
         $GLOBALS['global'] = $this->previousGlobal;
         $GLOBALS['_getLiveApplicationArrayPlugin'] = $this->previousApplications;
+        $GLOBALS['isStandAlone'] = $this->previousStandAlone;
     }
 
     private function link($status = 'a')
