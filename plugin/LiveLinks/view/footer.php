@@ -16,6 +16,12 @@
         return $liveLi;
     }
 <?php
+// The Live menu and Gallery both request the application list, even when the menu starts empty.
+if (isset($GLOBALS['_getLiveApplicationArrayPlugin']) && !isEmbed()
+    && AVideoPlugin::isEnabledByName('Live') && AVideoPlugin::isEnabledByName('YPTSocket')) {
+    include_once $global['systemRootPath'] . 'plugin/LiveLinks/view/socket.js';
+    echo PHP_EOL;
+}
 if (isLiveLink()) {
     echo PlayerSkins::getStartPlayerJS();
 }

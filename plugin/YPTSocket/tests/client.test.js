@@ -749,12 +749,130 @@ function liveMenuPage() {
     vm.runInNewContext(menu.slice(menu.indexOf('var _processLiveStats_processingNow'), menu.indexOf('function updateLiveTitlesFromServerStats'))
         .replace(/<\?php[\s\S]*?\?>/g, '1000'), c);
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../Live/view/socket.js'), 'utf8'), c);
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../LiveLinks/view/socket.js'), 'utf8'), c);
+    c.document.dispatchEvent = event => listeners[event.type]?.(event);
     const fire = (state, detail) => listeners['socketLive' + state + 'Callback']({detail});
     return { c, advance, requests, cards, notFound, fire };
 }
 
 const restrictedRow = {key: 'planned', socket_id: pagePublicId, live_servers_id: 1, className: 'LiveSchedule_12'};
 const publicRow = {key: 'public', live_servers_id: 1, className: 'live_1_public'};
+
+test('a fresh snapshot can restore a Live Link even during the old card animation', () => {
+    const { c, advance, cards, fire } = liveMenuPage();
+    const stats = {applications: [{className: 'liveLink_5'}], countLiveStream: 1};
+    c.processViewerLiveStats(stats);
+    advance(250);
+    const select = c.$;
+    c.$ = selector => {
+        const elements = select(selector);
+        // jQuery keeps the old node (and its id) in the DOM until slideUp completes.
+        if (selector === '.liveLink_5') {
+            elements.slideUp = () => c.setTimeout(() => elements.remove(), 200);
+        }
+        return elements;
+    };
+    c.processSocketJson({type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg: {liveLinks_id: 5}});
+    advance(100);
+    fire('ON', {key: 'new', live_servers_id: 1, stats});
+    advance(600);
+    assert.ok(cards.has('liveLink_5'));
+});
+
+test('an older poll and delayed OFF cannot clear a reactivated Live Link', () => {
+    const { c, advance, cards, fire, requests } = liveMenuPage();
+    c.avideoSocketIsActive = () => false;
+    c.getStatsMenu(false);
+    c.avideoSocketIsActive = () => true;
+    const stats = {applications: [{className: 'liveLink_5'}], countLiveStream: 1};
+    c.processViewerLiveStats(stats);
+    advance(250);
+    fire('OFF', {key: 'ended', live_servers_id: 1, stats});
+    c.processSocketJson({type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg: {liveLinks_id: 5}});
+    advance(250);
+    fire('ON', {key: 'new', live_servers_id: 1, stats});
+    assert.ok(cards.has('liveLink_5'));
+    advance(500);
+    assert.ok(cards.has('liveLink_5'), 'after the delayed OFF');
+    requests[0].success(stats);
+    requests[0].complete();
+    assert.ok(cards.has('liveLink_5'), 'after the older poll');
+    assert.equal(c.pendingLiveStats.size, 0);
+});
+
+test('a menu poll in flight when the socket connects cannot restore a removed Live Link', () => {
+    const { c, advance, requests, cards } = liveMenuPage();
+    const link = {className: 'liveLink_5', liveLinks_id: '5'};
+    const other = {className: 'liveLink_55', liveLinks_id: '55'};
+    c.avideoSocketIsActive = () => false;
+    c.getStatsMenu(true);
+    c.processViewerLiveStats({applications: [link, other], countLiveStream: 2});
+    advance(250);
+    c.avideoSocketIsActive = () => true;
+    c.processSocketJson({type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg: {liveLinks_id: 5}});
+    advance(600);
+    assert.deepEqual([...cards.keys()], ['liveLink_55']);
+    requests[0].success({applications: {1: link, 3: other, 4: publicRow}, countLiveStream: 3});
+    requests[0].complete();
+    assert.equal(c.pendingLiveStats.size, 0);
+    assert.deepEqual([...cards.keys()], ['liveLink_55', 'live_1_public']);
+    assert.equal(c.lastProcessLiveStats.countLiveStream, 2);
+    advance(250);
+    c.avideoSocketIsActive = () => false;
+    c.getStatsMenu(false);
+    requests[1].success({applications: [link], countLiveStream: 1});
+    requests[1].complete();
+    assert.deepEqual([...cards.keys()], ['liveLink_5'], 'a fresh poll may show a reactivated link');
+    c.getStatsMenu(false);
+    requests[2].complete(); // failed poll, no success callback
+    assert.equal(c.pendingLiveStats.size, 0);
+});
+
+test('responsive row dividers left after Live Link removal do not keep empty sections open', async () => {
+    const { c } = browser();
+    const menu = fs.readFileSync(path.join(__dirname, '../../Live/view/menuRight.php'), 'utf8');
+    const start = menu.indexOf('async function hideExtraVideosIfEmpty(');
+    vm.runInNewContext(menu.slice(start, menu.indexOf('$(document).ready', start)), c);
+    const sections = ['#liveVideos', '#liveScheduleVideos', '#rebroadcastVideos'];
+    const hidden = [];
+    // insertClearfix adds a visible-sm-block div after two cards. At tablet width it has a layout box.
+    const divider = {className: 'clearfix visible-sm-block'};
+    const card = {className: 'liveVideo liveLink_55'};
+    const children = [divider, card];
+    c.$ = target => ({
+        each(fn) { fn.call(target); },
+        children(selector) {
+            assert.ok(['div', 'div:not(.clearfix)'].includes(selector));
+            const matches = children.filter(child => selector === 'div' || !child.className.split(' ').includes('clearfix'));
+            return {each(fn) { matches.some(child => fn.call(child) === false); }};
+        },
+        is(selector) { return selector === ':visible'; },
+        slideUp() { hidden.push(target); }
+    });
+    await c.hideExtraVideosIfEmpty();
+    assert.deepEqual(hidden, [], 'a remaining card keeps the section visible');
+    children.pop();
+    await c.hideExtraVideosIfEmpty();
+    assert.deepEqual(hidden.sort(), sections.sort());
+});
+
+test('an earlier OFF snapshot in the same batch cannot restore a removed Live Link', () => {
+    const { c, advance, cards, fire } = liveMenuPage();
+    const link = {className: 'liveLink_5', liveLinks_id: '5'};
+    const other = {className: 'liveLink_55', liveLinks_id: '55'};
+    const stats = {applications: {1: link, 3: other}, countLiveStream: 2};
+    c.processViewerLiveStats(stats);
+    advance(250);
+    fire('OFF', {key: 'ended', live_servers_id: 1, stats});
+    c.processSocketJson({type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg: '{"liveLinks_id":5}'});
+    assert.deepEqual([...cards.keys()], ['liveLink_55']);
+    advance(800);
+    assert.deepEqual([...cards.keys()], ['liveLink_55']);
+    assert.equal(c.lastProcessLiveStats.countLiveStream, 1);
+    assert.equal(stats.countLiveStream, 2);
+    fire('ON', {key: 'new', live_servers_id: 1, stats});
+    assert.ok(cards.has('liveLink_5'), 'a subsequent snapshot can list a reactivated link');
+});
 
 test('a shared snapshot keeps the restricted card the page already shows and updates public cards as before', () => {
     const { c, advance, requests, cards, notFound, fire } = liveMenuPage();
@@ -806,4 +924,71 @@ test('a restricted card removed by the OFF of the live this page shows is not ad
     fire('OFF', {socket_id: pagePublicId, live_servers_id: 1, stats: {applications: [publicRow], countLiveStream: 1}});
     advance(600);
     assert.deepEqual([...cards.keys()], ['live_1_public']);
+});
+
+test('the live menu puts the exact Live Link class on the notification wrapper', () => {
+    const { c } = notificationBrowser();
+    const menu = fs.readFileSync(path.join(__dirname, '../../Live/view/menuRight.php'), 'utf8');
+    const start = menu.indexOf('function processUserNotificationFromApplication(');
+    vm.runInContext(menu.slice(start, menu.indexOf('<?php', start)), c);
+    let html;
+    c.addTemplateFromArray = fields => { html = c.getTemplateFromArray(fields); };
+    for (const id of [5, 55]) {
+        c.processUserNotificationFromApplication({className: 'liveLink_' + id, type: 'LiveLink', title: 'Live'});
+        const classes = html.match(/^<div class="([^"]+)"/)[1].split(/\s+/);
+        assert.equal(classes.includes('liveLink_5'), id === 5);
+        assert.ok(classes.includes('liveLink_' + id));
+    }
+});
+
+test('a removed or deactivated Live Link removes only its own cards and invalid ids are ignored', () => {
+    const { c } = browser();
+    const listeners = {}, timers = [], selectors = [], texts = [], calls = [];
+    // live menu card, gallery card and notification of link 5, plus cards that must stay
+    let cards = ['liveLink_5', 'liveLink_5', 'liveLink_5', 'liveLink_55', 'liveLink_1', 'live_1_key'].map((name, i) => ({ name, menu: i === 0 || i === 3 }));
+    c.document.addEventListener = (name, fn) => { listeners[name] = fn; };
+    let received;
+    c.document.dispatchEvent = event => { received = event.detail; listeners[event.type]?.(event); };
+    c.setTimeout = fn => timers.push(fn);
+    c.hideExtraVideosIfEmpty = () => calls.push('sections');
+    c.updateUserNotificationCount = () => calls.push('notifications');
+    c.availableLiveStreamNotFound = () => calls.push('menuEmpty');
+    c.$ = target => {
+        selectors.push(target);
+        if (target === '#availableLiveStream > div') return { length: cards.filter(card => card.menu).length };
+        if (target === '.onlineApplications') return { text: value => texts.push(value) };
+        const found = cards.filter(card => '.' + card.name === target);
+        return { length: found.length, remove: () => { cards = cards.filter(card => !found.includes(card)); } };
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../LiveLinks/view/socket.js'), 'utf8'), c);
+    const send = msg => c.processSocketJson({ type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg });
+
+    for (const id of [0, -5, 5.5, '5', '5, .liveLink_1', [5], { a: 5 }, true, null, undefined, 1e300]) {
+        send({ liveLinks_id: id });
+        listeners.socketRemoveLiveLinks({ detail: { liveLinks_id: id } });
+    }
+    for (const msg of [null, 'text', 5, [], '<b>5</b>']) send(msg);
+    listeners.socketRemoveLiveLinks({ detail: null });
+    assert.deepEqual(selectors, []);
+
+    // a link this page does not show
+    send(JSON.stringify({ liveLinks_id: 99 }));
+    assert.equal(cards.length, 6);
+    assert.equal(timers.length, 0);
+
+    // as PHP sends it: msg is a JSON string
+    send(JSON.stringify({ liveLinks_id: 5 }));
+    assert.deepEqual(cards.map(card => card.name), ['liveLink_55', 'liveLink_1', 'live_1_key']);
+    assert.deepEqual(texts, [1]);
+    timers.splice(0).forEach(fn => fn());
+    assert.deepEqual(calls, ['notifications', 'sections']);
+
+    send({ liveLinks_id: 55, html: '<img src=x>', stats: { applications: [] } });
+    assert.deepEqual({ ...received }, { liveLinks_id: 55 }, 'listeners get only the id');
+    assert.deepEqual(cards.map(card => card.name), ['liveLink_1', 'live_1_key']);
+    timers.splice(0).forEach(fn => fn());
+    assert.deepEqual(texts, [1, 0]);
+    assert.ok(calls.includes('menuEmpty'));
+
+    assert.deepEqual({ ...c.sanitizeSocketRemoveLiveLinks({ liveLinks_id: 5, html: '<b></b>', stats: {} }) }, { liveLinks_id: 5 });
 });

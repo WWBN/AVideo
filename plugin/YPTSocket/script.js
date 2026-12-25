@@ -278,6 +278,12 @@ function sanitizeSocketLiveCallback(details) {
     return sanitized;
 }
 
+// Any peer can send this callback too: keep only a positive integer id, which the listener puts in a class selector.
+function sanitizeSocketRemoveLiveLinks(details) {
+    var liveLinks_id = details && details.liveLinks_id;
+    return Number.isSafeInteger(liveLinks_id) && liveLinks_id > 0 ? { liveLinks_id: liveLinks_id } : {};
+}
+
 function sanitizeSocketCallDetails(details) {
     var sanitized = cloneSocketCallbackDetails(details);
     if (!sanitized || typeof sanitized !== 'object') {
@@ -407,7 +413,8 @@ registerSocketCallback('socketLiveUsersBeat', function (details) {
 registerWindowSocketCallback('socketLiveONCallback', sanitizeSocketLiveCallback);
 registerWindowSocketCallback('socketLiveOFFCallback', sanitizeSocketLiveCallback);
 registerSocketCallback('redirectLive', safeSocketRedirect, sanitizeSocketRedirect);
-registerSocketEvent('socketRemoveLiveLinks', sanitizeSocketCallbackObject);
+// The page listener is in plugin/LiveLinks/view/socket.js
+registerSocketEvent('socketRemoveLiveLinks', sanitizeSocketRemoveLiveLinks);
 registerSocketEvent('loadCallerPanel', sanitizeSocketCallbackObject);
 
 function processSocketJson(json) {

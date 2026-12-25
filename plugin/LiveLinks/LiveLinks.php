@@ -412,12 +412,8 @@ class LiveLinks extends PluginAbstract {
     }
 
     static function notifySocketToRemoveLiveLinks($liveLinks_id) {
-        $array = array();
-        $array['stats'] = getStatsNotifications();
-        // this is broadcast to every connected client, never include streams a given recipient may not be authorized to see
-        unset($array['stats']['hidden_applications']);
-        $socketObj = sendSocketMessageToAll($array, 'socketRemoveLiveLinks');
-        return $socketObj;
+        // Broadcast to every connected client, anonymous ones included: send only the id view/socket.js needs to find the card.
+        return sendSocketMessageToAll(array('liveLinks_id' => intval($liveLinks_id)), 'socketRemoveLiveLinks');
     }
 
     public function getFooterCode() {

@@ -173,13 +173,12 @@ namespace {
             return call_user_func(self::NS . '\\' . $name, ...$args);
         }
 
-        public function testLiveLinkRemovalKeepsTheEventWithoutSendingExecutableCode()
+        public function testLiveLinkRemovalSendsOnlyTheLinkId()
         {
             $stub = self::NS . '\\Stub';
             call_user_func([self::NS . '\\LiveLinks', 'notifySocketToRemoveLiveLinks'], 42);
             $this->assertSame('socketRemoveLiveLinks', $stub::$all[0]['callback']);
-            $this->assertArrayHasKey('stats', $stub::$all[0]['msg']);
-            $this->assertArrayNotHasKey('autoEvalCodeOnHTML', $stub::$all[0]['msg']);
+            $this->assertSame(['liveLinks_id' => 42], $stub::$all[0]['msg']);
         }
 
         public function testPublicCounterNameDoesNotContainTheKey()
