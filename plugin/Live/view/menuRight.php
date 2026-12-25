@@ -69,17 +69,6 @@ if (User::canStream()) {
 </style>
 
 <script>
-    async function refreshGetLiveImage(selector) {
-        $(selector).find('.thumbsImage img').each(function(index) {
-            var src = $(this).attr('src');
-            src = addGetParam(src, 'cache', Math.random());
-            $(this).attr('src', src);
-        });
-        setTimeout(function() {
-            $(selector).slideDown();
-        }, 1000); // give some time to load the new images
-    }
-
     var IAmOnline = false;
     var my_current_live_key = 0;
     var my_current_live_servers_id = 0;
