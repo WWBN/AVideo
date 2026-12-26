@@ -1,6 +1,6 @@
 <?php
 header('Content-Type: application/json');
-global $global, $config;
+global $global, $config, $advancedCustom;
 if (!isset($global['systemRootPath'])) {
     require_once '../videos/configuration.php';
 }
@@ -51,6 +51,17 @@ $video2Filename = $video2->getFilename();
 $video2Sites_id = $video2->getSites_id();
 $video2Duration = $video2->getDuration();
 $video2Status = $video2->getStatus();
+
+// The swap keeps the statuses, so with moderation on it must not move a file nobody reviewed to a published video.
+// Same rule as Video::setStatus(): only administrators and moderators can change unpublished or failed videos.
+$notReviewedStatuses = [Video::STATUS_UNPUBLISHED, Video::STATUS_ENCODING_ERROR];
+if (
+    $advancedCustom->enableVideoModeration && !User::isAdmin() && !Permissions::canModerateVideos()
+    && (in_array($video1Status, $notReviewedStatuses, true) || in_array($video2Status, $notReviewedStatuses, true))
+) {
+    $obj->msg = __("Only moderators can swap a video that is waiting for approval");
+    die(json_encode($obj));
+}
 
 $unsafeSwapStatuses = [
     Video::STATUS_ENCODING,
