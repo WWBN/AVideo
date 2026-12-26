@@ -226,6 +226,8 @@ $obj = AVideoPlugin::getDataObject("LiveLinks");
             e.preventDefault();
             $('#liveLinksForm').trigger("reset");
             $('#linkId').val('');
+            // a form reset does not restore a hidden input: without this the new link kept the owner of the last edited one
+            $('#users_id').val(<?php echo intval(User::getId()); ?>).trigger('change');
             $('select[name="categories_id"]').val('');
             $('select[name="categories_id"]').trigger('change');
             $("#isRebroadcast").prop("checked", false);

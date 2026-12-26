@@ -273,6 +273,83 @@ class AffiliationCounterpartySwapTest extends TestCase
         $this->assertSame([['id' => 3, 'company' => 5, 'affiliate' => 8, 'active' => true]], State::$saved);
     }
 
+    /** @dataProvider adminInvitations */
+    public function testAdminInvitationFromTheAccountTabFillsOnlyTheAdminsSide($isCompany, $post, $company, $affiliate)
+    {
+        State::$admin = true;
+        State::$usersId = 1;
+        State::$isCompany = $isCompany;
+        AffiliationAddRunner::run($post + ['id' => '', 'status' => 'a']);
+        $this->assertSame([['id' => null, 'company' => $company, 'affiliate' => $affiliate, 'active' => false]], State::$saved);
+        $this->assertNotEmpty(State::$rows[99][$isCompany ? 2 : 3]);
+        $this->assertNull(State::$rows[99][$isCompany ? 3 : 2], 'the other party has not agreed yet');
+    }
+
+    public static function adminInvitations()
+    {
+        return [[true, ['users_id_affiliate' => 6], 1, 6], [false, ['users_id_company' => 5], 5, 1]];
+    }
+
+    public function testAdminInvitationReusingItsOwnPairCannotCarryTheOtherConsent()
+    {
+        State::$admin = true;
+        State::$usersId = 5;
+        AffiliationAddRunner::run(['id' => '', 'users_id_affiliate' => 6]);
+        $this->assertSame([['id' => 3, 'company' => 5, 'affiliate' => 6, 'active' => false]], State::$saved);
+        $this->assertNull(State::$rows[3][3]);
+    }
+
+    /** @dataProvider incompleteEditorForms */
+    public function testAdminEditorWithoutAPartyIsRejectedBeforeSavingOrDeleting($isCompany, $parties, $id)
+    {
+        State::$admin = true;
+        State::$usersId = 1;
+        State::$isCompany = $isCompany;
+        $before = State::$rows;
+        $response = AffiliationAddRunner::run($parties + ['id' => $id, 'status' => 'i', 'company_agree_date' => '', 'affiliate_agree_date' => '']);
+        $this->assertTrue(json_decode($response)->error);
+        $this->assertSame([], State::$saved);
+        $this->assertSame([], State::$deleted);
+        $this->assertSame($before, State::$rows);
+    }
+
+    public static function incompleteEditorForms()
+    {
+        // A cleared company <select> is not serialized; an empty affiliate autocomplete sends 0.
+        return [
+            [false, ['users_id_company' => 5, 'users_id_affiliate' => 0], ''],
+            [false, ['users_id_company' => '5', 'users_id_affiliate' => '0'], ''],
+            [false, ['users_id_affiliate' => '0'], ''],
+            [false, ['users_id_company' => '5', 'users_id_affiliate' => ''], '3'],
+            [true, ['users_id_company' => 0, 'users_id_affiliate' => 6], ''],
+            [true, ['users_id_affiliate' => 6], ''],
+            // A former company no longer appears in the editor's company list.
+            [true, ['users_id_affiliate' => 6], 3],
+        ];
+    }
+
+    public function testAdminCanRetryWithBothPartiesAndClearBothDatesToDeleteTheEditedRow()
+    {
+        State::$admin = true;
+        State::$usersId = 1;
+        $form = ['id' => '3', 'users_id_affiliate' => '6', 'company_agree_date' => '', 'affiliate_agree_date' => ''];
+        $this->assertTrue(json_decode(AffiliationAddRunner::run($form))->error);
+        $this->assertArrayHasKey(3, State::$rows);
+        $form['users_id_company'] = '5';
+        $this->assertFalse(json_decode(AffiliationAddRunner::run($form))->error);
+        $this->assertSame([3], State::$deleted);
+        $this->assertArrayNotHasKey(3, State::$rows);
+    }
+
+    public function testAdminEditorCanCreateAConfirmedPair()
+    {
+        State::$admin = true;
+        State::$usersId = 1;
+        AffiliationAddRunner::run(['id' => '', 'users_id_company' => 8, 'users_id_affiliate' => 9, 'status' => 'a',
+            'company_agree_date' => '2026-11-27 10:00', 'affiliate_agree_date' => '2026-11-27 10:00']);
+        $this->assertSame([['id' => null, 'company' => 8, 'affiliate' => 9, 'active' => true]], State::$saved);
+    }
+
     /** @dataProvider consentEndpoints */
     public function testFormerCompanyCannotAgreeForTheAffiliate($endpoint)
     {

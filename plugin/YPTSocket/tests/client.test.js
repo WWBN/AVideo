@@ -634,7 +634,7 @@ function liveSocketPage(elements, publicKeys, extra = {}) {
     const $ = selector => {
         const matched = String(selector).split(',').map(part => part.trim()).filter(part => elements.includes(part));
         calls.push(['$', selector, matched.length]);
-        return { length: matched.length, slideDown: () => calls.push(['slideDown', matched]),
+        return { length: matched.length, not() { return this; }, slideDown: () => calls.push(['slideDown', matched]),
             slideUp: () => calls.push(['slideUp', matched]), attr: () => '' };
     };
     const c = { console: { log() {}, error() {} }, window: { socketLivePublicKeys: publicKeys }, $,
@@ -720,14 +720,18 @@ function liveMenuPage() {
         part === '.' + name || part === '#' + name || (part === '.stats_app' && cards.get(name).stats_app)
         || (part === '.notificationLiveItemRemoveThis' && cards.get(name).marked)));
     c.$ = Object.assign(selector => {
-        const names = typeof selector === 'string' ? matching(selector) : [];
+        let names = typeof selector === 'string' ? matching(selector) : [];
         const element = {
             length: names.length,
             addClass(name) { if (name === 'notificationLiveItemRemoveThis') names.forEach(n => { cards.get(n).marked = true; }); return element; },
             removeClass(name) { if (name === 'notificationLiveItemRemoveThis') names.forEach(n => { if (cards.has(n)) cards.get(n).marked = false; }); return element; },
             remove() { names.forEach(n => cards.delete(n)); return element; },
             slideUp() { names.forEach(n => cards.delete(n)); return element; },
-            slideDown() { return element; }, text() { return element; }, attr() { return ''; }
+            not(selector) {
+                names = names.filter(n => selector !== '.userNotificationsFilteredOut' || !cards.get(n).filtered);
+                return element;
+            },
+            slideDown() { names.forEach(n => { cards.get(n).hidden = false; }); return element; }, text() { return element; }, attr() { return ''; }
         };
         return element;
     }, {ajax: c.$.ajax});
@@ -757,6 +761,53 @@ function liveMenuPage() {
 
 const restrictedRow = {key: 'planned', socket_id: pagePublicId, live_servers_id: 1, className: 'LiveSchedule_12'};
 const publicRow = {key: 'public', live_servers_id: 1, className: 'live_1_public'};
+
+test('a repeated ON keeps a filtered notification hidden but still shows unfiltered live cards', () => {
+    const { c, advance, cards, fire } = liveMenuPage();
+    const stats = {applications: [publicRow], countLiveStream: 1};
+    c.processViewerLiveStats(stats);
+    const card = cards.get(publicRow.className);
+    card.filtered = card.hidden = true;
+    advance(250);
+    fire('ON', {...publicRow, stats});
+    assert.equal(card.hidden, true);
+    card.filtered = false;
+    advance(250);
+    fire('ON', {...publicRow, stats});
+    assert.equal(card.hidden, false);
+});
+
+test('a Live Link expiring in transit does not remove later entries in the same poll', () => {
+    const { c, cards, requests } = liveMenuPage();
+    const menu = fs.readFileSync(path.join(__dirname, '../../Live/view/menuRight.php'), 'utf8');
+    vm.runInContext(menu.slice(menu.indexOf('async function processApplicationLive('), menu.indexOf('function availableLiveStreamIsLoading(')), c);
+    const processed = [];
+    Object.assign(c, {
+        avideoSocketIsActive: () => false, _serverTime: 1700000001, empty: value => !value,
+        amILive() {}, mouseEffect() {}, processApplication(app) { processed.push(app.className); }
+    });
+    const links = [5, 6].map(id => ({className: 'liveLink_' + id, type: 'LiveLink',
+        html: '<div id="videoList_liveLink_' + id + '"></div>', expires: id === 5 ? 1700000000 : 1700000060}));
+    for (const link of links) cards.set(link.className, {stats_app: true, marked: false});
+    c.getStatsMenu(true);
+    requests[0].success({applications: links, countLiveStream: 2});
+    requests[0].complete();
+    assert.deepEqual([...cards.keys()], ['liveLink_6']);
+    assert.deepEqual(processed, ['liveLink_6']);
+});
+
+test('a poll removing the last live card refreshes notifications without a socket', () => {
+    const { c, cards, requests } = liveMenuPage();
+    c.avideoSocketIsActive = () => false;
+    cards.set('liveLink_5', {stats_app: true, marked: false});
+    const counts = [];
+    c.updateUserNotificationCount = () => counts.push(cards.size);
+    c.getStatsMenu(true);
+    requests[0].success({applications: [], countLiveStream: 0});
+    requests[0].complete();
+    assert.equal(cards.size, 0);
+    assert.deepEqual(counts, [0], 'recount after removing the stale card');
+});
 
 test('a fresh snapshot can restore a Live Link even during the old card animation', () => {
     const { c, advance, cards, fire } = liveMenuPage();

@@ -134,7 +134,11 @@ if (User::canStream()) {
                 //console.log('processLiveStats not array', response);
                 processApplicationLive(response);
             }
-            $('.notificationLiveItemRemoveThis').remove();
+            // A poll can remove the last live notification without adding a card or receiving a socket event.
+            var removed = $('.notificationLiveItemRemoveThis').remove();
+            if (removed.length && typeof updateUserNotificationCount === 'function') {
+                updateUserNotificationCount();
+            }
             if (!response.countLiveStream) {
                 availableLiveStreamNotFound();
             } else {
@@ -258,7 +262,8 @@ if (User::canStream()) {
                 for (i = 0; i < response.applications.length; i++) {
                     //console.log('processApplicationLive 1 title', response.applications[i].title);
                     if (!empty(response.applications[i].expires) && response.applications[i].expires < _serverTime) {
-                        return false;
+                        // Later cards still need to be unmarked before the stale entries are removed.
+                        continue;
                     }
                     processApplication(response.applications[i]);
                     $('#' + response.applications[i].className).removeClass('notificationLiveItemRemoveThis');

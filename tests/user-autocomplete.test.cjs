@@ -130,6 +130,8 @@ test('a matching notification badge still dismisses the empty menu message', () 
     const $ = selector => ({
         ready() {},
         text: () => '1',
+        each() {},
+        empty() {},
         length: selector === '#topMenuUserNotifications > ul .list-group a' ? 1 : 0,
         addClass(name) { classes.add(name); },
         removeClass(name) { classes.delete(name); }
@@ -137,7 +139,8 @@ test('a matching notification badge still dismisses the empty menu message', () 
     const context = {$, document: {}, clearTimeout() {}, setTimeout(fn) { fn(); }};
     vm.runInNewContext(read('plugin/UserNotifications/script.js'), context);
     context.updateUserNotificationCount();
-    assert.deepEqual([...classes], ['hasSomethingToShow']);
+    // The delete state is now refreshed too: this card cannot be deleted.
+    assert.deepEqual([...classes].sort(), ['hasNothingToDelete', 'hasSomethingToShow']);
 });
 
 test('affiliation invitations require a current selection and clear it after success', () => {
@@ -179,6 +182,80 @@ test('affiliation invitations require a current selection and clear it after suc
     }
 });
 
+test('an incomplete affiliation edit keeps its row id for the corrected submission', () => {
+    const source = read('plugin/CustomizeUser/View/Users_affiliations/index_body.php')
+        .split('<script type="text/javascript">').pop().split('</script>')[0].replace(/<\?php[\s\S]*?\?>/g, '');
+    let id = '3', submit, request;
+    const $ = selector => ({
+        ready(fn) { fn(); }, click() {}, DataTable: () => ({ajax: {reload() {}}}),
+        on(event, fn) { if (event === 'submit') submit = fn; },
+        val(value) { if (selector === '#Users_affiliationsid') id = value; },
+        serialize() { return 'id=' + id; }, trigger() {}, html() { return ''; }
+    });
+    $.ajax = options => { request = options; };
+    vm.runInNewContext(source, {$, document: {}, webSiteRootURL: '/', avideoToast() {}, avideoAlertError() {},
+        modal: {showPleaseWait() {}, hidePleaseWait() {}}});
+    submit({preventDefault() {}});
+    request.success({error: true});
+    submit({preventDefault() {}});
+    assert.equal(request.data, 'id=3');
+    request.success({error: false});
+    assert.equal(id, '');
+});
+
+test('a saved affiliation does not leave its hidden affiliate for the next submission', () => {
+    const source = read('plugin/CustomizeUser/View/Users_affiliations/index_body.php')
+        .split('<script type="text/javascript">').pop().split('</script>')[0]
+        .replace(/<\?php echo \$updateUserAutocomplete; \?>/g, 'updateUserAutocomplete();').replace(/<\?php[\s\S]*?\?>/g, '');
+    // A native form reset restores the visible fields, but not the values of the hidden ones.
+    const field = ownerField();
+    const values = {};
+    const row = {id: '3', users_id_company: '5', users_id_affiliate: '6', status: 'a',
+        company_agree_date: '2026-11-27 10:00', affiliate_agree_date: '2026-11-27 10:00'};
+    let submit, edit, request;
+    const $ = selector => ({
+        ready(fn) { fn(); }, click() {}, closest: () => [row],
+        DataTable: () => ({ajax: {reload() {}}, row: tr => ({data: () => tr})}),
+        on(event, target, fn) {
+            if (event === 'submit') submit = target;
+            if (target === 'button.edit_Users_affiliations') edit = fn;
+        },
+        val(value) { values[selector] = value; },
+        serialize() {
+            const company = values['#Users_affiliationsusers_id_company'];
+            return 'id=' + values['#Users_affiliationsid'] + '&users_id_affiliate=' + values['#users_id_affiliate']
+                + (company ? '&users_id_company=' + company : '');
+        },
+        trigger() {}, html() { return ''; }
+    });
+    $.ajax = options => { request = options; };
+    const context = {$, document: {}, webSiteRootURL: '/', avideoToast() {}, avideoAlertError() {},
+        updateUserAutocomplete() {
+            field.change(values['#users_id_affiliate']);
+            values['#users_id_affiliate'] = field.values['#owner'];
+        },
+        modal: {showPleaseWait() {}, hidePleaseWait() {}}};
+    vm.runInNewContext(source, context);
+    const event = {preventDefault() {}};
+    edit(event);
+    field.requests[0].success({rows: [{identification: 'Affiliate'}]});
+    submit(event);
+    request.success({error: true});
+    assert.equal(field.values['#userowner'], 'Affiliate');
+    submit(event);
+    assert.equal(request.data, 'id=3&users_id_affiliate=6&users_id_company=5');
+    request.success({error: false});
+    submit(event);
+    assert.equal(request.data, 'id=&users_id_affiliate=0');
+    assert.equal(field.values['#userowner'], '');
+    edit(event);
+    context.clearUsers_affiliationsForm();
+    field.requests[1].success({rows: [{identification: 'Late reply'}]});
+    submit(event);
+    assert.equal(request.data, 'id=&users_id_affiliate=0');
+    assert.equal(field.values['#userowner'], '');
+});
+
 test('editor changes the owner once per reset and edit, without a second direct lookup', () => {
     const body = read('view/managerVideos_body.php');
     assert.equal(body.match(/\$\('#inputUserOwner_id'\)\.val\(.+?\.trigger\('change'\)/g).length, 2);
@@ -211,3 +288,178 @@ test('notifications use the database instant even if the page still has the prev
     }
 });
 
+test('notification controls follow replacement and removal even when the badge is unchanged', () => {
+    const classes = new Set(['hasNothingToShow', 'hasNothingToDelete']);
+    let total = 2, deletable = 1, filters = 0, animations = 0;
+    const $ = selector => ({
+        ready() {}, text: () => '2',
+        attr() { return this; }, append() { return this; }, each() {},
+        empty() { if (selector === '#userNotificationsFilterButtons') filters++; },
+        length: String(selector).endsWith('.canDelete') ? deletable : total,
+        addClass(name) { classes.add(name); }, removeClass(name) { classes.delete(name); }
+    });
+    const context = {$, document: {}, clearTimeout() {}, setTimeout(fn) { fn(); }, animateChilds() { animations++; }};
+    vm.runInNewContext(read('plugin/UserNotifications/script.js'), context);
+    context.getCountNotificationIcons = () => total ? {
+        live: [['live1', 'info', 'video']], comment: [['saved2', 'success', 'comment']]
+    } : {};
+    context.setCheckboxOnChange = () => {};
+    context.updateUserNotificationCount();
+    assert.ok(classes.has('hasSomethingToShow') && !classes.has('hasNothingToShow'));
+    assert.ok(classes.has('hasSomethingToDelete') && !classes.has('hasNothingToDelete'));
+    assert.equal(filters, 1);
+    assert.equal(animations, 0);
+    context.updateUserNotificationCount();
+    assert.equal(filters, 1, 'a repeated count must not reset the selected filters');
+    // A second live replaces the only saved notification before the delayed count runs.
+    deletable = 0;
+    context.getCountNotificationIcons = () => total ? {live: [['live1', 'info', 'video'], ['live2', 'info', 'video']]} : {};
+    context.updateUserNotificationCount();
+    assert.ok(classes.has('hasSomethingToShow') && !classes.has('hasNothingToShow'));
+    assert.ok(classes.has('hasNothingToDelete') && !classes.has('hasSomethingToDelete'));
+    assert.equal(filters, 2, 'the two live cards need no filter buttons');
+    assert.equal(animations, 0);
+    total = 0;
+    context.updateUserNotificationCount();
+    assert.ok(classes.has('hasNothingToShow') && !classes.has('hasSomethingToShow'));
+    assert.ok(classes.has('hasNothingToDelete') && !classes.has('hasSomethingToDelete'));
+    assert.equal(filters, 3);
+});
+
+function notificationFilterMenu(cards) {
+    // Minimal model of the jQuery calls made by the notification filter code.
+    let filters = [], buttons = null;
+    const handlers = [];
+    const card = item => ({
+        attr(name) { return name === 'id' ? item.id : undefined; },
+        hasClass(name) { return item.classes.has(name); },
+        addClass(name) { item.classes.add(name); return this; },
+        removeClass(name) { item.classes.delete(name); return this; },
+        slideUp() { item.hidden = true; return this; },
+        slideDown() { item.hidden = false; return this; }
+    });
+    const icon = item => ({
+        attr() { return item.icon; },
+        parent() { return {attr: () => 'icon bg-' + item.type}; },
+        closest() { return card(item); }
+    });
+    const each = list => fn => list.forEach((value, index) => fn.call(value, index));
+    const $ = selector => {
+        if (selector && selector.isCheckbox) return {val: () => selector.value, attr: name => selector[name], is: () => selector.checked};
+        if (selector && selector.slideUp) return selector;
+        if (selector && selector.isIcon) return icon(selector.item);
+        if (typeof selector === 'string' && selector.startsWith('<input')) {
+            const box = {isCheckbox: true, checked: / checked[ >]/.test(selector)};
+            return {box, attr(name, value) { box[name] = value; return this; }};
+        }
+        if (typeof selector === 'string' && selector.startsWith('<div')) {
+            buttons = [];
+            return {append(value) { if (value && value.box) buttons.push(value.box); return this; }};
+        }
+        if (typeof selector === 'string' && selector.startsWith('<')) return {attr() { return this; }, append() { return this; }};
+        switch (selector) {
+            case '#userNotificationsFilterButtons':
+                return {empty() { filters = []; handlers.length = 0; }, append() { filters = buttons; }};
+            case '#userNotificationsFilterButtons .check-with-label':
+                return {length: filters.length};
+            case '#userNotificationsFilterButtons .check-with-label:checked':
+                return {each: each(filters.filter(box => box.checked))};
+            case '.check-with-label':
+                return {on(event, fn) { handlers.push(fn); }};
+            case '#topMenuUserNotifications > ul .list-group .icon i':
+                return {each: each(cards.map(item => ({isIcon: true, item})))};
+        }
+        return {ready() {}};
+    };
+    const context = {$, document: {}, empty: value => !value || (Array.isArray(value) && !value.length)};
+    vm.runInNewContext(read('plugin/UserNotifications/script.js'), context);
+    return {
+        context,
+        filter: value => filters.find(box => box.value === value),
+        filters: () => filters,
+        toggle(value, checked, index = 0) {
+            const box = filters.filter(item => item.value === value)[index];
+            box.checked = checked;
+            handlers.forEach(fn => fn.call(box));
+        }
+    };
+}
+
+test('notification filters keep their state and keep every card reachable when the list changes', () => {
+    const item = (id, type, icon) => ({id, type, icon, hidden: false, classes: new Set()});
+    const cards = [item('n1', 'success', 'fas fa-check'), item('n2', 'info', 'fas fa-info')];
+    const menu = notificationFilterMenu(cards);
+    menu.context.createFilterButtons();
+    assert.equal(menu.filters().length, 2);
+    menu.toggle('fas fa-info', false);
+    assert.equal(cards[1].hidden, true);
+
+    cards.push(item('n3', 'success', 'fas fa-check'));
+    menu.context.createFilterButtons();
+    assert.equal(menu.filter('fas fa-info').checked, false, 'a filter turned off stays off when cards change');
+    assert.equal(cards[1].hidden, true);
+
+    cards.push(item('n4', 'info', 'fas fa-info'));
+    menu.context.createFilterButtons();
+    assert.equal(cards[3].hidden, true, 'a new card follows the filter that is turned off');
+    assert.equal(cards[2].hidden, false);
+
+    cards.splice(0, 1);
+    cards.splice(1, 1);
+    menu.context.createFilterButtons();
+    assert.equal(menu.filters().length, 0);
+    assert.ok(cards.every(card => !card.hidden), 'without filter buttons no card may stay hidden');
+});
+
+test('filters that share an icon but not a type keep separate states', () => {
+    const item = (id, type) => ({id, type, icon: 'fas fa-user-friends', hidden: false, classes: new Set()});
+    // Affiliation notifications: a new request is a warning and a confirmation is a success, with the same icon.
+    const cards = [item('request', 'warning'), item('confirmed', 'success')];
+    const menu = notificationFilterMenu(cards);
+    menu.context.createFilterButtons();
+    menu.toggle('fas fa-user-friends', false);
+    assert.deepEqual(cards.map(card => card.hidden), [true, false]);
+    cards.push(item('confirmed2', 'success'));
+    menu.context.createFilterButtons();
+    assert.deepEqual(menu.filters().map(box => box.checked), [false, true]);
+    assert.deepEqual(cards.map(card => card.hidden), [true, false, false]);
+});
+
+test('a card removed and added back with the same id still follows a filter that is turned off', () => {
+    const item = (id, type, icon) => ({id, type, icon, hidden: false, classes: new Set()});
+    const cards = [item('n1', 'success', 'fas fa-check'), item('live_1', 'info', 'fas fa-video')];
+    const menu = notificationFilterMenu(cards);
+    menu.context.createFilterButtons();
+    menu.toggle('fas fa-video', false);
+    // The live restarts before the delayed count runs: a new element, the same list.
+    cards[1] = item('live_1', 'info', 'fas fa-video');
+    menu.context.createFilterButtons();
+    assert.equal(menu.filter('fas fa-video').checked, false);
+    assert.equal(cards[1].hidden, true);
+    assert.ok(cards[1].classes.has('userNotificationsFilteredOut'), 'a later socket ON must respect this filter');
+    menu.toggle('fas fa-video', true);
+    assert.equal(cards[1].classes.has('userNotificationsFilteredOut'), false);
+    assert.equal(cards[1].hidden, false);
+});
+
+test('a new live link belongs to the current user after editing a link of another user', () => {
+    const handler = read('plugin/LiveLinks/view/panel.php')
+        .match(/\$\('#newLiveLink'\)\.on\('click', (function[\s\S]*?\n {8}\})\);/)[1]
+        .replace('<?php echo intval(User::getId()); ?>', '1')
+        .replace(/<\?php[\s\S]*?\?>/g, '');
+    // The hidden owner keeps the edited link's user: a native form reset does not change it.
+    const values = {'#users_id': '42', '#linkId': '9'}, lookups = [];
+    const $ = selector => ({
+        val(value) { values[selector] = String(value); return this; },
+        prop() { return this; },
+        trigger(event) {
+            // plugin/Layout/userAutocomplete.php reloads the visible name from the hidden id on change.
+            if (selector === '#users_id' && event === 'change') lookups.push(values[selector]);
+            return this;
+        }
+    });
+    vm.runInNewContext('(' + handler + ')', {$, webSiteRootURL: '/'})({preventDefault() {}});
+    assert.equal(values['#linkId'], '');
+    assert.equal(values['#users_id'], '1');
+    assert.deepEqual(lookups, ['1'], 'the visible name must be loaded for the same user that will be saved');
+});

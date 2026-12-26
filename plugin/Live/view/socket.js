@@ -72,7 +72,8 @@ document.addEventListener('socketLiveONCallback', function(event) {
     }
 
     let selector = '.live_' + json.live_servers_id + "_" + json.key;
-    $(selector).slideDown();
+    // A reconnect can send ON again while the notification filter is still off.
+    $(selector).not('.userNotificationsFilteredOut').slideDown();
 
     if (typeof onlineLabelOnline == 'function') {
         selector = '#liveViewStatusID_' + json.key + '_' + json.live_servers_id;

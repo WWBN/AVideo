@@ -142,7 +142,9 @@ function updateUserNotificationCount() {
     _updateUserNotificationCountTimeout = setTimeout(function () {
         var valueNow = parseInt($('#topMenuUserNotifications  a > span.badge-notify').text());
         var total = $('#topMenuUserNotifications > ul .list-group a').length;
-        //console.log('updateUserNotificationCount', total);
+        // Live cards can replace saved notifications without changing the badge total.
+        checkIfCanDeleteNotifications();
+        createFilterButtons();
         if (total <= 0) {
             $('#topMenuUserNotifications').addClass('hasNothingToShow');
             $('#topMenuUserNotifications').removeClass('hasSomethingToShow');
@@ -164,8 +166,6 @@ function updateUserNotificationCount() {
                 countToOrRevesrse(selector, total);
                 $(selector).show();
             }, 1);
-            createFilterButtons();
-            checkIfCanDeleteNotifications();
         }
     }, 500);
 }
@@ -218,6 +218,11 @@ function deleteUserNotification(id, t) {
     });
 }
 
+// Each filter button stands for one icon and type: two types can share the same icon.
+function getNotificationFilterKey(icon) {
+    return $(icon).attr('class') + $(icon).parent().attr('class').replace("icon bg-", "");
+}
+
 function getCountNotificationIcons() {
     var selector = '#topMenuUserNotifications > ul .list-group .icon i';
     var iconsCountList = [];
@@ -228,7 +233,7 @@ function getCountNotificationIcons() {
         classNameType = classNameType.replace("icon bg-", "");
 
         var id = $(this).closest('div.userNotifications').attr('id');
-        var listIndex = className + classNameType;
+        var listIndex = getNotificationFilterKey(this);
         //console.log('getCountNotificationIcons class', listIndex);
         if (empty(iconsCountList[listIndex])) {
             iconsCountList[listIndex] = [];
@@ -239,10 +244,21 @@ function getCountNotificationIcons() {
     return iconsCountList;
 }
 
+var lastNotificationIcons;
+var hiddenNotificationFilters = Object.create(null);
 function createFilterButtons() {
-
     var icons = getCountNotificationIcons();
+    // Leave the user's checked filters alone when the same list is counted again.
+    var signature = JSON.stringify(Object.entries(icons));
+    if (signature === lastNotificationIcons) {
+        // A live card can be removed and added back with the same id: the new element must follow the filters too.
+        filterNotificationsByCheckedButtons();
+        return;
+    }
+    lastNotificationIcons = signature;
     var buttons = $('<div class="btn-group btn-group-justified">');
+    var turnedOff = hiddenNotificationFilters;
+    hiddenNotificationFilters = Object.create(null);
 
     var count = 0;
     for (var i in icons) {
@@ -252,9 +268,14 @@ function createFilterButtons() {
         }
         count++;
         var id = 'uNotfFilter_' + count;
+        // A filter the user turned off stays off when the list is rebuilt.
+        var checked = turnedOff[i] ? '' : ' checked';
+        if (!checked) {
+            hiddenNotificationFilters[i] = true;
+        }
         // DOM attributes have already decoded character references; do not parse them as HTML again.
-        buttons.append($('<input type="checkbox" class="hidden check-with-label" checked>')
-            .attr('value', icon[0][2]).attr('id', id));
+        buttons.append($('<input type="checkbox" class="hidden check-with-label"' + checked + '>')
+            .attr('value', icon[0][2]).attr('data-filter', i).attr('id', id));
         buttons.append($('<label>')
             .attr('for', id).attr('class', 'btn btn-' + icon[0][1] + ' btn-xs label-for-check')
             .append($('<i>').attr('class', icon[0][2]))
@@ -265,6 +286,10 @@ function createFilterButtons() {
     if (count > 1) {
         $('#userNotificationsFilterButtons').append(buttons);
         setCheckboxOnChange();
+    } else {
+        // Without filter buttons nothing could show the cards a filter hid.
+        hiddenNotificationFilters = Object.create(null);
+        filterNotificationsByCheckedButtons();
     }
 }
 
@@ -272,8 +297,8 @@ function getCheckedFilterButtons() {
     var iconsList = {};
     var selector = '#userNotificationsFilterButtons .check-with-label:checked';
     $(selector).each(function (index) {
-        var val = $(this).val();
-        iconsList[val] = val;
+        var key = $(this).attr('data-filter');
+        iconsList[key] = key;
     });
     return iconsList;
 }
@@ -291,17 +316,31 @@ function checkIfCanDeleteNotifications() {
 
 function setCheckboxOnChange() {
     $('.check-with-label').on('change', function () {
-        var iconsList = getCheckedFilterButtons();
-        var selector = '#topMenuUserNotifications > ul .list-group .icon i';
-        $(selector).each(function (index) {
-            var parent = $(this).closest('div.userNotifications');
-            var className = $(this).attr('class');
-            if (empty(iconsList[className])) {
-                $(parent).slideUp();
-            } else {
-                $(parent).slideDown();
-            }
-        });
+        if ($(this).is(':checked')) {
+            delete hiddenNotificationFilters[$(this).attr('data-filter')];
+        } else {
+            hiddenNotificationFilters[$(this).attr('data-filter')] = true;
+        }
+        filterNotificationsByCheckedButtons();
+    });
+    // Rebuilt buttons keep the turned-off filters, so new cards must follow them too.
+    filterNotificationsByCheckedButtons();
+}
+
+function filterNotificationsByCheckedButtons() {
+    var hasFilters = $('#userNotificationsFilterButtons .check-with-label').length > 0;
+    var iconsList = getCheckedFilterButtons();
+    var selector = '#topMenuUserNotifications > ul .list-group .icon i';
+    $(selector).each(function (index) {
+        var parent = $(this).closest('div.userNotifications');
+        if (hasFilters && empty(iconsList[getNotificationFilterKey(this)])) {
+            $(parent).addClass('userNotificationsFilteredOut');
+            $(parent).slideUp();
+        } else if ($(parent).hasClass('userNotificationsFilteredOut')) {
+            // Only show what a filter hid: other cards (e.g. a live that ended) may be hiding on purpose.
+            $(parent).removeClass('userNotificationsFilteredOut');
+            $(parent).slideDown();
+        }
     });
 }
 

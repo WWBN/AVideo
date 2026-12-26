@@ -175,10 +175,10 @@ if (!User::isAdmin()) {
                         avideoAlertError(response.msg);
                     } else {
                         avideoToast("<?php echo __("Your register has been saved!"); ?>");
-                        $("#panelUsers_affiliationsForm").trigger("reset");
+                        // A form reset keeps the hidden affiliate: saving again with blank dates deleted the saved pair.
+                        clearUsers_affiliationsForm();
                     }
                     Users_affiliationstableVar.ajax.reload();
-                    $('#Users_affiliationsid').val('');
                     modal.hidePleaseWait();
                 }
             });

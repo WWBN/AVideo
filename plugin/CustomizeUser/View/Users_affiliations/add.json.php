@@ -20,7 +20,12 @@ if (!empty($_POST['id']) && !Users_affiliations::canEditAffiliation($_POST['id']
 
 $o = new Users_affiliations(@$_POST['id']);
 
-if(!User::isAdmin()){
+// The admin editor sends both parties. The My Account > Affiliations tab sends only the other party, also for an
+// admin: then the admin is the inviting party, like any other account (before, the missing side made the save fail).
+// Only the editor sends the agree dates: with a party left blank its save must fail, not become an invitation from the admin.
+$adminSetsBothParties = User::isAdmin() && (!empty($o->getId()) || isset($_POST['company_agree_date'])
+    || (!empty($_POST['users_id_company']) && !empty($_POST['users_id_affiliate'])));
+if(!$adminSetsBothParties){
     // Existing consent belongs to the stored party, even if the account's company status has changed.
     $isCompany = empty($o->getId()) ? User::isACompany() : $o->getUsers_id_company() == User::getId();
     if($isCompany){
@@ -41,6 +46,12 @@ if(!User::isAdmin()){
         $_POST['users_id_affiliate'] = $o->getUsers_id_affiliate();
     }
     unset($_POST['status']); // status is derived in Users_affiliations::save(), never caller-supplied
+}
+// Reject an incomplete form before save() can interpret two blank dates as a deletion.
+if (empty($_POST['users_id_company']) || empty($_POST['users_id_affiliate'])) {
+    $obj->msg = __('Select one Option');
+    echo json_encode($obj);
+    return;
 }
 _error_log('Users_affiliations: save '. _json_encode($_POST));
 
