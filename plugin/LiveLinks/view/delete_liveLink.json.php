@@ -16,8 +16,10 @@ if(!$plugin->canAddLinks()){
 $id = intval($_POST['id']);
 $row = new LiveLinksTable($id);
 if($row->getUsers_id() == User::getId() || User::isAdmin()){
-    $row->delete();
-    $obj->error = false;
+    $obj->error = !$row->delete();
+    if ($obj->error) {
+        $obj->msg = __('Error on delete');
+    }
 }
 die(json_encode($obj));
 ?>

@@ -28,7 +28,7 @@ const context = { console: { log: noop, debug: noop, error: noop }, $: jq, windo
     CustomEvent: function (type, options) { this.type = type; this.detail = options?.detail; },
     setTimeout: (callback, delay) => { const timer = setTimeout(() => { timers.delete(timer); callback(); }, delay); timers.add(timer); return timer; },
     clearTimeout: timer => { clearTimeout(timer); timers.delete(timer); },
-    useSocketIO: true, webSiteRootURL: 'https://vlu.me/', webSocketURL: '', webSocketToken: '',
+    webSiteRootURL: 'https://vlu.me/', webSocketURL: '', webSocketToken: '',
     webSocketSelfURI: 'https://vlu.me/plugin/Chat2/?socketClientRegression=1', webSocketVideos_id: 0, webSocketLiveKey: '',
     isOnline: () => true, isUserOnline: () => false, inIframe: () => false,
     isValidURL: value => !!new URL(value), addGetParam: (value, key, entry) => { const url = new URL(value); url.searchParams.set(key, entry); return url.href; },

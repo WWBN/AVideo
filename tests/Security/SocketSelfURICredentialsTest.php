@@ -7,8 +7,6 @@ namespace Tests\Security\SocketSelfURICredentials {
     {
         public static $selfURI = '';
         public static $isCLI = false;
-        public static $connections = [];
-        public static $info;
     }
 
     class User
@@ -16,7 +14,6 @@ namespace Tests\Security\SocketSelfURICredentials {
         public static function getId() { return 1; }
         public static function isAdmin() { return true; }
         public static function getNameIdentification() { return 'Test admin'; }
-        public static function getNameIdentificationById($id) { return 'Test user'; }
     }
 
     class AVideoPlugin
@@ -39,30 +36,6 @@ namespace Tests\Security\SocketSelfURICredentials {
     function encryptString($value)
     {
         return base64_encode(is_string($value) ? $value : json_encode($value));
-    }
-
-    function deviceIdToObject($id) { return (object) ['browser' => 'Test browser', 'os' => 'Test OS']; }
-    function object_to_array($value) { return (array) $value; }
-    function refreshSocketAdminTimeout($conn, $info) {}
-    function getDecryptedInfo($token) { return Stub::$info; }
-    function _log_message($message) {}
-    function dbInsertConnection($client) { Stub::$connections[] = $client; }
-    function utf8_encode($value) { return (string) $value; }
-
-    class Types
-    {
-        const TESTING = 'TESTING';
-    }
-
-    class Connection
-    {
-        public $resourceId = 7;
-        public $httpRequest;
-        public $query;
-        public function __construct($query) { $this->query = $query; $this->httpRequest = $this; }
-        public function getUri() { return $this; }
-        public function getQuery() { return $this->query; }
-        public function close() {}
     }
 }
 
@@ -108,7 +81,6 @@ namespace Tests\Security {
             $_REQUEST = [];
             Stub::$selfURI = '';
             Stub::$isCLI = false;
-            Stub::$connections = [];
         }
 
         protected function tearDown(): void
@@ -241,40 +213,6 @@ namespace Tests\Security {
             $info = json_decode(base64_decode(SocketSelfURICredentials\getEncryptedInfo(0, '', 'browser', false)));
             $this->assertSame(1, $info->from_users_id);
             $this->assertFalse($info->isAdmin);
-        }
-
-        public function testPHPHandshakesCleanOverridesBeforeStoringConnections()
-        {
-            foreach (['Message', 'MessageSQLite', 'MessageSQLiteV2'] as $server) {
-                $class = 'Tests\\Security\\SocketSelfURICredentials\\' . $server;
-                if (!class_exists($class, false)) {
-                    $source = str_replace("\r\n", "\n", file_get_contents(\APP_ROOT . '/plugin/YPTSocket/' . $server . '.php'));
-                    $start = strpos($source, 'function onOpen(');
-                    $end = strpos($source, "\n    }", $start);
-                    self::assertNotFalse($start);
-                    self::assertNotFalse($end);
-                    $method = substr($source, $start, $end - $start + 6);
-                    $method = str_replace('\\SocketMessageType', 'Types', $method);
-                    eval('namespace Tests\\Security\\SocketSelfURICredentials; use Tests\\Security\\SocketSelfURICredentials\\Connection as ConnectionInterface; class ' . $server . ' {'
-                        . 'public $clients = [], $clientsUsersId = [], $clientsWatchVideosId = [];'
-                        . 'public function setClient($conn, $client) { $this->clients[$conn->resourceId] = $client; }'
-                        . 'public function shouldPropagateInfo($client) { return false; }'
-                        . 'public function isDeviceCommandLine($id) { return false; }'
-                        . 'public function setTimeout($conn) {}'
-                        . 'public ' . $method . '}');
-                }
-                Stub::$info = (object) ['from_users_id' => 1, 'isAdmin' => false, 'user_name' => 'Test user', 'browser' => 'Test browser',
-                    'yptDeviceId' => 'test-device', 'videos_id' => 0, 'live_key' => null, 'ip' => '127.0.0.1', 'location' => false,
-                    'selfURI' => 'https://example.test/chat?room_users_id=0'];
-                $handler = new $class();
-                $conn = new SocketSelfURICredentials\Connection(http_build_query(['webSocketToken' => 'fixture',
-                    'webSocketSelfURI' => 'https://example.test/chat?room_users_id=0&pass=secret', 'page_title' => 'Chat']));
-                $handler->onOpen($conn);
-                $this->assertSame('https://example.test/chat?room_users_id=0', $handler->clients[7]['selfURI'], $server);
-                if ($server !== 'Message') {
-                    $this->assertSame('https://example.test/chat?room_users_id=0', end(Stub::$connections)['selfURI'], $server);
-                }
-            }
         }
     }
 }

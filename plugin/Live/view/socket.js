@@ -99,6 +99,27 @@ document.addEventListener('socketLiveONCallback', function(event) {
     }
 });
 
+// A removal can overtake an OFF animation or an AJAX poll started before the socket connected.
+// Remember it only for snapshots already in flight, so a later reactivation still works.
+var pendingLiveStats = new Set();
+
+function filterPendingLiveStats(stats, removedLinks) {
+    if (!removedLinks.size || !stats || !stats.applications) {
+        return stats;
+    }
+    // Removal is synchronous. If the card is back, a newer snapshot has already
+    // rendered it. Applying this older list without the link would clear it again.
+    for (const className of removedLinks) {
+        if (document.getElementsByClassName(className).length) {
+            return null;
+        }
+    }
+    const rows = Object.values(stats.applications);
+    const applications = rows.filter(row => !row || !removedLinks.has(row.className));
+    return applications.length === rows.length ? stats :
+        Object.assign({}, stats, {applications, countLiveStream: applications.length});
+}
+
 document.addEventListener('socketLiveOFFCallback', function(event) {
     let json = event.detail;
     if(json === null){
@@ -160,9 +181,15 @@ document.addEventListener('socketLiveOFFCallback', function(event) {
         onlineLabelOffline(selector);
     }
 
+    const removedLinks = new Set();
+    pendingLiveStats.add(removedLinks);
     setTimeout(function () {
+        pendingLiveStats.delete(removedLinks);
         if (typeof processLiveStats == 'function') {
-            processLiveStats(getSocketLiveStats(json.stats));
+            const stats = filterPendingLiveStats(json.stats, removedLinks);
+            if (stats) {
+                processLiveStats(getSocketLiveStats(stats));
+            }
         }
     }, 500);
 

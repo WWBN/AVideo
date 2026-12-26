@@ -9,7 +9,6 @@ var users_id_online = undefined;
 
 var socketConnectRetryTimeout = 2000;
 
-var connWS;
 var socket;
 var socketReady = false;
 var socketReadyTimeout;
@@ -279,6 +278,12 @@ function sanitizeSocketLiveCallback(details) {
     return sanitized;
 }
 
+// Any peer can send this callback too: keep only a positive integer id, which the listener puts in a class selector.
+function sanitizeSocketRemoveLiveLinks(details) {
+    var liveLinks_id = details && details.liveLinks_id;
+    return Number.isSafeInteger(liveLinks_id) && liveLinks_id > 0 ? { liveLinks_id: liveLinks_id } : {};
+}
+
 function sanitizeSocketCallDetails(details) {
     var sanitized = cloneSocketCallbackDetails(details);
     if (!sanitized || typeof sanitized !== 'object') {
@@ -408,26 +413,20 @@ registerSocketCallback('socketLiveUsersBeat', function (details) {
 registerWindowSocketCallback('socketLiveONCallback', sanitizeSocketLiveCallback);
 registerWindowSocketCallback('socketLiveOFFCallback', sanitizeSocketLiveCallback);
 registerSocketCallback('redirectLive', safeSocketRedirect, sanitizeSocketRedirect);
-registerSocketEvent('socketRemoveLiveLinks', sanitizeSocketCallbackObject);
+// The page listener is in plugin/LiveLinks/view/socket.js
+registerSocketEvent('socketRemoveLiveLinks', sanitizeSocketRemoveLiveLinks);
 registerSocketEvent('loadCallerPanel', sanitizeSocketCallbackObject);
 
-function processSocketJson(json, isRelayedClientMessage) {
+function processSocketJson(json) {
     if (json && typeof json.autoUpdateOnHTML !== 'undefined') {
         socketAutoUpdateOnHTML(json.autoUpdateOnHTML);
     }
-    if (json.type == webSocketTypes.UNDEFINED) {
-        socketLog('UNDEFINED message received', json);
-        if (typeof json.msg === 'object' && typeof json.msg.callback === 'string') {
-            socketLog('Processing subobject from UNDEFINED message', json.msg);
-            return processSocketJson(json.msg, true)
-        }
-    }
     // Only the socket server builds presence and viewer-count messages, and it never adds a webSocketToken.
-    // A message relayed from another client keeps that client's type and webSocketToken, and no server ever puts a
-    // presence or count message inside an UNDEFINED wrapper, so neither can trigger the presence hooks (e.g.
-    // LoginControl's single-device logoff) or the counters; they go through the callback allowlist like any client message.
+    // A message relayed from another client keeps that client's type and always has a webSocketToken (the marker
+    // 'relayed', or the sender's token on servers older than version 64), so it cannot trigger the presence hooks (e.g.
+    // LoginControl's single-device logoff) or the counters; it goes through the callback allowlist like any client message.
     // Same rule as the Socket.IO MSG_BATCH check in socketConnectIO() (GHSA-79j5-8373-p8pp).
-    const isServerMessage = !isRelayedClientMessage && !json.webSocketToken;
+    const isServerMessage = !json.webSocketToken;
     if (isServerMessage && json.type == webSocketTypes.ON_VIDEO_MSG) {
         socketLog('ON_VIDEO_MSG', json.videos_id, 'total:', json.total);
         $('.videoUsersOnline, .videoUsersOnline_' + json.videos_id).text(json.total);
@@ -492,22 +491,15 @@ function processSocketJson(json, isRelayedClientMessage) {
 }
 
 function socketConnect() {
-    if (useSocketIO) {
-        return socketConnectIO();
-    } else {
-        return socketConnectOld();
-    }
+    return socketConnectIO();
 }
 
 function socketDisposeTransport() {
     clearTimeout(socketReadyTimeout);
     socketReady = false;
     const previousSocket = typeof socket !== 'undefined' ? socket : null;
-    const previousWS = connWS;
     socket = null;
-    connWS = null;
     if (previousSocket) previousSocket.disconnect();
-    if (previousWS && previousWS.readyState < 2) previousWS.close();
 }
 
 function socketScheduleReconnect() {
@@ -521,65 +513,6 @@ function socketScheduleReconnect() {
         socketConnectTimeout = null;
         startSocket();
     }, delay);
-}
-
-function socketConnectOld() {
-    if (socketConnectRequested || isSocketActive()) return false;
-    clearTimeout(socketConnectTimeout);
-    if (!isOnline()) {
-        socketScheduleReconnect();
-        return false;
-    }
-    socketConnectRequested = true;
-    setSocketIconStatus('loading');
-    const url = addGetParam(webSocketURL, 'page_title', document.title);
-    let connection;
-    try {
-        if (!isValidURL(url)) throw new Error('Invalid WebSocket URL');
-        connection = new WebSocket(url);
-        connWS = connection;
-    } catch (error) {
-        socketError('WebSocket creation failed:', error.message);
-        socketScheduleReconnect();
-        return false;
-    }
-    socketReadyTimeout = setTimeout(function () {
-        if (connWS === connection && !socketReady) socketScheduleReconnect();
-    }, 35000);
-    connection.onopen = function () {
-        // Wait for the authenticated PHP server's first message before enabling sends.
-        if (connWS !== connection) return;
-        setSocketIconStatus('loading');
-        // Request an existing, non-mutating echo even when presence broadcasts are disabled.
-        try {
-            connection.send(JSON.stringify({ type: webSocketTypes.TESTING, msg: webSocketTypes.TESTING, webSocketToken: webSocketToken }));
-        } catch (error) {
-            socketScheduleReconnect();
-        }
-    };
-    connection.onmessage = function (event) {
-        if (connWS !== connection) return;
-        let json;
-        try {
-            json = JSON.parse(event.data);
-        } catch (error) {
-            socketError('Invalid WebSocket response');
-            return;
-        }
-        if (!json || typeof json !== 'object') return;
-        if (json.resourceId) socketResourceId = json.resourceId;
-        yptSocketResponse = json;
-        parseSocketResponse();
-        onSocketOpen();
-        const messages = json.type === webSocketTypes.MSG_TO_ALL && Array.isArray(json.msg) ? json.msg : [json];
-        messages.forEach(socketProcessMessage);
-    };
-    connection.onclose = function () {
-        if (connWS === connection) socketScheduleReconnect();
-    };
-    connection.onerror = function () {
-        if (connWS === connection) socketScheduleReconnect();
-    };
 }
 
 function socketProcessMessage(message) {
@@ -630,12 +563,11 @@ function socketConnectIO() {
         // Older Node servers confirm authentication by their first delivered message.
         onSocketOpen();
         // Only the server builds a batch, and it never adds a webSocketToken. A message relayed from
-        // another client keeps that client's webSocketToken, so setting type MSG_BATCH must not make it
-        // the server's batch (users_uri cards). The Node server does not filter autoEvalCodeOnHTML and its
-        // batches never carry it, so it is not evaluated on this path.
+        // another client always has one (the marker 'relayed'), so setting type MSG_BATCH must not make it
+        // the server's batch (users_uri cards).
         if (data.type === webSocketTypes.MSG_BATCH && !data.webSocketToken) {
             yptSocketResponse = data;
-            parseSocketResponse(false);
+            parseSocketResponse();
             if (Array.isArray(data.messages)) data.messages.forEach(socketProcessMessage);
         } else {
             if (data.users_id_online !== undefined) socketApplyOnlineUsers(data.users_id_online);
@@ -814,8 +746,7 @@ function socketFlushSendQueue() {
         const item = socketSendQueue.shift();
         const payload = { ...item.payload, webSocketToken: webSocketToken };
         try {
-            if (useSocketIO) socket.emit('message', payload);
-            else connWS.send(JSON.stringify(payload));
+            socket.emit('message', payload);
         } catch (error) {
             // A send may already have reached the peer: never replay it automatically.
             socketReportSendFailure('send_failed', 1);
@@ -839,7 +770,7 @@ function sendSocketMessageToResourceId(msg, callback, resourceId) {
 }
 
 function isSocketActive() {
-    return isOnline() && socketReady && (useSocketIO ? !!(socket && socket.connected) : !!(connWS && connWS.readyState === 1));
+    return isOnline() && socketReady && !!(socket && socket.connected);
 }
 
 function defaultCallback(json) {
@@ -919,7 +850,7 @@ async function AutoUpdateOnHTMLTimer() {
 var canShowSocketToast = true;
 var socketUserCardsSnapshot = null;
 var socketUserCardsDirty = false;
-async function parseSocketResponse(allowAutoEvalCode = true) {
+async function parseSocketResponse() {
     const json = yptSocketResponse;
     yptSocketResponse = false;
 
@@ -939,14 +870,6 @@ async function parseSocketResponse(allowAutoEvalCode = true) {
 
     if (typeof json.autoUpdateOnHTML !== 'undefined') {
         socketAutoUpdateOnHTML(json.autoUpdateOnHTML);
-    }
-
-    // Only for the PHP WebSocket servers (Message.php/MessageSQLite*.php), which remove
-    // autoEvalCodeOnHTML from every browser/guest message before relaying it (LiveLinks, Live/getImage.php).
-    // The Node (Socket.IO) server relays client messages unfiltered, so its path passes false
-    // (GHSA-vw5g-hfpm-2m4g).
-    if (allowAutoEvalCode && json.msg?.autoEvalCodeOnHTML !== undefined) {
-        eval(json.msg.autoEvalCodeOnHTML);
     }
 
     if (json && (json.users_uri || json.users_id_online)) {
@@ -1057,12 +980,7 @@ async function updateSocketUserCard(userData, currentResourceID, validAnchorHref
     }
 
     if (userData.page_title) {
-        let pageTitle = socketEscapeHtml(userData.page_title);
-        // PHP/SQLite already encodes titles. Remove that extra layer while keeping HTML escaped.
-        if (!useSocketIO) {
-            pageTitle = pageTitle.replace(/&amp;(amp|lt|gt|quot|apos|#0*39);/g, '&$1;');
-        }
-        textParts.push(pageTitle);
+        textParts.push(socketEscapeHtml(userData.page_title));
     }
 
     const client = userData.client;

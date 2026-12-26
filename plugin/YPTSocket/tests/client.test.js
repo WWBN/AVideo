@@ -5,13 +5,13 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 function browser() {
-    const timers = new Map(), sockets = [], requests = [], statuses = [], events = [], legacy = [];
+    const timers = new Map(), sockets = [], requests = [], statuses = [], events = [];
     let now = 1000000, sequence = 0;
     const noop = () => {};
     const jq = () => new Proxy({}, { get: () => () => jq() });
     jq.ajax = options => requests.push(options);
     const c = { console: { log: noop, error: noop, debug: noop }, document: { title: 'Chat', dispatchEvent: event => events.push(event) },
-        window: {}, $: jq, useSocketIO: true, webSocketURL: 'https://test.invalid', webSocketToken: 'old-token',
+        window: {}, $: jq, webSocketURL: 'https://test.invalid', webSocketToken: 'old-token',
         webSiteRootURL: 'https://test.invalid/', webSocketSelfURI: '/', webSocketVideos_id: 0, webSocketLiveKey: '',
         webSocketTypes: { MSG_BATCH: 'MSG_BATCH', MSG_TO_ALL: 'MSG_TO_ALL', TESTING: 'TESTING' },
         isOnline: () => true, isUserOnline: () => false, inIframe: () => false,
@@ -19,7 +19,6 @@ function browser() {
         Date: { now: () => now },
         setTimeout: (fn, delay) => { const id = ++sequence; timers.set(id, { fn, at: now + (delay || 0) }); return id; },
         clearTimeout: id => timers.delete(id),
-        WebSocket: function () { this.readyState = 0; this.sent = []; this.send = text => this.sent.push(JSON.parse(text)); this.close = () => { this.readyState = 3; this.onclose?.(); }; legacy.push(this); },
         io: () => {
             const listeners = {}, emitted = [];
             const socket = { id: 'socket-' + sockets.length, connected: false, listeners, emitted,
@@ -48,8 +47,8 @@ function browser() {
         }
         now = target;
     }
-    function ready() { c.socketConnectIO(); const s = sockets.at(-1); s.connected = true; s.listeners.connect(); s.listeners.yptReady(); return s; }
-    return { c, timers, sockets, requests, statuses, events, legacy, advance, ready };
+    function ready() { c.socketConnect(); const s = sockets.at(-1); s.connected = true; s.listeners.connect(); s.listeners.yptReady(); return s; }
+    return { c, timers, sockets, requests, statuses, events, advance, ready };
 }
 
 test('connect_error releases state and reconnects once with a new token', () => {
@@ -131,15 +130,6 @@ test('queued sends retain FIFO order, refresh tokens and yield between chunks', 
     assert.ok(s.emitted.every(e => e[1].webSocketToken === 'fresh'));
 });
 
-test('legacy WebSocket initializes and delivers queued sends after its first server response', () => {
-    const { c, legacy, advance } = browser(); c.useSocketIO = false;
-    c.sendSocketMessageToUser('hello', 'test', 7); c.socketConnectOld();
-    const ws = legacy[0]; assert.equal(c.connWS, ws); ws.readyState = 1; ws.onopen();
-    ws.onmessage({ data: JSON.stringify({ resourceId: 42, type: 'OPEN_CONNECTION' }) });
-    assert.equal(c.isSocketActive(), true); assert.equal(ws.sent.length, 2); assert.equal(ws.sent[0].type, 'TESTING'); assert.equal(c.socketResourceId, 42);
-    ws.close(); assert.equal(c.isSocketActive(), false); advance(2000);
-});
-
 test('queued payload is a snapshot and invalid payload does not block following messages', () => {
     const { c, ready } = browser(); const msg = { nested: { value: 1 } };
     c.sendSocketMessageToUser(msg, 'test', 7); msg.nested.value = 2;
@@ -173,25 +163,17 @@ test('a client message relayed with type MSG_BATCH is not treated as the server 
     assert.equal(processed.length, 1); assert.equal(processed[0].to_users_id, 1);
 });
 
-test('the Socket.IO server batch is still parsed but autoEvalCodeOnHTML is only evaluated from the PHP WebSocket server', () => {
-    const { c, ready } = browser(); const s = ready(); const batches = [], processed = [];
-    c.parseSocketResponse = allow => { batches.push(allow); return c.realParseSocketResponse(allow); };
+test('the server batch is parsed and autoEvalCodeOnHTML is never evaluated, whoever sends it', () => {
+    const { c, ready } = browser(); const s = ready(); const processed = []; let batches = 0;
+    c.parseSocketResponse = () => { batches++; return c.realParseSocketResponse(); };
     c.processSocketJson = msg => processed.push(msg.n);
     s.listeners.message({ type: 'MSG_BATCH', messages: [{ n: 1 }, { n: 2 }], msg: { autoEvalCodeOnHTML: 'socketPwned = 1' } });
-    assert.deepEqual(batches, [false]); assert.deepEqual(processed, [1, 2]); assert.equal(c.socketPwned, undefined);
-});
-
-test('the PHP WebSocket server path still evaluates autoEvalCodeOnHTML (LiveLinks, Live image refresh)', () => {
-    const { c, legacy } = browser(); c.useSocketIO = false; c.parseSocketResponse = c.realParseSocketResponse;
-    c.processSocketJson = () => {};
-    c.socketConnectOld(); const ws = legacy[0]; ws.readyState = 1; ws.onopen();
-    ws.onmessage({ data: JSON.stringify({ type: 'socketRemoveLiveLinks', msg: { autoEvalCodeOnHTML: 'socketLegacyEval = 1' } }) });
-    assert.equal(c.socketLegacyEval, 1);
+    s.listeners.message({ webSocketToken: 'relayed', n: 3, msg: { autoEvalCodeOnHTML: 'socketPwned = 1' } });
+    assert.equal(batches, 1); assert.deepEqual(processed, [1, 2, 3]); assert.equal(c.socketPwned, undefined);
 });
 
 // GHSA-79j5-8373-p8pp: presence and viewer-count types are honored only when the socket server built the message.
-// Server-built presence/statistics never carry a webSocketToken; a relayed client message always does, and anything
-// reached through an UNDEFINED wrapper is a relayed client message.
+// Server-built presence/statistics never carry a webSocketToken; a relayed client message always does.
 function presenceBrowser() {
     const env = browser(), presence = [], labels = [], callbacks = [];
     const c = env.c;
@@ -205,14 +187,7 @@ function presenceBrowser() {
     c.$ = selector => typeof selector === 'string' && selector.includes('videoUsersOnline')
         ? { text: value => labels.push(['video', selector, value]) } : jq(selector);
     c.window.socketCDNStorageMoved = details => callbacks.push(details);
-    let ws;
-    function phpServer(json) {
-        if (!ws) {
-            c.useSocketIO = false; c.socketConnectOld(); ws = env.legacy.at(-1); ws.readyState = 1; ws.onopen();
-        }
-        ws.onmessage({ data: JSON.stringify(json) });
-    }
-    return { ...env, presence, labels, callbacks, phpServer };
+    return { ...env, presence, labels, callbacks };
 }
 
 function forgedPresenceMessages() {
@@ -238,43 +213,26 @@ test('presence and viewer-count types relayed from a client are ignored on the N
     assert.deepEqual(labels, []);
 });
 
-test('presence and viewer-count types relayed from a client are ignored on the PHP server paths (GHSA-79j5-8373-p8pp)', () => {
-    const { phpServer, presence, labels } = presenceBrowser();
-    // MessageSQLiteV2 queues a client broadcast as {msg: <client message>, type: UNDEFINED}.
-    phpServer({ type: 'MSG_TO_ALL', msg: forgedPresenceMessages().map(msg => ({ msg, type: 'UNDEFINED' })) });
-    for (const msg of forgedPresenceMessages()) phpServer({ type: 'UNDEFINED', callback: '', msg });
-    assert.deepEqual(presence, []);
-    assert.deepEqual(labels, []);
-});
-
 test('server-built presence and viewer-count messages still reach the plugin hooks and labels', () => {
-    const { ready, phpServer, presence, labels } = presenceBrowser(); const s = ready();
+    const { ready, presence, labels } = presenceBrowser(); const s = ready();
     // Node server batch.
     s.listeners.message({ type: 'MSG_BATCH', users_id_online: [], messages: [
         { id: 'a1', type: 'NEW_CONNECTION', users_id: 7, resourceId: 'a1', autoUpdateOnHTML: {} },
         { id: 'a1', type: 'NEW_DISCONNECTION', reason: 'transport close', users_id: 7 }
     ] });
-    // MessageSQLiteV2 batch items.
-    phpServer({ type: 'MSG_TO_ALL', msg: [
-        { msg: { users_id: 7, yptDeviceId: 'd1', resourceId: 5 }, type: 'NEW_CONNECTION' },
-        { msg: { users_id: 7, disconnected: 5 }, type: 'NEW_DISCONNECTION' }
-    ] });
-    // Message.php / MessageSQLite envelopes (msgToResourceId).
-    phpServer({ type: 'NEW_CONNECTION', callback: '', msg: { users_id: 7, yptDeviceId: 'd1' }, users_id: 8, resourceId: 9 });
-    phpServer({ type: 'NEW_DISCONNECTION', callback: '', msg: { users_id: 7 }, users_id: 8, resourceId: 9 });
-    phpServer({ type: 'ON_VIDEO_MSG', callback: '', msg: {}, videos_id: 4, total: 3, resourceId: 9 });
-    phpServer({ type: 'ON_LIVE_MSG', callback: '', msg: {}, is_live: true, live_key: { key: 'k', live_servers_id: 1 }, resourceId: 9 });
-    assert.deepEqual(presence.map(([kind]) => kind), ['connect', 'disconnect', 'connect', 'disconnect', 'connect', 'disconnect']);
-    assert.equal(presence[2][1].msg.yptDeviceId, 'd1');
+    s.listeners.message({ type: 'ON_VIDEO_MSG', msg: {}, videos_id: 4, total: 3 });
+    s.listeners.message({ type: 'ON_LIVE_MSG', msg: {}, is_live: true, live_key: { key: 'k', live_servers_id: 1 } });
+    assert.deepEqual(presence.map(([kind]) => kind), ['connect', 'disconnect']);
     assert.deepEqual(labels, [['video', '.videoUsersOnline, .videoUsersOnline_4', 3], ['live-on', '#liveViewStatusID_k_1']]);
 });
 
-test('client messages using a presence type and PHP callbacks wrapped as UNDEFINED still dispatch allowlisted callbacks', () => {
-    const { ready, phpServer, presence, callbacks } = presenceBrowser(); const s = ready();
-    s.listeners.message({ webSocketToken: 'client-token', type: 'NEW_CONNECTION', callback: 'socketCDNStorageMoved', msg: 'node' });
-    phpServer({ type: 'MSG_TO_ALL', msg: [{ type: 'UNDEFINED', msg: { webSocketToken: 'php-token', callback: 'socketCDNStorageMoved', msg: 'v2', to_users_id: 0 } }] });
-    phpServer({ type: 'MSG_TO_ALL', msg: [{ type: 'UNDEFINED', msg: { webSocketToken: 'client-token', type: 'NEW_DISCONNECTION', callback: 'socketCDNStorageMoved', msg: 'v2 typed' } }] });
-    assert.deepEqual(callbacks, ['node', 'v2', 'v2 typed']);
+test('client messages using a presence type still dispatch allowlisted callbacks but wrapped messages are not unwrapped', () => {
+    const { ready, presence, callbacks } = presenceBrowser(); const s = ready();
+    // AVideo-Socket 64+ relays the marker instead of the sender's token; older servers relay the token.
+    s.listeners.message({ webSocketToken: 'relayed', type: 'NEW_CONNECTION', callback: 'socketCDNStorageMoved', msg: 'marker' });
+    s.listeners.message({ webSocketToken: 'client-token', type: 'NEW_CONNECTION', callback: 'socketCDNStorageMoved', msg: 'token' });
+    s.listeners.message({ webSocketToken: 'relayed', type: 'UNDEFINED', msg: { type: 'NEW_CONNECTION', callback: 'socketCDNStorageMoved', msg: 'wrapped' } });
+    assert.deepEqual(callbacks, ['marker', 'token']);
     assert.deepEqual(presence, []);
 });
 
@@ -343,23 +301,6 @@ test('redirect callbacks ignore another live owner and unsupported destination p
     assert.equal(intervals(), 0);
 });
 
-test('legacy broadcast batches dispatch the canonical redirect callback data', () => {
-    const { c, dialogs, legacy, intervals } = liveRedirectBrowser();
-    c.useSocketIO = false;
-    c.socketConnectOld();
-    const ws = legacy[0];
-    ws.readyState = 1;
-    ws.onopen();
-    ws.onmessage({ data: JSON.stringify({ type: 'MSG_TO_ALL', msg: [{ type: 'UNDEFINED', msg: {
-        callback: 'redirectLive', msg: { redirectLive: {
-            viewerUrl: 'https://example.invalid/next', customMessage: 'Watch next', users_id: 9
-        } }
-    } }] }) });
-    assert.equal(dialogs.length, 1);
-    assert.match(dialogs[0], /Watch next/);
-    assert.equal(intervals(), 0);
-});
-
 test('presence card escapes selfURI, page_title and user name relayed from the socket token (GHSA-87w3-h5xx-x49x)', async () => {
     const { c, appended } = userCardBrowser(); const hrefs = new Set();
     await c.updateSocketUserCard({ users_id: '5', resourceId: 'r1', user_name: '<b>name</b>', page_title: '<img src=x onerror=1>',
@@ -390,20 +331,14 @@ test('presence links reject browser-normalized network paths and control charact
     assert.equal(c.socketSafeHref('/channel/two words'), '/channel/two words');
 });
 
-test('PHP presence titles keep their text without double encoding and remain escaped', async () => {
+test('presence titles are escaped exactly once', async () => {
     const { c, appended } = userCardBrowser();
-    c.useSocketIO = false;
-    const title = 'Rock &amp; Roll &quot;Live&quot; &apos;Now&apos; &lt;img src=x onerror=1&gt; &amp;lt;b&amp;gt;';
-    await c.updateSocketUserCard({ users_id: 1, resourceId: 42, selfURI: '/video/1', page_title: title }, 42, new Set(), 'a1');
+    const title = 'Rock &amp; Roll "Live" <img src=x onerror=1>';
+    await c.updateSocketUserCard({ users_id: 1, resourceId: 'node-id', selfURI: '/video/1', page_title: title }, 'node-id', new Set(), 'a1');
     const html = appended.join('');
-    assert.ok(html.includes(title));
+    assert.ok(html.includes(c.socketEscapeHtml(title)));
     assert.equal(html.includes('<img'), false);
     assert.match(html, /<strong>\(YOU\)<\/strong>/);
-
-    appended.length = 0;
-    c.useSocketIO = true;
-    await c.updateSocketUserCard({ users_id: 1, resourceId: 'node-id', selfURI: '/video/1', page_title: title }, 'other', new Set(), 'a1');
-    assert.ok(appended.join('').includes(c.socketEscapeHtml(title)));
 });
 
 // GHSA-3rwg-4wfq-73v2: the call JSON is embedded in a single-quoted onclick attribute, and the browser decodes
@@ -814,12 +749,130 @@ function liveMenuPage() {
     vm.runInNewContext(menu.slice(menu.indexOf('var _processLiveStats_processingNow'), menu.indexOf('function updateLiveTitlesFromServerStats'))
         .replace(/<\?php[\s\S]*?\?>/g, '1000'), c);
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../Live/view/socket.js'), 'utf8'), c);
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../LiveLinks/view/socket.js'), 'utf8'), c);
+    c.document.dispatchEvent = event => listeners[event.type]?.(event);
     const fire = (state, detail) => listeners['socketLive' + state + 'Callback']({detail});
     return { c, advance, requests, cards, notFound, fire };
 }
 
 const restrictedRow = {key: 'planned', socket_id: pagePublicId, live_servers_id: 1, className: 'LiveSchedule_12'};
 const publicRow = {key: 'public', live_servers_id: 1, className: 'live_1_public'};
+
+test('a fresh snapshot can restore a Live Link even during the old card animation', () => {
+    const { c, advance, cards, fire } = liveMenuPage();
+    const stats = {applications: [{className: 'liveLink_5'}], countLiveStream: 1};
+    c.processViewerLiveStats(stats);
+    advance(250);
+    const select = c.$;
+    c.$ = selector => {
+        const elements = select(selector);
+        // jQuery keeps the old node (and its id) in the DOM until slideUp completes.
+        if (selector === '.liveLink_5') {
+            elements.slideUp = () => c.setTimeout(() => elements.remove(), 200);
+        }
+        return elements;
+    };
+    c.processSocketJson({type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg: {liveLinks_id: 5}});
+    advance(100);
+    fire('ON', {key: 'new', live_servers_id: 1, stats});
+    advance(600);
+    assert.ok(cards.has('liveLink_5'));
+});
+
+test('an older poll and delayed OFF cannot clear a reactivated Live Link', () => {
+    const { c, advance, cards, fire, requests } = liveMenuPage();
+    c.avideoSocketIsActive = () => false;
+    c.getStatsMenu(false);
+    c.avideoSocketIsActive = () => true;
+    const stats = {applications: [{className: 'liveLink_5'}], countLiveStream: 1};
+    c.processViewerLiveStats(stats);
+    advance(250);
+    fire('OFF', {key: 'ended', live_servers_id: 1, stats});
+    c.processSocketJson({type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg: {liveLinks_id: 5}});
+    advance(250);
+    fire('ON', {key: 'new', live_servers_id: 1, stats});
+    assert.ok(cards.has('liveLink_5'));
+    advance(500);
+    assert.ok(cards.has('liveLink_5'), 'after the delayed OFF');
+    requests[0].success(stats);
+    requests[0].complete();
+    assert.ok(cards.has('liveLink_5'), 'after the older poll');
+    assert.equal(c.pendingLiveStats.size, 0);
+});
+
+test('a menu poll in flight when the socket connects cannot restore a removed Live Link', () => {
+    const { c, advance, requests, cards } = liveMenuPage();
+    const link = {className: 'liveLink_5', liveLinks_id: '5'};
+    const other = {className: 'liveLink_55', liveLinks_id: '55'};
+    c.avideoSocketIsActive = () => false;
+    c.getStatsMenu(true);
+    c.processViewerLiveStats({applications: [link, other], countLiveStream: 2});
+    advance(250);
+    c.avideoSocketIsActive = () => true;
+    c.processSocketJson({type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg: {liveLinks_id: 5}});
+    advance(600);
+    assert.deepEqual([...cards.keys()], ['liveLink_55']);
+    requests[0].success({applications: {1: link, 3: other, 4: publicRow}, countLiveStream: 3});
+    requests[0].complete();
+    assert.equal(c.pendingLiveStats.size, 0);
+    assert.deepEqual([...cards.keys()], ['liveLink_55', 'live_1_public']);
+    assert.equal(c.lastProcessLiveStats.countLiveStream, 2);
+    advance(250);
+    c.avideoSocketIsActive = () => false;
+    c.getStatsMenu(false);
+    requests[1].success({applications: [link], countLiveStream: 1});
+    requests[1].complete();
+    assert.deepEqual([...cards.keys()], ['liveLink_5'], 'a fresh poll may show a reactivated link');
+    c.getStatsMenu(false);
+    requests[2].complete(); // failed poll, no success callback
+    assert.equal(c.pendingLiveStats.size, 0);
+});
+
+test('responsive row dividers left after Live Link removal do not keep empty sections open', async () => {
+    const { c } = browser();
+    const menu = fs.readFileSync(path.join(__dirname, '../../Live/view/menuRight.php'), 'utf8');
+    const start = menu.indexOf('async function hideExtraVideosIfEmpty(');
+    vm.runInNewContext(menu.slice(start, menu.indexOf('$(document).ready', start)), c);
+    const sections = ['#liveVideos', '#liveScheduleVideos', '#rebroadcastVideos'];
+    const hidden = [];
+    // insertClearfix adds a visible-sm-block div after two cards. At tablet width it has a layout box.
+    const divider = {className: 'clearfix visible-sm-block'};
+    const card = {className: 'liveVideo liveLink_55'};
+    const children = [divider, card];
+    c.$ = target => ({
+        each(fn) { fn.call(target); },
+        children(selector) {
+            assert.ok(['div', 'div:not(.clearfix)'].includes(selector));
+            const matches = children.filter(child => selector === 'div' || !child.className.split(' ').includes('clearfix'));
+            return {each(fn) { matches.some(child => fn.call(child) === false); }};
+        },
+        is(selector) { return selector === ':visible'; },
+        slideUp() { hidden.push(target); }
+    });
+    await c.hideExtraVideosIfEmpty();
+    assert.deepEqual(hidden, [], 'a remaining card keeps the section visible');
+    children.pop();
+    await c.hideExtraVideosIfEmpty();
+    assert.deepEqual(hidden.sort(), sections.sort());
+});
+
+test('an earlier OFF snapshot in the same batch cannot restore a removed Live Link', () => {
+    const { c, advance, cards, fire } = liveMenuPage();
+    const link = {className: 'liveLink_5', liveLinks_id: '5'};
+    const other = {className: 'liveLink_55', liveLinks_id: '55'};
+    const stats = {applications: {1: link, 3: other}, countLiveStream: 2};
+    c.processViewerLiveStats(stats);
+    advance(250);
+    fire('OFF', {key: 'ended', live_servers_id: 1, stats});
+    c.processSocketJson({type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg: '{"liveLinks_id":5}'});
+    assert.deepEqual([...cards.keys()], ['liveLink_55']);
+    advance(800);
+    assert.deepEqual([...cards.keys()], ['liveLink_55']);
+    assert.equal(c.lastProcessLiveStats.countLiveStream, 1);
+    assert.equal(stats.countLiveStream, 2);
+    fire('ON', {key: 'new', live_servers_id: 1, stats});
+    assert.ok(cards.has('liveLink_5'), 'a subsequent snapshot can list a reactivated link');
+});
 
 test('a shared snapshot keeps the restricted card the page already shows and updates public cards as before', () => {
     const { c, advance, requests, cards, notFound, fire } = liveMenuPage();
@@ -871,4 +924,71 @@ test('a restricted card removed by the OFF of the live this page shows is not ad
     fire('OFF', {socket_id: pagePublicId, live_servers_id: 1, stats: {applications: [publicRow], countLiveStream: 1}});
     advance(600);
     assert.deepEqual([...cards.keys()], ['live_1_public']);
+});
+
+test('the live menu puts the exact Live Link class on the notification wrapper', () => {
+    const { c } = notificationBrowser();
+    const menu = fs.readFileSync(path.join(__dirname, '../../Live/view/menuRight.php'), 'utf8');
+    const start = menu.indexOf('function processUserNotificationFromApplication(');
+    vm.runInContext(menu.slice(start, menu.indexOf('<?php', start)), c);
+    let html;
+    c.addTemplateFromArray = fields => { html = c.getTemplateFromArray(fields); };
+    for (const id of [5, 55]) {
+        c.processUserNotificationFromApplication({className: 'liveLink_' + id, type: 'LiveLink', title: 'Live'});
+        const classes = html.match(/^<div class="([^"]+)"/)[1].split(/\s+/);
+        assert.equal(classes.includes('liveLink_5'), id === 5);
+        assert.ok(classes.includes('liveLink_' + id));
+    }
+});
+
+test('a removed or deactivated Live Link removes only its own cards and invalid ids are ignored', () => {
+    const { c } = browser();
+    const listeners = {}, timers = [], selectors = [], texts = [], calls = [];
+    // live menu card, gallery card and notification of link 5, plus cards that must stay
+    let cards = ['liveLink_5', 'liveLink_5', 'liveLink_5', 'liveLink_55', 'liveLink_1', 'live_1_key'].map((name, i) => ({ name, menu: i === 0 || i === 3 }));
+    c.document.addEventListener = (name, fn) => { listeners[name] = fn; };
+    let received;
+    c.document.dispatchEvent = event => { received = event.detail; listeners[event.type]?.(event); };
+    c.setTimeout = fn => timers.push(fn);
+    c.hideExtraVideosIfEmpty = () => calls.push('sections');
+    c.updateUserNotificationCount = () => calls.push('notifications');
+    c.availableLiveStreamNotFound = () => calls.push('menuEmpty');
+    c.$ = target => {
+        selectors.push(target);
+        if (target === '#availableLiveStream > div') return { length: cards.filter(card => card.menu).length };
+        if (target === '.onlineApplications') return { text: value => texts.push(value) };
+        const found = cards.filter(card => '.' + card.name === target);
+        return { length: found.length, remove: () => { cards = cards.filter(card => !found.includes(card)); } };
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../LiveLinks/view/socket.js'), 'utf8'), c);
+    const send = msg => c.processSocketJson({ type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg });
+
+    for (const id of [0, -5, 5.5, '5', '5, .liveLink_1', [5], { a: 5 }, true, null, undefined, 1e300]) {
+        send({ liveLinks_id: id });
+        listeners.socketRemoveLiveLinks({ detail: { liveLinks_id: id } });
+    }
+    for (const msg of [null, 'text', 5, [], '<b>5</b>']) send(msg);
+    listeners.socketRemoveLiveLinks({ detail: null });
+    assert.deepEqual(selectors, []);
+
+    // a link this page does not show
+    send(JSON.stringify({ liveLinks_id: 99 }));
+    assert.equal(cards.length, 6);
+    assert.equal(timers.length, 0);
+
+    // as PHP sends it: msg is a JSON string
+    send(JSON.stringify({ liveLinks_id: 5 }));
+    assert.deepEqual(cards.map(card => card.name), ['liveLink_55', 'liveLink_1', 'live_1_key']);
+    assert.deepEqual(texts, [1]);
+    timers.splice(0).forEach(fn => fn());
+    assert.deepEqual(calls, ['notifications', 'sections']);
+
+    send({ liveLinks_id: 55, html: '<img src=x>', stats: { applications: [] } });
+    assert.deepEqual({ ...received }, { liveLinks_id: 55 }, 'listeners get only the id');
+    assert.deepEqual(cards.map(card => card.name), ['liveLink_1', 'live_1_key']);
+    timers.splice(0).forEach(fn => fn());
+    assert.deepEqual(texts, [1, 0]);
+    assert.ok(calls.includes('menuEmpty'));
+
+    assert.deepEqual({ ...c.sanitizeSocketRemoveLiveLinks({ liveLinks_id: 5, html: '<b></b>', stats: {} }) }, { liveLinks_id: 5 });
 });

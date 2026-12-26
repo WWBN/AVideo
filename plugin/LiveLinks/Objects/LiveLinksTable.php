@@ -9,6 +9,7 @@ class LiveLinksTable extends ObjectYPT {
     const TYPE_UNLISTED = 'unlisted';
     const TYPE_LOGGED_ONLY = 'logged_only';
     const STATUS_ACTIVE = 'a';
+    const STATUS_INACTIVE = 'i';
 
     protected $id, $title, $description, $link, $start_date, $end_date, $type, $status, $users_id, $categories_id, $timezone, $start_php_time, $end_php_time;
     protected $isRebroadcast;
@@ -32,17 +33,56 @@ class LiveLinksTable extends ObjectYPT {
         if (empty($this->categories_id)) {
             $this->categories_id = 'NULL';
         }
-        //Category::clearCacheCount();
+        $previous = empty($this->id) ? null : $this->getEditableLink();
+        if ($previous === false) {
+            return false;
+        }
         $id = parent::save();
-        if(class_exists('Live') && $id){
-            deleteStatsNotifications(true);
-            if($this->status=='a'){
+        if ($id && class_exists('Live')) {
+            $this->clearLiveLinkStats();
+            if ((string) $this->status === self::STATUS_ACTIVE) {
                 Live::notifySocketStats();
-            }else{
+            } elseif ((string) ($previous['status'] ?? '') === self::STATUS_ACTIVE) {
                 LiveLinks::notifySocketToRemoveLiveLinks($id);
             }
         }
         return $id;
+    }
+
+    private function clearLiveLinkStats() {
+        // The plugin list is cached separately within this request.
+        unset($GLOBALS['_getLiveApplicationArrayPlugin']);
+        try {
+            deleteStatsNotifications();
+        } catch (\Throwable $th) {
+            _error_log('LiveLinks: failed to clear live stats', AVideoLog::$WARNING);
+        }
+        // The cached home page files embed the live list too. Not deleteStatsNotifications(true): its
+        // clearCache() also runs Live::checkAllFromStats() against unrelated streams.
+        try {
+            rrmdir(ObjectYPT::getTmpCacheDir() . 'firstPage' . DIRECTORY_SEPARATOR);
+        } catch (\Throwable $th) {
+            _error_log('LiveLinks: failed to clear home page files', AVideoLog::$WARNING);
+        }
+        try {
+            if (AVideoPlugin::loadPluginIfEnabled('Cache') && class_exists(CacheDB::class)) {
+                // It skips a prefix already cleared in the last 10 seconds (e.g. two links deleted in a row): queue that one.
+                if (!CacheDB::deleteCacheStartingWith('firstPage', false)) {
+                    CacheDB::deleteCacheStartingWith('firstPage');
+                }
+            }
+        } catch (\Throwable $th) {
+            _error_log('LiveLinks: failed to clear cached home pages', AVideoLog::$WARNING);
+        }
+    }
+
+    private function getEditableLink() {
+        // Refresh the request cache before checking the current owner and status.
+        $row = self::getFromDb($this->id, true);
+        if (!$row || (!User::isAdmin() && (int) $row['users_id'] !== (int) User::getId())) {
+            return false;
+        }
+        return $row;
     }
 
     function getId() {
@@ -175,25 +215,31 @@ class LiveLinksTable extends ObjectYPT {
     }
 
     public function delete(){
-        global $global;
         if(!User::isLogged()){
             return false;
         }
         if (!empty($this->id)) {
-            $sql = "DELETE FROM " . static::getTableName() . " ";
-            $sql .= " WHERE id = ?";
-
-            if (!User::isAdmin()) {
-                $sql .= " AND users_id = ".User::getId();
+            if (!$this->getEditableLink()) {
+                return false;
             }
-
+            global $global;
+            $sql = "DELETE FROM " . static::getTableName() . " WHERE id = ?";
+            $values = [$this->id];
+            if (!User::isAdmin()) {
+                $sql .= " AND users_id = ?";
+                $values[] = User::getId();
+            }
             $global['lastQuery'] = $sql;
-
+            if (!sqlDAL::writeSql($sql, count($values) === 1 ? 'i' : 'ii', $values)) {
+                return false;
+            }
             $paths = LiveLinks::getImagesPaths($this->id);
             @unlink($paths['path']);
-
-            //_error_log("Delete Query: ".$sql);
-            return sqlDAL::writeSql($sql, "i", array($this->id));
+            if (class_exists('Live')) {
+                $this->clearLiveLinkStats();
+                LiveLinks::notifySocketToRemoveLiveLinks($this->id);
+            }
+            return true;
         }
         _error_log("Id for table " . static::getTableName() . " not defined for deletion", AVideoLog::$ERROR);
         return false;

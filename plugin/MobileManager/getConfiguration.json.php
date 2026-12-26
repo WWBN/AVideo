@@ -29,7 +29,7 @@ $objMM->EULA = nl2br($objMM->EULA->value);
 $objMM->YPTSocket = AVideoPlugin::getDataObjectIfEnabled('YPTSocket');
 // strip server-only secrets before exposing to the unauthenticated mobile config endpoint (mirrors plugin/MobileYPT/getConfiguration.json.php)
 $unset = array('debugSocket', 'debugAllUsersSocket',
-'server_crt_file', 'server_key_file', 'allow_self_signed', 'showTotalOnlineUsersPerVideo',
+'server_crt_file', 'server_key_file', 'showTotalOnlineUsersPerVideo',
 'showTotalOnlineUsersPerLive', 'showTotalOnlineUsersPerLiveLink', 'enableCalls');
 foreach ($unset as $value) {
     unset($objMM->YPTSocket->$value);

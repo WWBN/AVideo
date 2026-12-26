@@ -16,7 +16,6 @@ namespace Tests\Security\SocketLiveCounterKey {
         public static $useLiveServers = true;
     }
 
-    function dbGetTotalInLive() { return [['live_key' => 'private', 'live_servers_id' => 2, 'total' => '3']]; }
     function decryptString($value) { return $value; }
     function _json_decode($value) { return json_decode($value); }
     function verifyTokenSocket($token, $admin) { return $token === 'fixture'; }
@@ -105,7 +104,7 @@ namespace {
             self::$loaded = true;
             $socket = self::source('objects/functionsSocket.php');
             $code = '';
-            foreach (['getSocketLiveClassName', 'getSocketLivePublicId', 'getSocketLivePublicClassName', 'getSocketLivePublicClassNameFromKeyServersId', 'addSocketLivePublicClassToLabels', 'addSocketLivePublicIdToLiveKey'] as $name) {
+            foreach (['getSocketLiveClassName', 'getSocketLivePublicId', 'getSocketLivePublicClassName', 'addSocketLivePublicClassToLabels', 'addSocketLivePublicIdToLiveKey'] as $name) {
                 $code .= self::extract($socket, "function {$name}(") . "\n";
             }
             // class_exists() takes a global name; point it to the test double that carries the real signer
@@ -118,10 +117,7 @@ namespace {
             $code .= self::extract(self::source('plugin/YPTSocket/functions.php'), 'function getDecryptedInfo(');
             // class_exists('Live') takes a global name; point it to the Live test double below
             $code .= str_replace("'Live'", "'" . self::NS . "\\\\Live'", self::extract(self::source('plugin/YPTSocket/functions.php'), 'function removeSocketSelfURICredentials('));
-            foreach (['Message', 'MessageSQLite', 'MessageSQLiteV2'] as $server) {
-                $code .= 'class ' . $server . ' { public $totalUsersOnLives; public $clientsWatchinLive = []; private function isLiveUsersEnabled() { return false; } '
-                    . self::extract(self::source("plugin/YPTSocket/{$server}.php"), 'function getLivesTotal(') . '}';
-            }
+            $code .= 'class LiveLinks {' . self::extract(self::source('plugin/LiveLinks/LiveLinks.php'), 'static function notifySocketToRemoveLiveLinks(') . '}';
             $live = self::source('plugin/Live/Live.php');
             $code .= "class Live {\n"
                 . self::extract($live, 'public static function cleanUpKey(') . "\n"
@@ -177,6 +173,14 @@ namespace {
             return call_user_func(self::NS . '\\' . $name, ...$args);
         }
 
+        public function testLiveLinkRemovalSendsOnlyTheLinkId()
+        {
+            $stub = self::NS . '\\Stub';
+            call_user_func([self::NS . '\\LiveLinks', 'notifySocketToRemoveLiveLinks'], 42);
+            $this->assertSame('socketRemoveLiveLinks', $stub::$all[0]['callback']);
+            $this->assertSame(['liveLinks_id' => 42], $stub::$all[0]['msg']);
+        }
+
         public function testPublicCounterNameDoesNotContainTheKey()
         {
             $key = '5f2b1c3d4e5a6';
@@ -196,7 +200,6 @@ namespace {
             $global['saltV2'] = '';
             $global['salt'] = '';
             $this->assertSame('', $this->fn('getSocketLivePublicClassName', 'abc', 3));
-            $this->assertSame('', $this->fn('getSocketLivePublicClassNameFromKeyServersId', 'abc'));
             $token = $this->fn('addSocketLivePublicIdToLiveKey', ['key' => 'abc', 'socket_id' => 'client']);
             $this->assertSame('', $token['socket_id']);
             $this->assertSame('abc', $token['key']);
@@ -209,7 +212,6 @@ namespace {
             $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $liveKey['socket_id']);
             $this->assertSame('abc123', $liveKey['key']);
             $this->assertSame($this->fn('getSocketLivePublicClassName', 'abc123', 4), 'total_on_live_' . $liveKey['socket_id'] . '_4');
-            $this->assertSame($this->fn('getSocketLivePublicClassName', 'abc123', 4), $this->fn('getSocketLivePublicClassNameFromKeyServersId', 'abc123_4'));
             $this->assertFalse($this->fn('addSocketLivePublicIdToLiveKey', false));
 
             $noKey = $this->fn('addSocketLivePublicIdToLiveKey', ['liveLink' => 7, 'socket_id' => 'client-value']);
@@ -431,32 +433,12 @@ namespace {
             $this->assertStringNotContainsString('users_has_users_groups', self::source('plugin/Live/Live.php'));
         }
 
-        public function testLegacyTokenAndBothSQLiteSnapshotsAgreeWithPage()
+        public function testLegacyTokenAgreesWithPage()
         {
             $public = $this->fn('getSocketLivePublicId', 'private');
             $token = $this->fn('getDecryptedInfo', json_encode(['token' => 'fixture', 'live_key' => ['key' => 'private']]));
             $this->assertSame($public, $token->live_key->socket_id);
             $this->assertSame('private', $token->live_key->key);
-            foreach (['MessageSQLite', 'MessageSQLiteV2'] as $server) {
-                $class = self::NS . '\\' . $server;
-                $totals = (new $class())->getLivesTotal();
-                $this->assertSame([$public => ['total_viewers' => 0, 'watching_now' => 3]], $totals['statsList']);
-            }
-        }
-
-        public function testMemoryAndSqliteCountersUseTheSamePublicIndexAcrossCachedUpdates()
-        {
-            $stub = self::NS . '\\Stub';
-            $stub::$applications = [['key' => 'channel', 'live_servers_id' => 2]];
-            $class = self::NS . '\\Message';
-            $server = new $class();
-            $id = $this->fn('getSocketLivePublicId', 'channel');
-            $server->clientsWatchinLive = ['channel' => [10, 11]];
-            $this->assertSame([$id => ['total_viewers' => 0, 'watching_now' => 2]], $server->getLivesTotal()['statsList']);
-            $server->clientsWatchinLive = [];
-            $this->assertSame(0, $server->getLivesTotal()['statsList'][$id]['watching_now']);
-            $GLOBALS['global']['saltV2'] = $GLOBALS['global']['salt'] = '';
-            $this->assertSame([], $server->getLivesTotal()['statsList']);
         }
 
         public function testLiveUsers57HeartbeatOnlyBroadcastsTheCounter()
@@ -528,18 +510,8 @@ namespace {
             $this->assertStringContainsString('getStatsNotifications(false, false)', self::extract(self::source('plugin/Live/Live.php'), 'public static function notifySocketStats('));
         }
 
-        public function testSocketServersEmitThePublicName()
+        public function testTokenAndLabelsCarryThePublicName()
         {
-            $this->assertStringContainsString('getSocketLivePublicClassName($client[\'live_key\'][\'key\']', self::source('plugin/YPTSocket/Message.php'));
-            $db = self::source('plugin/YPTSocket/db.php');
-            $this->assertStringContainsString('getSocketLivePublicClassName($client[\'live_key\'], $client[\'live_servers_id\'])', $db);
-            $this->assertStringNotContainsString('live_key_servers_id', self::extract($db, 'function dbGetUniqueUsers('));
-            foreach (['plugin/YPTSocket/MessageSQLite.php', 'plugin/YPTSocket/MessageSQLiteV2.php'] as $file) {
-                $source = self::source($file);
-                $this->assertStringContainsString('getSocketLivePublicClassNameFromKeyServersId($key2)', $source, $file);
-                $this->assertStringContainsString("['statsList'][\$publicId]", $source, $file);
-                $this->assertStringContainsString("'live_key_servers_id' => getSocketLivePublicClassNameFromKeyServersId(", $source, $file);
-            }
             $this->assertStringContainsString('addSocketLivePublicIdToLiveKey($msgObj->live_key)', self::source('plugin/YPTSocket/functions.php'));
             $this->assertStringContainsString('addSocketLivePublicClassToLabels(', self::extract(self::source('objects/functions.php'), 'function getLiveUsersLabelLive('));
         }

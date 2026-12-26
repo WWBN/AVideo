@@ -140,7 +140,7 @@ function verifyTokenSocket($token, $enforceTimeout = false) {
         // Admin tokens always expire (GHSA-g3p9-f8wp-3wj4): they receive every online user's IP/location/page,
         // and browsers fetch a new token before reconnecting.
         // SECURITY REVIEW (2026-12-01): GHSA-g3p9-f8wp-3wj4 also reported that expired ordinary/anonymous tokens are
-        // accepted (both socket servers check tokens in a CLI process, always 127.0.0.1) — DO NOT FIX by maintainer
+        // accepted (the socket server checks tokens in a CLI process, always 127.0.0.1) — DO NOT FIX by maintainer
         // decision: long-lived clients such as the Mobile App keep their configuration token, and an ordinary token
         // only carries that user's own socket identity. If re-reported, see the triage in the advisory thread.
         if (empty($enforceTimeout) && getRealIpAddr() === '127.0.0.1') {
@@ -150,55 +150,6 @@ function verifyTokenSocket($token, $enforceTimeout = false) {
         return false;
     }
     return true;
-}
-
-/**
- * Marks a message built by YPTSocket::sendOLD() as sent by this server. The PHP socket servers trust only this
- * signature, never sentFrom/isCommandLineInterface: a token can be reused by any connection, while the HMAC covers the
- * exact message (GHSA-5mj4-54qv-p3mj). The connection address cannot be used, PHP connects through the public host.
- */
-function signSocketServerMessage($message) {
-    $signature = getSocketServerMessageSignature($message);
-    if ($signature === '') {
-        return $message;
-    }
-    return substr($message, 0, -1) . ',"serverSignature":"' . $signature . '"}';
-}
-
-function isSocketServerMessage($message) {
-    if (!is_string($message) || !preg_match('/,"serverSignature":"([0-9a-f]{64})"}$/D', $message, $matches)) {
-        return false;
-    }
-    $signature = getSocketServerMessageSignature(substr($message, 0, -strlen($matches[0])) . '}');
-    return $signature !== '' && hash_equals($signature, $matches[1]);
-}
-
-function getSocketServerMessageSignature($message) {
-    global $global;
-    $secret = !empty($global['saltV2']) ? $global['saltV2'] : @$global['salt'];
-    if (empty($secret)) {
-        return '';
-    }
-    return hash_hmac('sha256', 'YPTSocketServerMessage|' . $message, $secret);
-}
-
-function refreshSocketAdminTimeout($conn, $info) {
-    // An ordinary token must never extend a connection's existing admin authorization.
-    if (empty($info->isAdmin) || empty($info->socketTokenExpiresAt)) {
-        return;
-    }
-    clearSocketAdminTimeout($conn);
-    $delay = max(0, $info->socketTokenExpiresAt + 1 - time());
-    $conn->socketAdminTimer = \React\EventLoop\Loop::addTimer($delay, function () use ($conn) {
-        $conn->close();
-    });
-}
-
-function clearSocketAdminTimeout($conn) {
-    if (isset($conn->socketAdminTimer)) {
-        \React\EventLoop\Loop::cancelTimer($conn->socketAdminTimer);
-        unset($conn->socketAdminTimer);
-    }
 }
 
 class SocketMessageType {
@@ -215,25 +166,6 @@ class SocketMessageType {
     const UNDEFINED = "UNDEFINED";
     const MSG_BATCH = "MSG_BATCH";
 
-}
-
-function getTotalViewsLive_key($live_key) {
-    if (empty($live_key)) {
-        return false;
-    }
-    $live_key = object_to_array($live_key);
-    //_mysql_connect();
-    $liveUsersEnabled = \AVideoPlugin::isEnabledByName("LiveUsers");
-    if ($liveUsersEnabled) {
-        $liveUsers = new \LiveOnlineUsers(0);
-        $total = $liveUsers->getTotalUsersFromTransmitionKey($live_key['key'], $live_key['live_servers_id']);
-    } else {
-        $total = null;
-    }
-
-    _mysql_close();
-
-    return $total;
 }
 
 function killProcessOnPort() {

@@ -102,14 +102,17 @@ if (!is_dir($baseDir)) {
 // 1. Download remote build-info.json
 echo "🌐 Downloading remote build-info.json...\n";
 $remoteInfo = downloadURL($remoteInfoURL);
-if ($remoteInfo === false) {
-    die("❌ Failed to download remote build-info.json\n");
-}
-$remoteData = json_decode($remoteInfo, true);
-if (!isset($remoteData['version'])) {
-    die("❌ Invalid remote build-info.json format\n");
-} else {
+$remoteData = $remoteInfo === false ? null : json_decode($remoteInfo, true);
+if (isset($remoteData['version'])) {
     echo "🌐 Found remote {$remoteInfo}" . PHP_EOL;
+} else {
+    $remoteError = $remoteInfo === false ? 'Failed to download remote build-info.json' : 'Invalid remote build-info.json format';
+    if (!is_file($localBinaryPath)) {
+        die("❌ {$remoteError}\n");
+    }
+    // stopServer.php already stopped the running server: a failed update check must not leave the site without one.
+    echo "⚠️ {$remoteError}. Starting the installed version.\n";
+    $remoteData = ['version' => 0];
 }
 
 // 2. Read local build-info.json

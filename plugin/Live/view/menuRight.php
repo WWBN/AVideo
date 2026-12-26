@@ -69,17 +69,6 @@ if (User::canStream()) {
 </style>
 
 <script>
-    async function refreshGetLiveImage(selector) {
-        $(selector).find('.thumbsImage img').each(function(index) {
-            var src = $(this).attr('src');
-            src = addGetParam(src, 'cache', Math.random());
-            $(this).attr('src', src);
-        });
-        setTimeout(function() {
-            $(selector).slideDown();
-        }, 1000); // give some time to load the new images
-    }
-
     var IAmOnline = false;
     var my_current_live_key = 0;
     var my_current_live_servers_id = 0;
@@ -181,12 +170,19 @@ if (User::canStream()) {
             return false;
         }
         availableLiveStreamIsLoading();
+        const removedLinks = new Set();
+        pendingLiveStats.add(removedLinks);
         $.ajax({
             url: webSiteRootURL + 'plugin/Live/stats.json.php?Menu',
+            complete: function() {
+                pendingLiveStats.delete(removedLinks);
+            },
             success: function(response) {
-                //console.log('getStatsMenu processLiveStats', response);
-                processLiveStats(response);
-                updateLiveTitlesFromServerStats(response);
+                response = filterPendingLiveStats(response, removedLinks);
+                if (response) {
+                    processLiveStats(response);
+                    updateLiveTitlesFromServerStats(response);
+                }
                 if (avideoSocketIsActive()) {
                     //console.log('getStatsMenu: Socket is enabled we will not process ajax result');
                     return false;
@@ -492,7 +488,7 @@ if (User::canStream()) {
     async function hideExtraVideosIfEmpty() {
         $('#liveScheduleVideos .extraVideos').each(function(index, currentElement) {
             var somethingIsVisible = false;
-            $(this).children('div').each(function(index2, currentElement2) {
+            $(this).children('div:not(.clearfix)').each(function(index2, currentElement2) {
                 if ($(this).is(":visible")) {
                     somethingIsVisible = true;
                     return false;
@@ -504,7 +500,7 @@ if (User::canStream()) {
         });
         $('#liveVideos .extraVideos').each(function(index, currentElement) {
             var somethingIsVisible = false;
-            $(this).children('div').each(function(index2, currentElement2) {
+            $(this).children('div:not(.clearfix)').each(function(index2, currentElement2) {
                 if ($(this).is(":visible")) {
                     somethingIsVisible = true;
                     return false;
@@ -516,7 +512,7 @@ if (User::canStream()) {
         });
         $('#rebroadcastVideos .extraVideos').each(function(index, currentElement) {
             var somethingIsVisible = false;
-            $(this).children('div').each(function(index2, currentElement2) {
+            $(this).children('div:not(.clearfix)').each(function(index2, currentElement2) {
                 if ($(this).is(":visible")) {
                     somethingIsVisible = true;
                     return false;

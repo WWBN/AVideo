@@ -75,12 +75,12 @@ class AVideoLog
 
 class AVideoPlugin
 {
-    public static $versionCompare = -1;
+    public static $installedVersion = '2.4';
     public static $scheduler = true;
     public static $socket = true;
     public static function isEnabledByName($name) { return $name === 'YPTSocket' && self::$socket; }
-    public static function compareVersion($name, $version) { return self::$versionCompare; }
-    public static function loadPluginIfEnabled($name) { return self::$scheduler; }
+    public static function compareVersion($name, $version) { return version_compare(self::$installedVersion, $version); }
+    public static function loadPluginIfEnabled($name) { return $name === 'Scheduler' && self::$scheduler; }
 }
 
 class Scheduler
@@ -98,6 +98,7 @@ class Scheduler
 
 eval('namespace ' . __NAMESPACE__ . '; class YPTSocket {'
     . productionFunction('plugin/YPTSocket/YPTSocket.php', 'getName', 'public ')
+    . productionFunction('plugin/YPTSocket/YPTSocket.php', 'getPluginVersion', 'public ')
     . productionFunction('plugin/YPTSocket/YPTSocket.php', 'scheduleRestart', 'public static ')
     . productionFunction('plugin/YPTSocket/YPTSocket.php', 'updateScript', 'public ')
     . '}');
@@ -296,8 +297,8 @@ PHP,
 
     public function testUpdatingThePluginRestartsASocketServerThatOnlyKnowsTheOldTokens()
     {
-        $run = function ($versionCompare, $scheduler, $active, $socket = true, $commandId = 1) {
-            AVideoPlugin::$versionCompare = $versionCompare;
+        $run = function ($installedVersion, $scheduler, $active, $socket = true, $commandId = 1) {
+            AVideoPlugin::$installedVersion = $installedVersion;
             AVideoPlugin::$scheduler = $scheduler;
             AVideoPlugin::$socket = $socket;
             Scheduler::$active = $active;
@@ -308,14 +309,16 @@ PHP,
             $this->assertSame($commandId === false ? 1 : 0, count(AVideoLog::$warnings));
             return Scheduler::$commands;
         };
-        $this->assertSame(['SocketRestart'], $run(-1, true, true));
-        $this->assertSame(['SocketRestart'], $run(-1, true, true, true, false));
+        $this->assertSame(['SocketRestart'], $run('2.3', true, true));
+        $this->assertSame(['SocketRestart'], $run('2.4', true, true));
+        $this->assertSame(['SocketRestart'], $run('2.4', true, true, true, false));
         $this->assertStringContainsString('manually', AVideoLog::$warnings[0]);
-        $this->assertSame([], $run(0, true, true));
-        $this->assertSame([], $run(-1, false, true));
-        $this->assertSame([], $run(-1, true, false));
+        $this->assertSame([], $run('2.5', true, true));
+        $this->assertSame([], $run((new YPTSocket())->getPluginVersion(), true, true));
+        $this->assertSame([], $run('2.4', false, true));
+        $this->assertSame([], $run('2.4', true, false));
         // Scheduler::run() never finishes a SocketRestart while YPTSocket is disabled, so it would retry it on every run
-        $this->assertSame([], $run(-1, true, true, false));
+        $this->assertSame([], $run('2.4', true, true, false));
     }
 
     public static function endpoints()

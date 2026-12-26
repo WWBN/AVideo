@@ -112,7 +112,7 @@ function socketInfoSetStatus(status) {
     document.querySelector('.socket-inspector-label').textContent = text;
     socketInfoRefreshSummary();
     document.getElementById('socketInfoReconnects').textContent = socketInfoState.reconnects;
-    document.getElementById('socketInfoTransport').textContent = typeof useSocketIO !== 'undefined' && useSocketIO ? 'Socket.IO / WebSocket' : 'WebSocket';
+    document.getElementById('socketInfoTransport').textContent = 'Socket.IO / WebSocket';
     socketInfoRefreshTimes();
 }
 

@@ -49,11 +49,8 @@
         "erusev/parsedown": "^1.7",
         "spomky-labs/otphp": "^11.4.3",
         "christian-riesen/base32": "^2.0",
-        "react/socket": "^1.16",
-        "react/event-loop": "^1.5",
         "elephantio/elephant.io": "^5.0",
         "iamcal/sql-parser": "^0.8",
-        "ratchet/pawl": "^0.4.3",
         "zircote/swagger-php": "^7.0",
         "authorizenet/authorizenet": "^2.0",
         "nyholm/psr7": "^1.8"

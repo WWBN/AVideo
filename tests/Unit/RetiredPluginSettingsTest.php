@@ -28,7 +28,7 @@ class RetiredPluginSettingsTest extends TestCase
             ['CustomizeAdvanced', 'defaultVideoStatus', ['EnableMinifyJS', 'usePreloadLowResolutionImages',
                 'useFFMPEGToGenerateThumbs', 'makeVideosInactiveAfterEncode', 'makeVideosUnlistedAfterEncode', 'embedBackgroundColor']],
             ['YPTWallet', 'currency', ['RedirectURL', 'CancelURL', 'enablePlugin_YPTWalletBlockonomics']],
-            ['YPTSocket', 'host', ['uri', 'forceNonSecure', 'debugSocket', 'debugAllUsersSocket', 'allow_self_signed']],
+            ['YPTSocket', 'host', ['socketIO', 'uri', 'forceNonSecure', 'debugSocket', 'debugAllUsersSocket', 'allow_self_signed']],
         ];
     }
 

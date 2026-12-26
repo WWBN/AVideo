@@ -148,16 +148,6 @@ function getSocketLivePublicClassName($key, $live_servers_id)
     return 'total_on_live_' . $publicId . '_' . intval($live_servers_id);
 }
 
-/** Same name as getSocketLivePublicClassName() from a socket server "<key>_<live_servers_id>" index. */
-function getSocketLivePublicClassNameFromKeyServersId($live_key_servers_id)
-{
-    $pos = strrpos((string) $live_key_servers_id, '_');
-    if ($pos === false) {
-        return '';
-    }
-    return getSocketLivePublicClassName(substr($live_key_servers_id, 0, $pos), substr($live_key_servers_id, $pos + 1));
-}
-
 /** Adds the public class to the "watching now" element only; the views_on_ total-views label keeps the raw class. */
 function addSocketLivePublicClassToLabels($html, $key, $live_servers_id)
 {

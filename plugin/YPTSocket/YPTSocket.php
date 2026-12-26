@@ -45,7 +45,7 @@ class YPTSocket extends PluginAbstract
 
     public function getPluginVersion()
     {
-        return "2.4";
+        return "2.6";
     }
 
     public static function getServerVersion()
@@ -62,10 +62,11 @@ class YPTSocket extends PluginAbstract
           }
          *
          */
-        // The running socket server keeps the old token check in memory and refuses the tokens this version issues
-        // (GHSA-h24h-wr68-cfw4) until it restarts. Same conditions as restart.json.php: Scheduler::run() never finishes a
-        // SocketRestart while this plugin is disabled.
-        if (AVideoPlugin::compareVersion($this->getName(), "2.4") < 0) {
+        // The running socket server keeps the old token check in memory and refuses the tokens issued since 2.4
+        // (GHSA-h24h-wr68-cfw4) until it restarts. 2.5 needs one more restart: a worker.php started before it does not
+        // reload new code by itself, and a PHP (Ratchet) server may still be running. Same conditions as
+        // restart.json.php: Scheduler::run() never finishes a SocketRestart while this plugin is disabled.
+        if (AVideoPlugin::compareVersion($this->getName(), "2.5") < 0) {
             try {
                 if (AVideoPlugin::isEnabledByName('YPTSocket') && AVideoPlugin::loadPluginIfEnabled('Scheduler') && Scheduler::isActive()) {
                     if (empty(self::scheduleRestart())) {
@@ -83,9 +84,9 @@ class YPTSocket extends PluginAbstract
     public function getDataObject()
     {
         $obj = parent::getDataObject();
-        // Old installations can still have these keys in saved plugin settings.
-        unset($obj->forceNonSecure, $obj->uri, $obj->debugSocket);
-        unset($obj->debugAllUsersSocket, $obj->allow_self_signed);
+        // Retired settings, most of them from the removed PHP (Ratchet) server. Saved values must not come back.
+        unset($obj->socketIO, $obj->forceNonSecure, $obj->allow_self_signed);
+        unset($obj->uri, $obj->debugSocket, $obj->debugAllUsersSocket);
         return $obj;
     }
 
@@ -97,7 +98,6 @@ class YPTSocket extends PluginAbstract
             'showTotalOnlineUsersPerLiveLink',
         );
     }
-
 
     public function getEmptyDataObject()
     {
@@ -125,8 +125,6 @@ class YPTSocket extends PluginAbstract
         self::addDataObjectHelper('showTotalOnlineUsersPerLiveLink', 'Show Total Online Users Per LiveLink');
         $obj->enableCalls = false;
         self::addDataObjectHelper('enableCalls', 'Enable Meeting Calls', 'This feature requires the meet plugin enabled');
-
-        $obj->socketIO = true;
 
         return $obj;
     }
@@ -282,110 +280,13 @@ class YPTSocket extends PluginAbstract
             return '';
         }
         $global['requireVideoJSSocket'] = true;
-        $obj = AVideoPlugin::getDataObject('YPTSocket');
-        // echo __LINE__, ' useSocketIO ', __FILE__, ' ', __FUNCTION__, ' ', __METHOD__, ' ', __CLASS__, "\n";
-        // var_dump(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS));
-        $js = '<script>const useSocketIO = ' . ($obj->socketIO ? 1 : 0) . ';</script>';
-        return $js;
+        // Always 1: the Node (Socket.IO) server is the only one. Kept for cached or custom scripts that still read it.
+        return '<script>const useSocketIO = 1;</script>';
     }
 
     public static function send($msg, $callbackJSFunction = "", $users_id = "", $send_to_uri_pattern = "")
     {
-        $obj = AVideoPlugin::getDataObject('YPTSocket');
-        if ($obj->socketIO) {
-            return self::sendIO($msg, $callbackJSFunction, $users_id, $send_to_uri_pattern);
-        } else {
-            return self::sendOLD($msg, $callbackJSFunction, $users_id, $send_to_uri_pattern);
-        }
-    }
-
-    public static function sendOLD($msg, $callbackJSFunction = "", $users_id = "", $send_to_uri_pattern = "")
-    {
-        global $global, $SocketSendObj, $SocketSendUsers_id, $SocketSendResponseObj, $SocketURL;
-        _mysql_close();
-        @_session_write_close();
-        if (!is_string($msg)) {
-            $msg = json_encode($msg);
-        }
-        $SocketSendUsers_id = $users_id;
-        if (!is_array($SocketSendUsers_id)) {
-            $SocketSendUsers_id = array($SocketSendUsers_id);
-        }
-
-        $SocketSendObj = new stdClass();
-        $SocketSendObj->msg = $msg;
-        $SocketSendObj->isCommandLine = isCommandLineInterface();
-        $SocketSendObj->json = _json_decode($msg);
-
-        $SocketSendObj->webSocketToken = getEncryptedInfo(0, $send_to_uri_pattern, 'php');
-        $SocketSendObj->callback = $callbackJSFunction;
-
-        $SocketSendResponseObj = new stdClass();
-        $SocketSendResponseObj->error = true;
-        $SocketSendResponseObj->msg = "";
-        // Do not add $SocketSendObj here: endpoints echo this response and it holds the server webSocketToken.
-        $SocketSendResponseObj->callbackJSFunction = $callbackJSFunction;
-
-        require_once $global['systemRootPath'] . 'objects/autoload.php';
-        $SocketURL = self::getWebSocketURL(true, $SocketSendObj->webSocketToken, isDocker());
-        //_error_log("Socket Send: {$SocketURL}");
-
-        \Ratchet\Client\connect($SocketURL)->then(function ($conn) use ($SocketSendUsers_id, $SocketSendObj, $SocketSendResponseObj) {
-            global $SocketSendResponseObj;
-
-            _error_log("Socket {$SocketSendResponseObj->callbackJSFunction} line=" . __LINE__);
-            $conn->on('message', function ($msg) use ($conn, $SocketSendResponseObj) {
-                _error_log("Socket on message {$SocketSendResponseObj->callbackJSFunction}  line=" . __LINE__);
-
-                $SocketSendResponseObj->error = false;
-                $SocketSendResponseObj->msg = $msg;
-            });
-            $conn->on('open', function () use ($conn) {
-                _error_log("Socket connection opened successfully.");
-            });
-            // Log when the connection is closed
-            $conn->on('close', function ($code = null, $reason = null) {
-                _error_log("Socket connection closed. Code: $code, Reason: $reason line=" . __LINE__);
-            });
-
-            $sendMessages = function ($users, $index = 0) use ($conn, $SocketSendObj, &$sendMessages) {
-                _error_log("Socket sendMessages $index line=" . __LINE__ . ' users=' . json_encode($users));
-                if ($index < count($users)) {
-                    _error_log("Socket sendMessages $index line=" . __LINE__);
-                    $SocketSendObj->to_users_id = $users[$index];
-                    $SocketSendObj = self::cleanupSocketSendObj($SocketSendObj);
-                    $message = json_encode($SocketSendObj);
-                    if ($message === false) {
-                        _error_log("Socket sendMessages: JSON encoding failed. Error: " . json_last_error_msg());
-                    } else {
-                        _error_log("Socket sendMessages: Sending message ");
-                        $conn->send(signSocketServerMessage($message), function () use ($users, $index, $sendMessages) {
-                            _error_log("Socket sendMessages $index total=" . count($users) . " line=" . __LINE__);
-                        });
-                    }
-                    if ($index + 1 >= count($users)) {
-                        _error_log("Socket close $index total=" . count($users) . " line=" . __LINE__);
-                        $conn->close();
-                    } else {
-                        _error_log("Socket sendMessages $index total=" . count($users) . " line=" . __LINE__);
-                        $sendMessages($users, $index + 1);
-                    }
-                } else {
-                    _error_log("Socket close line=" . __LINE__);
-                    $conn->close();
-                }
-                _error_log("Socket sendMessages $index line=" . __LINE__);
-            };
-            _error_log("Socket connect  {$SocketSendResponseObj->callbackJSFunction}  line=" . __LINE__);
-
-            $sendMessages($SocketSendUsers_id);
-        }, function ($e) {
-            global $SocketURL;
-            _error_log("Could not connect: {$e->getMessage()} {$SocketURL} line=" . __LINE__, AVideoLog::$ERROR);
-        });
-
-        _error_log("Socket SocketSendResponseObj  {$SocketSendResponseObj->callbackJSFunction}  line=" . __LINE__);
-        return $SocketSendResponseObj;
+        return self::sendIO($msg, $callbackJSFunction, $users_id, $send_to_uri_pattern);
     }
 
     public static function getWebSocketURL($isCommandLine = false, $webSocketToken = '', $internalDocker = false)
