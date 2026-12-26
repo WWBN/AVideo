@@ -323,7 +323,7 @@ class LiveTransmition extends ObjectYPT {
         return '';
     }
 
-    public static function keyExists($key, $checkSchedule = true) {
+    public static function keyExists($key, $checkSchedule = true, $refreshCache = false) {
         global $global, $_keyExistsSQL;
         if (!is_string($key)) {
             return false;
@@ -338,7 +338,7 @@ class LiveTransmition extends ObjectYPT {
                 . " LEFT JOIN users u ON u.id = users_id AND u.status='a' "
                 . " WHERE  `key` = ? ORDER BY lt.modified DESC, lt.id DESC LIMIT 1";
         $_keyExistsSQL = $sql;
-        $res = sqlDAL::readSql($sql, 's', [$key]);
+        $res = sqlDAL::readSql($sql, 's', [$key], $refreshCache);
         $data = sqlDAL::fetchAssoc($res);
         sqlDAL::close($res);
         if ($res) {
@@ -386,7 +386,7 @@ class LiveTransmition extends ObjectYPT {
         }
 
         if ($checkSchedule && empty($row)) {
-            $row = Live_schedule::keyExists($key);
+            $row = Live_schedule::keyExists($key, $refreshCache);
             if (!empty($row)) {
                 $row['scheduled'] = 1;
                 $row['live_schedule_id'] = $row['id'];

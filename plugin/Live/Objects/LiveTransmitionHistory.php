@@ -292,9 +292,10 @@ class LiveTransmitionHistory extends ObjectYPT
         return false;
     }
 
+    /** For socket broadcasts: never lists what only the logged user of this request may see. */
     public static function getStatsAndAddApplication($liveTransmitionHistory_id)
     {
-        $stats = getStatsNotifications();
+        $stats = getStatsNotifications(false, false);
         $lth = new LiveTransmitionHistory($liveTransmitionHistory_id);
         /**
          * @var string $key
@@ -337,9 +338,10 @@ class LiveTransmitionHistory extends ObjectYPT
         return $key;
     }
 
+    /** For socket broadcasts, see getStatsAndAddApplication(). */
     public static function getStatsAndRemoveApplication($liveTransmitionHistory_id)
     {
-        $stats = getStatsNotifications();
+        $stats = getStatsNotifications(false, false);
         $lth = new LiveTransmitionHistory($liveTransmitionHistory_id);
 
         $key = $lth->getKey();

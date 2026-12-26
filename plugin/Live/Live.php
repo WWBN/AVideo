@@ -3171,27 +3171,33 @@ Click <a href=\"{link}\">here</a> to join our live.";
         if (!isset($_isApplicationListed)) {
             $_isApplicationListed = array();
         }
+        // The owner's or admin's answer must not be reused for a list that other viewers receive.
+        $index = $key . ($listItIfIsAdminOrOwner ? '_viewer' : '_shared');
         if (empty($key)) {
-            $_isApplicationListed[$key] = __LINE__;
+            $_isApplicationListed[$index] = __LINE__;
         }
         if ($listItIfIsAdminOrOwner && User::isAdmin()) {
-            $_isApplicationListed[$key] = __LINE__;
+            $_isApplicationListed[$index] = __LINE__;
         }
-        if (!isset($_isApplicationListed[$key])) {
-            $row = LiveTransmition::keyExists($key);
-            if (empty($row) || empty($row['users_id'])) {
-                $_isApplicationListed[$key] = __LINE__;
+        if (!isset($_isApplicationListed[$index])) {
+            // LiveTransmition::save() reads the row before writing it: a shared list must not reuse that older 'public'.
+            $row = LiveTransmition::keyExists($key, true, !$listItIfIsAdminOrOwner);
+            if (empty($row) && !$listItIfIsAdminOrOwner) {
+                // The key was just reset: its stream can still be active, and rows cached earlier would still show it.
+                $_isApplicationListed[$index] = false;
+            } else if (empty($row) || empty($row['users_id'])) {
+                $_isApplicationListed[$index] = __LINE__;
                 //} else if (!empty($row['scheduled'])) {
-                //    $_isApplicationListed[$key] = __LINE__;
+                //    $_isApplicationListed[$index] = __LINE__;
             } else if (!empty($row['public'])) {
-                $_isApplicationListed[$key] = __LINE__;
+                $_isApplicationListed[$index] = __LINE__;
             } else if ($listItIfIsAdminOrOwner && User::getId() == $row['users_id']) {
-                $_isApplicationListed[$key] = __LINE__;
+                $_isApplicationListed[$index] = __LINE__;
             } else {
-                $_isApplicationListed[$key] = false;
+                $_isApplicationListed[$index] = false;
             }
         }
-        return $_isApplicationListed[$key];
+        return $_isApplicationListed[$index];
     }
 
     public static function isPrivate($key)
@@ -4235,7 +4241,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
         unset($GLOBALS['__getAVideoCache'], $GLOBALS['getStatsLive'], $GLOBALS['getStatsObject'],
             $GLOBALS['_getStats'], $GLOBALS['__getStatsNotifications__'], $GLOBALS['_getStatsNotifications'],
             $GLOBALS['_isLiveFromKey'], $GLOBALS['_isLiveAndIsReadyFromKey'], $GLOBALS['_live_is_live'],
-            $GLOBALS['lthIsLive'], $global['isStatsAccessible']);
+            $GLOBALS['lthIsLive'], $GLOBALS['_isApplicationListed'], $global['isStatsAccessible']);
         self::$publishedKeysFromStats = [];
         if ($clearFirstPage) {
             clearCache(true);
@@ -4800,7 +4806,23 @@ Click <a href=\"{link}\">here</a> to join our live.";
         if (isset($array['cleanKey']) && is_string($array['cleanKey'])) {
             $message['clean_socket_id'] = getSocketLivePublicId($array['cleanKey']);
         }
-        // Preserve socket.js's two OFF decisions without publishing any other stream's identity.
+        if (is_array($offStats)) {
+            $message += self::getSocketLiveOffStatus($array, $offStats);
+        }
+        $fields = ['live_servers_id', 'live_index', 'live_schedule', 'live_transmitions_history_id', 'users_id', 'title',
+            'isPrivate', 'isPasswordProtected', 'isRebroadcast', 'iskeyPlayListScheduled', 'stats'];
+        foreach ($fields as $field) {
+            if (array_key_exists($field, $array)) {
+                $message[$field] = $array[$field];
+            }
+        }
+        return $message;
+    }
+
+    // Preserve socket.js's two OFF decisions without publishing any other stream's identity.
+    private static function getSocketLiveOffStatus($array, $offStats)
+    {
+        $message = [];
         $streams = [];
         foreach (['applications', 'hidden_applications'] as $list) {
             foreach ($offStats[$list] ?? [] as $app) {
@@ -4811,15 +4833,13 @@ Click <a href=\"{link}\">here</a> to join our live.";
         }
         // Stats built for a viewer who may not see the live (on_publish_done has no session) list it only masked in
         // hidden_applications, so also use what the live servers publish, which does not depend on who is asking.
-        if (is_array($offStats)) {
-            $server = isset($array['live_servers_id']) ? self::getStatsServerIdForHistory($array['live_servers_id']) : null;
-            foreach (self::getStatsServersIds() as $servers_id) {
-                $published = self::getPublishedKeysFromStats($servers_id);
-                foreach (array_keys($published['keys'] ?? []) as $name) {
-                    // Match _getStats(): an adaptive rendition is not another live stream.
-                    if (!self::isAdaptive((string) $name)) {
-                        $streams[] = [(string) $name, $servers_id];
-                    }
+        $server = isset($array['live_servers_id']) ? self::getStatsServerIdForHistory($array['live_servers_id']) : null;
+        foreach (self::getStatsServersIds() as $servers_id) {
+            $published = self::getPublishedKeysFromStats($servers_id);
+            foreach (array_keys($published['keys'] ?? []) as $name) {
+                // Match _getStats(): an adaptive rendition is not another live stream.
+                if (!self::isAdaptive((string) $name)) {
+                    $streams[] = [(string) $name, $servers_id];
                 }
             }
         }
@@ -4828,16 +4848,9 @@ Click <a href=\"{link}\">here</a> to join our live.";
                 if (isset($stream[1], $server) && self::getStatsServerIdForHistory($stream[1]) !== $server) {
                     $message['sameKeyElsewhere'] = true;
                 }
-            } elseif (!empty($message['clean_socket_id']) && $array['cleanKey'] !== $array['key']
+            } elseif (!empty($array['cleanKey']) && is_string($array['cleanKey']) && $array['cleanKey'] !== $array['key']
                 && strpos($stream[0], $array['cleanKey'] . '-') === 0) {
                 $message['hasOtherStream'] = true;
-            }
-        }
-        $fields = ['live_servers_id', 'live_index', 'live_schedule', 'live_transmitions_history_id', 'users_id', 'title',
-            'isPrivate', 'isPasswordProtected', 'isRebroadcast', 'iskeyPlayListScheduled', 'stats'];
-        foreach ($fields as $field) {
-            if (array_key_exists($field, $array)) {
-                $message[$field] = $array[$field];
             }
         }
         return $message;
@@ -4861,12 +4874,23 @@ Click <a href=\"{link}\">here</a> to join our live.";
         // The key alone lets anyone build the HLS URL; drop user-group restricted lives (GHSA-g47w-frrc-8xr7)
         // Single-server stats also carry the requested stream separately from the listing.
         $requested = $array['stats']['name'] ?? '';
-        if (is_string($requested) && $requested !== '' && $requested !== 'undefined' && self::isLiveKeyRestrictedToUserGroups($requested, $currentLive)) {
+        if (is_string($requested)) {
+            // $_REQUEST['name'] as sent: find the stream like on_publish_done.php does, also from a rendition name.
+            $requested = self::cleanUpKey(preg_replace('/[&=]/', '', $requested));
+        }
+        if (is_string($requested) && $requested !== '' && $requested !== 'undefined'
+            && (self::isLiveKeyRestrictedToUserGroups($requested, $currentLive) || !self::isApplicationListed($requested, false))) {
             unset($array['stats']['name'], $array['stats']['stream']);
         }
         if (isset($array['stats']['applications']) && is_array($array['stats']['applications'])) {
             foreach ($array['stats']['applications'] as $index => $application) {
-                if (is_array($application) && !empty($application['key']) && self::isLiveKeyRestrictedToUserGroups($application['key'], $currentLive)) {
+                // History can append a card after the shared listing was filtered.
+                if (!is_array($application)) {
+                    continue;
+                }
+                $key = $application['key'] ?? '';
+                if (!empty($application['loggedOnly']) || (!empty($key)
+                    && (!self::isApplicationListed($key, false) || self::isLiveKeyRestrictedToUserGroups($key, $currentLive)))) {
                     unset($array['stats']['applications'][$index]);
                 }
             }
@@ -4876,6 +4900,9 @@ Click <a href=\"{link}\">here</a> to join our live.";
         }
         if (!empty($array['key']) && self::isLiveKeyRestrictedToUserGroups($array['key'], $currentLive)) {
             $array = self::getKeyFreeSocketLiveMessage($array, $offStats);
+        } elseif (is_array($offStats) && !empty($array['key']) && !self::isApplicationListed($array['key'], false)) {
+            // Unlisted siblings are absent from the shared snapshot too.
+            $array += self::getSocketLiveOffStatus($array, $offStats);
         }
         _error_log("NGINX Live::on_publish_socket_notification sendSocketMessageToAll Start {$callBack}");
         $socketObj = sendSocketMessageToAll($array, $callBack);

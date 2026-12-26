@@ -195,6 +195,7 @@ class LiveLinks extends PluginAbstract {
             //var_dump($row);exit;
             $row['categories_id'] = $value['categories_id'];
             $row['liveLinks_id'] = $value['id'];
+            $row['loggedOnly'] = $value['type'] == LiveLinksTable::TYPE_LOGGED_ONLY;
             $row['start_date'] = $value['start_date'];
             $row['end_date'] = $value['end_date'];
             $row['end_date_my_timezone'] = date('Y-m-d H:i:s', $value['end_php_time']);

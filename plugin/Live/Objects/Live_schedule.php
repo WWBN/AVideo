@@ -479,7 +479,7 @@ class Live_schedule extends ObjectYPT
         deleteStatsNotifications(true);
     }
 
-    public static function keyExists($key)
+    public static function keyExists($key, $refreshCache = false)
     {
         global $global;
         if (!is_string($key)) {
@@ -496,7 +496,7 @@ class Live_schedule extends ObjectYPT
                 . " ls.`key` = ? "
                 . " AND (ls.`scheduled_time` + INTERVAL 1 DAY) > NOW() " // expire in 1 day
                 . " LIMIT 1";
-        $res = sqlDAL::readSql($sql, 's', [$key]);
+        $res = sqlDAL::readSql($sql, 's', [$key], $refreshCache);
         $data = sqlDAL::fetchAssoc($res);
         sqlDAL::close($res);
         if (!empty($data)) {

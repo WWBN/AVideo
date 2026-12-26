@@ -7250,6 +7250,8 @@ function getStatsNotifications($force_recreate = false, $listItIfIsAdminOrOwner 
     $timeName = "stats.json.php getStatsNotifications";
     TimeLogStart($timeName);
     global $__getStatsNotifications__;
+    // A list built for the current viewer must not be reused for a socket broadcast, nor the other way around.
+    $memoKey = $listItIfIsAdminOrOwner ? 'viewer' : 'shared';
     $isLiveEnabled = AVideoPlugin::isEnabledByName('Live');
     $cacheHandler = new LiveCacheHandler();
     unset($_POST['sort']);
@@ -7259,8 +7261,8 @@ function getStatsNotifications($force_recreate = false, $listItIfIsAdminOrOwner 
             TimeLogEnd($timeName, __LINE__);
         }
     } else {
-        if (!empty($__getStatsNotifications__)) {
-            return $__getStatsNotifications__;
+        if (!empty($__getStatsNotifications__[$memoKey])) {
+            return $__getStatsNotifications__[$memoKey];
         }
         //$pobj = AVideoPlugin::getDataObject("Live");
     }
@@ -7380,7 +7382,11 @@ function getStatsNotifications($force_recreate = false, $listItIfIsAdminOrOwner 
         // isApplicationListed() already lets the stream owner see their own live regardless of the
         // 'public' column; canSeeLiveFromLiveKey() has no owner bypass, so don't let it override that.
         $isOwnStream = $listItIfIsAdminOrOwner && User::isLogged() && !empty($value['users_id']) && ((int) User::getId() === (int) $value['users_id']);
-        if ($isListed && !$isOwnStream && !Live::canSeeLiveFromLiveKey(@$value['key'])) {
+        if (empty($value['key']) && !empty($value['liveLinks_id'])) {
+            // Live Links have no stream key. Apply their own visibility rules to viewer polls and page loads.
+            $isListed = $listItIfIsAdminOrOwner && (empty($value['loggedOnly']) || User::isLogged())
+                && LiveLinks::userCanWatch(User::getId(), $value['liveLinks_id']);
+        } elseif ($isListed && !$isOwnStream && !Live::canSeeLiveFromLiveKey(@$value['key'])) {
             $isListed = false;
         }
         if (!$isListed) {
@@ -7407,7 +7413,7 @@ function getStatsNotifications($force_recreate = false, $listItIfIsAdminOrOwner 
     if (!isset($json['nclients'])) {
         $json['nclients'] = $json['countLiveStream'];
     }
-    $__getStatsNotifications__ = $json;
+    $__getStatsNotifications__[$memoKey] = $json;
     TimeLogEnd($timeName, __LINE__);
     return $json;
 }

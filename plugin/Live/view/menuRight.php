@@ -110,15 +110,18 @@ if (User::canStream()) {
 
     var _processLiveStats_processingNow = 0;
     var lastProcessLiveStats = [];
-    async function processLiveStats(response) {
+    async function processLiveStats(response, viewerSnapshot = false) {
         lastProcessLiveStats = response;
-        if (_processLiveStats_processingNow) {
+        // A shared snapshot can only keep viewer cards that have already been rendered.
+        if (_processLiveStats_processingNow && !viewerSnapshot) {
             return false;
         }
-        _processLiveStats_processingNow = 1;
-        setTimeout(function() {
-            _processLiveStats_processingNow = 0;
-        }, 200);
+        if (!_processLiveStats_processingNow) {
+            _processLiveStats_processingNow = 1;
+            setTimeout(function() {
+                _processLiveStats_processingNow = 0;
+            }, 200);
+        }
         if (typeof response !== 'undefined') {
             //console.trace('processApplication add notificationLiveItemRemoveThis');
             $('.stats_app').addClass('notificationLiveItemRemoveThis');
@@ -159,14 +162,31 @@ if (User::canStream()) {
         }, 200);
     }
 
-    // User-group restricted rows of this viewer's page-load menu (Live::getSocketLiveMenuRows()). The shared socket
-    // snapshot never has them, so socket.js adds them back: those cards stay as rendered until the page is reloaded.
+    // Shared snapshots omit group-restricted and unlisted streams and Live Links.
+    // Keep the viewer's existing cards until they are removed or the page reloads.
     var socketLiveMenuRows = [];
+    var socketLiveGroupKeys = new Set();
+    var socketLiveGroupClasses = new Set();
     function processViewerLiveStats(response) {
         socketLiveMenuRows = Object.values(response.applications || {}).filter(function(app) {
-            return app && app.socket_id && app.key && app.className;
+            if (!app || !app.className) {
+                return false;
+            }
+            // A menu poll knows the current group rule even if the stream was absent at page load.
+            if (typeof app.groupRestricted === 'boolean') {
+                return app.groupRestricted || app.isPrivate === true;
+            }
+            // Older polls omit socket_id and can also omit the key on a password-protected card.
+            if (app.key && app.socket_id) {
+                socketLiveGroupKeys.add(app.key);
+                socketLiveGroupClasses.add(app.className);
+            }
+            if (!app.key) {
+                return Boolean(app.liveLinks_id) || socketLiveGroupClasses.has(app.className);
+            }
+            return app.isPrivate === true || socketLiveGroupKeys.has(app.key);
         });
-        processLiveStats(response);
+        processLiveStats(response, true);
     }
 
     async function getStatsMenu(recurrentCall) {
@@ -184,7 +204,7 @@ if (User::canStream()) {
             success: function(response) {
                 response = filterPendingLiveStats(response, removedLinks);
                 if (response) {
-                    processLiveStats(response);
+                    processViewerLiveStats(response);
                     updateLiveTitlesFromServerStats(response);
                 }
                 if (avideoSocketIsActive()) {

@@ -17,6 +17,8 @@ class Fixture
 {
     /** live_servers_id => getPublishedKeysFromStats() result */
     public static $applications = [];
+    /** listed only because of who is asking (the owner or an admin) */
+    public static $viewerApplications = [];
     public static $docker = false;
     public static $events = [];
     public static $history = [];
@@ -50,7 +52,11 @@ class Live_servers
 }
 
 function object_to_array($value) { return (array) $value; }
-function getStatsNotifications() { return ['applications' => Fixture::$applications, 'countLiveStream' => count(Fixture::$applications)]; }
+function getStatsNotifications($force_recreate = false, $listItIfIsAdminOrOwner = true)
+{
+    $applications = array_merge(Fixture::$applications, $listItIfIsAdminOrOwner ? Fixture::$viewerApplications : []);
+    return ['applications' => $applications, 'countLiveStream' => count($applications)];
+}
 class LiveCacheHandler
 {
     public static $cacheTypeNotificationSuffix = 'notifications';
@@ -466,6 +472,22 @@ class LiveStreamStatusTest extends TestCase
         $stats = LiveTransmitionHistory::getStatsAndAddApplication(7);
         $this->assertCount(1, $stats['hidden_applications']);
         $this->assertSame(1, $stats['countLiveStream']);
+    }
+
+    public function testHistoryBroadcastsOmitLivesOnlyTheCurrentViewerMaySee()
+    {
+        // The reconciliation can send them inside the page request of an owner or admin (Windows servers).
+        Fixture::$applications = [['key' => 'listed-1', 'live_servers_id' => 1]];
+        Fixture::$viewerApplications = [['key' => 'unlisted-1', 'live_servers_id' => 1]];
+        try {
+            foreach (['getStatsAndAddApplication', 'getStatsAndRemoveApplication'] as $method) {
+                $stats = LiveTransmitionHistory::$method(7);
+                $this->assertSame(['listed-1'], array_column($stats['applications'], 'key'), $method);
+                $this->assertSame(1, $stats['countLiveStream'], $method);
+            }
+        } finally {
+            Fixture::$viewerApplications = [];
+        }
     }
 
     public function testStatsLookupKeepsPlaylistAndSchedulerKeysAndExplicitServerIndex()

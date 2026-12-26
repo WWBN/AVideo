@@ -65,7 +65,12 @@ unset($json['hidden_applications']);
 // SECURITY REVIEW (2026-11-12, GHSA-h76m-5xfg-rj28): this does not hide the key (it stays in className/class/html of
 // the same entry, scheduled entries have no isPasswordProtected) — known and kept, see objects/notifications.json.php.
 if (!empty($json['applications'])) {
+    $socketMenu = isset($_GET['Menu']) && User::isLogged() && AVideoPlugin::isEnabledByName('YPTSocket');
     foreach ($json['applications'] as &$app) {
+        // A card can first appear during polling. Mark it before the password check removes its key.
+        if ($socketMenu && is_array($app) && !empty($app['key'])) {
+            $app['groupRestricted'] = Live::isLiveKeyRestrictedToUserGroups($app['key']);
+        }
         if (is_array($app) && !empty($app['isPasswordProtected']) && !empty($app['key'])) {
             $isOwnStream = User::isLogged() && !empty($app['users_id']) && ((int) $app['users_id'] === (int) User::getId());
             if (!User::isAdmin() && !$isOwnStream && !Live::passwordIsGood($app['key'])) {

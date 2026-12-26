@@ -1129,6 +1129,9 @@ class PlayLists extends PluginAbstract
         $parts = Rebroadcaster::isKeyARebroadcast($key);
         $stats = getStatsNotifications();
         foreach ($stats["applications"] as $key => $value) {
+            if (empty($value['key'])) {
+                continue;
+            }
             if (preg_match("/{$parts['cleankey']}-RB-([0-9]+)-{$parts['index']}/i", $value['key'])) {
                 return true;
             }

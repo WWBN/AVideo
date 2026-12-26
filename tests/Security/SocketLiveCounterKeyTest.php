@@ -14,6 +14,7 @@ namespace Tests\Security\SocketLiveCounterKey {
         public static $applications = [];
         public static $published = [];
         public static $useLiveServers = true;
+        public static $unlisted = [];
     }
 
     function decryptString($value) { return $value; }
@@ -43,6 +44,11 @@ namespace Tests\Security\SocketLiveCounterKey {
         public $private;
         public $users_id;
         public function __construct($private, $users_id) { $this->private = $private; $this->users_id = $users_id; }
+        public static function keyExists($key)
+        {
+            // Like the real one: a rendition or a name with other characters has no row.
+            return preg_match('/_(hi|low|mid)$|[&=]/', $key) ? false : ['users_id' => 9, 'public' => in_array($key, Stub::$unlisted, true) ? 0 : 1];
+        }
         public function getGroups() { return $this->private ? [8] : []; }
         public function isAPrivateLive() { return $this->private; }
         public function getUsers_id() { return $this->users_id; }
@@ -127,7 +133,9 @@ namespace {
                 . self::extract($live, 'private static function getSocketLiveObject(') . "\n"
                 . self::extract($live, 'public static function getSocketLiveMenuRows(') . "\n"
                 . self::extract($live, 'private static function getKeyFreeSocketLiveMessage(') . "\n"
+                . self::extract($live, 'private static function getSocketLiveOffStatus(') . "\n"
                 . self::extract($live, 'public static function notifySocketStats(') . "\n"
+                . self::extract($live, 'public static function isApplicationListed(') . "\n"
                 . self::extract($live, 'public static function isLiveKeyRestrictedToUserGroups(') . "\n"
                 . "public static function getStatsServersIds() { return array_keys(Stub::\$published); }\n"
                 . self::extract($live, 'public static function getStatsServerIdForHistory(') . "\n"
@@ -166,6 +174,8 @@ namespace {
             $ns::$hideUserGroups = false;
             $ns::$wire = [];
             $ns::$applications = [];
+            $ns::$unlisted = [];
+            unset($GLOBALS['_isApplicationListed']);
         }
 
         private function fn($name, ...$args)
@@ -266,6 +276,141 @@ namespace {
                 'users_id', 'title', 'isPrivate', 'iskeyPlayListScheduled', 'stats'], array_keys($msg));
             $this->assertSame([1, '2', 9, 33, 'Members only'], [$msg['live_servers_id'], $msg['live_index'], $msg['users_id'],
                 $msg['live_transmitions_history_id'], $msg['title']]);
+        }
+
+        public function testBroadcastOmitsLiveLinksForLoggedUsersOnly()
+        {
+            $stub = self::NS . '\\Stub';
+            $stats = ['applications' => [
+                ['className' => 'liveLink_5', 'title' => 'Members', 'loggedOnly' => true],
+                ['className' => 'liveLink_6', 'title' => 'Public', 'loggedOnly' => false],
+            ], 'countLiveStream' => 2];
+            call_user_func([self::NS . '\\Live', 'notifySocketStats'], 'socketLiveONCallback', ['stats' => $stats]);
+            $sent = $stub::$all[0]['msg']['stats'];
+            $this->assertSame(['liveLink_6'], array_column($sent['applications'], 'className'));
+            $this->assertSame(1, $sent['countLiveStream']);
+
+            $source = file_get_contents(dirname(__DIR__, 2) . '/plugin/LiveLinks/LiveLinks.php');
+            $this->assertStringContainsString("\$row['loggedOnly'] = \$value['type'] == LiveLinksTable::TYPE_LOGGED_ONLY;", $source);
+        }
+
+        /** The saver's own menu lookup (_getStats()) runs before the snapshot of the same request is filtered. */
+        public function testSharedSnapshotOmitsUnlistedLivesTheSaverMaySee()
+        {
+            $ns = self::NS . '\\Listing';
+            if (!class_exists($ns . '\\Live', false)) {
+                $functions = self::source('objects/functions.php');
+                eval('namespace ' . $ns . ';
+                    function TimeLogStart($name) {}
+                    function TimeLogEnd($name, $line) {}
+                    function deleteStatsNotifications() {}
+                    function object_to_array($value) { return $value; }
+                    class LiveCacheHandler {}
+                    class AVideoPlugin {
+                        static function isEnabledByName($name) { return true; }
+                        static function getLiveApplicationArray() {
+                            return [
+                                ["key" => "later", "href" => "/later", "users_id" => 9, "type" => "scheduleLive"],
+                                ["liveLinks_id" => 5, "href" => "/members", "users_id" => 8, "type" => "LiveLink", "loggedOnly" => true],
+                                ["liveLinks_id" => 6, "href" => "/public", "users_id" => 8, "type" => "LiveLink", "loggedOnly" => false],
+                                ["liveLinks_id" => 4, "href" => "/group", "users_id" => 8, "type" => "LiveLink", "loggedOnly" => false],
+                            ];
+                        }
+                    }
+                    class LiveLinks {
+                        static function userCanWatch($user, $link) { return $link === 6 || ($link === 5 && $user !== 7) || ($link === 4 && $user === 9); }
+                    }
+                    class User {
+                        static $id = 0;
+                        static $admin = false;
+                        static function isAdmin() { return self::$admin; }
+                        static function isLogged() { return self::$id > 0; }
+                        static function getId() { return self::$id; }
+                    }
+                    class LiveTransmition {
+                        static function keyExists($key) { return ["users_id" => 9, "public" => $key === "listed" ? 1 : 0]; }
+                    }
+                    class Live {
+                        static function canSeeLiveFromLiveKey($key) { return !empty($key); }
+                        static function getStats() {
+                            $apps = [];
+                            foreach (["listed", "unlisted"] as $key) {
+                                if (self::isApplicationListed($key)) {
+                                    $apps[] = ["key" => $key, "href" => "/" . $key, "users_id" => 9, "type" => "live"];
+                                }
+                            }
+                            return ["applications" => $apps];
+                        }
+                        ' . self::extract(self::source('plugin/Live/Live.php'), 'public static function isApplicationListed(') . '
+                    }
+                    ' . self::extract($functions, 'function getStatsNotifications('));
+            }
+            $user = $ns . '\\User';
+            $stats = function ($forViewer) use ($ns) {
+                unset($GLOBALS['__getStatsNotifications__'], $GLOBALS['_isApplicationListed']);
+                return array_column(call_user_func($ns . '\\getStatsNotifications', false, $forViewer)['applications'], 'key');
+            };
+            foreach (['admin' => [1, true], 'owner' => [9, false]] as $name => $session) {
+                list($user::$id, $user::$admin) = $session;
+                $this->assertSame(['listed'], $stats(false), "{$name}: shared snapshot");
+                $this->assertSame(['listed', 'unlisted', 'later'], $stats(true), "{$name}: own menu");
+                // Both lists in one request, in either order: neither may be served from the other one's result.
+                foreach ([[true, false], [false, true]] as $order) {
+                    unset($GLOBALS['__getStatsNotifications__'], $GLOBALS['_isApplicationListed']);
+                    foreach ($order as $forViewer) {
+                        $keys = array_column(call_user_func($ns . '\\getStatsNotifications', false, $forViewer)['applications'], 'key');
+                        $this->assertSame($forViewer ? ['listed', 'unlisted', 'later'] : ['listed'], $keys, "{$name}: same request");
+                    }
+                }
+            }
+            // Live Links have no RTMP key: a public one is for everyone, and login and group rules still apply.
+            foreach ([9 => [5, 6, 4], 7 => [6], 0 => [6]] as $id => $expected) {
+                list($user::$id, $user::$admin) = [$id, false];
+                unset($GLOBALS['__getStatsNotifications__'], $GLOBALS['_isApplicationListed']);
+                foreach ([false, true] as $viewer) {
+                    $rows = call_user_func($ns . '\\getStatsNotifications', false, $viewer)['applications'];
+                    $this->assertSame($viewer ? $expected : [], array_values(array_column($rows, 'liveLinks_id')), "viewer {$id}");
+                }
+            }
+            $this->assertSame(['listed'], $stats(true), 'anonymous visitor');
+            unset($GLOBALS['__getStatsNotifications__'], $GLOBALS['_isApplicationListed']);
+        }
+
+        public function testBroadcastRechecksRowsAddedAfterTheSharedListing()
+        {
+            $stub = self::NS . '\\Stub';
+            $stub::$unlisted = ['unlisted'];
+            // History can append a fallback card after getStatsNotifications() using the older cached visibility.
+            $stats = ['applications' => [
+                ['key' => 'unlisted', 'isPrivate' => false, 'className' => 'live_1_unlisted'],
+                ['key' => 'public', 'isPrivate' => false],
+            ], 'countLiveStream' => 2];
+            call_user_func([self::NS . '\\Live', 'notifySocketStats'], 'socketLiveONCallback', ['stats' => $stats]);
+            $sent = $stub::$all[0]['msg']['stats'];
+            $this->assertSame(['public'], array_column($sent['applications'], 'key'));
+            $this->assertSame(1, $sent['countLiveStream']);
+            $this->assertStringNotContainsString('unlisted', json_encode($sent));
+        }
+
+        public function testUnlistedOffKeepsOtherStreamsOnlineWithoutListingThem()
+        {
+            $stub = self::NS . '\\Stub';
+            $stub::$unlisted = ['channel', 'channel-1', 'channel-2'];
+            $event = ['key' => 'channel-2', 'cleanKey' => 'channel', 'live_servers_id' => 1,
+                'stats' => ['applications' => [], 'hidden_applications' => [
+                    ['key' => 'channel-1', 'live_servers_id' => 1], ['key' => 'channel-2', 'live_servers_id' => 2],
+                ]]];
+            call_user_func([self::NS . '\\Live', 'notifySocketStats'], 'socketLiveOFFCallback', $event);
+            $msg = $stub::$all[0]['msg'];
+            $this->assertTrue($msg['hasOtherStream'] ?? false);
+            $this->assertTrue($msg['sameKeyElsewhere'] ?? false);
+            $this->assertSame(['applications' => []], $msg['stats']);
+            $this->assertStringNotContainsString('channel-1', json_encode($msg));
+
+            $event['stats']['hidden_applications'] = [];
+            call_user_func([self::NS . '\\Live', 'notifySocketStats'], 'socketLiveOFFCallback', $event);
+            $this->assertArrayNotHasKey('hasOtherStream', $stub::$all[1]['msg']);
+            $this->assertArrayNotHasKey('sameKeyElsewhere', $stub::$all[1]['msg']);
         }
 
         public function testRestrictedOffKeepsOnlyTheStatusOfOtherStreams()
@@ -371,6 +516,103 @@ namespace {
             $this->assertSame(0, $stub::$all[0]['msg']['stats']['countLiveStream']);
         }
 
+        /** on_publish_done of an unlisted live can also end another live: every RTMP callback sets $_REQUEST['name']. */
+        public function testStatsDoNotCarryTheRequestedUnlistedStream()
+        {
+            $stub = self::NS . '\\Stub';
+            $stub::$unlisted = ['unlistedstream'];
+            $stub::$restricted = ['groupstream' => true];
+            // The callbacks look the stream up without & and =, but $_REQUEST['name'] keeps them; renditions have no row.
+            $names = ['unlistedstream' => false, 'unlistedstream&' => false, 'unlistedstream=' => false, 'unlistedstream_hi' => false,
+                'groupstream&' => false, 'listedstream' => true];
+            foreach ($names as $name => $kept) {
+                $stub::$all = [];
+                $stats = ['name' => $name, 'stream' => ['name' => $name], 'applications' => [], 'countLiveStream' => 0];
+                call_user_func([self::NS . '\\Live', 'notifySocketStats'], 'socketLiveOFFCallback', ['key' => 'other', 'stats' => $stats]);
+                $this->assertSame($kept, strpos(json_encode($stub::$all), $name) !== false, $name);
+            }
+        }
+
+        /** The save reads the old row first and readSql() keeps it for the whole request. */
+        public function testLiveUnlistedInThisRequestIsNotListedInTheSharedSnapshot()
+        {
+            $ns = self::NS . '\\Saved';
+            eval('namespace ' . $ns . ';
+                class sqlDAL {
+                    static $public = 1;
+                    static $exists = true;
+                    static $cache = [];
+                    static function readSql($sql, $formats, $values, $refreshCache = false) {
+                        $id = $sql . implode($values);
+                        $row = !self::$exists || (strpos($sql, "live_schedule ls") === false && $values[0] === "schedule") ? null
+                            : ["id" => 1, "users_id" => 9, "public" => self::$public, "title" => "", "live_password" => "", "scheduled_password" => ""];
+                        if ($refreshCache) { return $row; }
+                        return self::$cache[$id] = self::$cache[$id] ?? $row;
+                    }
+                    static function fetchAssoc($result) { return $result; }
+                    static function close($result) {}
+                }
+                function cleanUpRowFromDatabase($row) { return $row; }
+                class AVideoPlugin { static function isEnabledByName($name) { return false; } }
+                class User { static function isAdmin() { return false; } static function getId() { return 9; } }
+                class LiveStreamTitle { static function getCustomTitleHTMLFromKey($users_id, $key) { return ""; } }
+                class LiveTransmition {
+                    static function getTableName() { return "live_transmitions"; }
+                    ' . self::extract(self::source('plugin/Live/Objects/LiveTransmition.php'), 'public static function keyExists(') . '
+                }
+                class Live_schedule {
+                    static function getTableName() { return "live_schedule"; }
+                    ' . self::extract(self::source('plugin/Live/Objects/Live_schedule.php'), 'public static function keyExists(') . '
+                }
+                class Live {
+                    static function isAdaptiveTransmition($key) { return false; }
+                    static function cleanUpKey($key) { return explode("-", $key)[0]; }
+                    static function getLiveServersIdRequest() { return 0; }
+                    ' . self::extract(self::source('plugin/Live/Live.php'), 'public static function isApplicationListed(') . '
+                }');
+            $dal = $ns . '\\sqlDAL';
+            foreach (['stream' => 'stream-1', 'schedule' => 'schedule'] as $saved => $published) {
+                foreach ([[1, false], [0, true]] as list($before, $listedAfter)) {
+                    unset($GLOBALS['_isApplicationListed']);
+                    $dal::$cache = [];
+                    $dal::$public = $before;
+                    $this->assertEquals($before, call_user_func([$ns . '\\LiveTransmition', 'keyExists'], $saved)['public']);
+                    $dal::$public = 1 - $before;
+                    $this->assertSame($listedAfter, (bool) call_user_func([$ns . '\\Live', 'isApplicationListed'], $published, false), $published);
+                    $this->assertTrue((bool) call_user_func([$ns . '\\Live', 'isApplicationListed'], $published), 'the owner still sees it');
+                }
+            }
+            // "Drop publisher and reset key" (control.json.php) reads the old key first. The stream is still active under
+            // it when the new key is saved, and the cached row still lets canSeeLiveFromLiveKey() accept it.
+            unset($GLOBALS['_isApplicationListed']);
+            list($dal::$cache, $dal::$public) = [[], 0];
+            $this->assertNotEmpty(call_user_func([$ns . '\\LiveTransmition', 'keyExists'], 'stream'));
+            $dal::$exists = false;
+            $this->assertNotEmpty(call_user_func([$ns . '\\LiveTransmition', 'keyExists'], 'stream-1'), 'cached row');
+            $this->assertFalse(call_user_func([$ns . '\\Live', 'isApplicationListed'], 'stream-1', false), 'replaced key');
+            $this->assertTrue((bool) call_user_func([$ns . '\\Live', 'isApplicationListed'], 'stream-1'), 'owner, replaced key');
+            $this->assertTrue((bool) call_user_func([$ns . '\\Live', 'isApplicationListed'], '', false), 'cards without a key');
+            $this->assertStringContainsString("\$GLOBALS['_isApplicationListed']", self::extract(self::source('plugin/Live/Live.php'), 'public static function deleteStatsCache('));
+        }
+
+        /** Public Live Links are in the list of every viewer and have no stream key. */
+        public function testRebroadcastLookupSkipsCardsWithoutAKey()
+        {
+            $ns = self::NS . '\\Rebroadcast';
+            eval('namespace ' . $ns . ';
+                class Rebroadcaster { static function isKeyARebroadcast($key) { return ["cleankey" => "abc", "index" => "ps-2"]; } }
+                function getStatsNotifications() { return ["applications" => PlayLists::$applications]; }
+                class PlayLists {
+                    static $applications = [];
+                    ' . self::extract(self::source('plugin/PlayLists/PlayLists.php'), 'static function thereIsARebroadcastPlaying(') . '
+                }');
+            $playlists = $ns . '\\PlayLists';
+            $playlists::$applications = [['liveLinks_id' => 6]];
+            $this->assertFalse($playlists::thereIsARebroadcastPlaying('abc-RB-1-ps-2'));
+            $playlists::$applications[] = ['key' => 'abc-RB-7-ps-2'];
+            $this->assertTrue($playlists::thereIsARebroadcastPlaying('abc-RB-1-ps-2'));
+        }
+
         public function testSaveAndPosterUseTheCurrentScheduleAndTransmissionSaveUsesTheFilter()
         {
             $source = self::source('plugin/Live/Objects/Live_schedule.php');
@@ -418,6 +660,48 @@ namespace {
             // Only the page-load menu is annotated; restricted cards are updated on reload, not by a menu refresh.
             $this->assertStringContainsString("Live::getSocketLiveMenuRows(\$_menuRightStats['applications'])", self::source('plugin/Live/view/menuRight.php'));
             $this->assertStringNotContainsString('getSocketLiveMenuRows', self::source('plugin/Live/stats.json.php'));
+        }
+
+        public function testOnlySignedInMenuPollsMarkGroupCardsBeforePasswordRedaction()
+        {
+            $ns = self::NS . '\\MenuPoll';
+            $source = self::source('plugin/Live/stats.json.php');
+            $start = strpos($source, "unset(\$json['hidden_applications']);");
+            $end = strpos($source, 'echo json_encode($json);', $start);
+            $poll = eval('namespace ' . $ns . ';
+                class User {
+                    static $id;
+                    static function isLogged() { return self::$id > 0; }
+                    static function getId() { return self::$id; }
+                    static function isAdmin() { return false; }
+                }
+                class AVideoPlugin { static function isEnabledByName($name) { return $name === "YPTSocket"; } }
+                class Live extends \\' . self::NS . '\\Live { static function passwordIsGood($key) { return false; } }
+                return static function ($json, $id) {
+                    User::$id = $id;
+                    ' . substr($source, $start, $end - $start) . '
+                    return $json["applications"];
+                };');
+            $stub = self::NS . '\\Stub';
+            $stub::$restricted = ['locked' => true, 'public' => false];
+            $stats = ['applications' => [
+                ['key' => 'locked', 'm3u8' => 'playlist', 'isPasswordProtected' => true],
+                ['key' => 'public'],
+                ['liveLinks_id' => 7],
+            ]];
+            $saved = $_GET;
+            try {
+                $_GET = ['Menu' => ''];
+                $rows = $poll($stats, 9);
+                $this->assertSame(['isPasswordProtected' => true, 'groupRestricted' => true], $rows[0]);
+                $this->assertFalse($rows[1]['groupRestricted']);
+                $this->assertSame(['liveLinks_id' => 7], $rows[2]);
+                $this->assertSame([], array_column($poll($stats, 0), 'groupRestricted'));
+                $_GET = [];
+                $this->assertSame([], array_column($poll($stats, 9), 'groupRestricted'));
+            } finally {
+                $_GET = $saved;
+            }
         }
 
         public function testPagesThatShowTheLiveMatchItByPublicId()
@@ -508,6 +792,7 @@ namespace {
                 $this->assertSame(0, substr_count($source, "getStatsNotifications(true);"), $file);
             }
             $this->assertStringContainsString('getStatsNotifications(false, false)', self::extract(self::source('plugin/Live/Live.php'), 'public static function notifySocketStats('));
+            $this->assertStringNotContainsString('getStatsNotifications()', self::source('plugin/Live/on_publish_socket_notification.php'));
         }
 
         public function testTokenAndLabelsCarryThePublicName()

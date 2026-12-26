@@ -1025,6 +1025,106 @@ test('a shared snapshot keeps the restricted card the page already shows and upd
     assert.deepEqual([...cards.keys()], ['LiveSchedule_12']);
 });
 
+test('unrelated broadcasts keep viewer-only cards until their own OFF or removal', () => {
+    const { c, advance, cards, fire } = liveMenuPage();
+    const own = {key: 'own', live_servers_id: 1, className: 'live_1_own', isPrivate: true};
+    const link = {className: 'liveLink_5', liveLinks_id: 5, loggedOnly: true};
+    const publicLink = {className: 'liveLink_7', liveLinks_id: '7', loggedOnly: false};
+    c.processViewerLiveStats({applications: [own, link, publicLink, publicRow], countLiveStream: 4});
+    advance(250);
+    const stats = {applications: [], countLiveStream: 0};
+    fire('ON', {key: 'other', live_servers_id: 1, stats});
+    advance(250);
+    assert.deepEqual([...cards.keys()], [own.className, link.className, publicLink.className]);
+    assert.equal(c.lastProcessLiveStats.countLiveStream, 3);
+    assert.deepEqual(stats, {applications: [], countLiveStream: 0});
+    fire('OFF', {...own, cleanKey: own.key, stats});
+    advance(600);
+    assert.deepEqual([...cards.keys()], [link.className, publicLink.className]);
+    c.processSocketJson({type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg: {liveLinks_id: 5}});
+    c.processSocketJson({type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg: {liveLinks_id: 7}});
+    fire('ON', {key: 'other', live_servers_id: 1, stats});
+    advance(250);
+    assert.equal(cards.size, 0);
+});
+
+test('a viewer poll updates local cards before the socket reconnects', () => {
+    const { c, advance, cards, fire, requests } = liveMenuPage();
+    c.processViewerLiveStats({applications: [restrictedRow, publicRow], countLiveStream: 2});
+    advance(250);
+    c.avideoSocketIsActive = () => false;
+    c.getStatsMenu(false);
+    // The poll does not include the page-load socket_id on group-restricted rows.
+    const group = {...restrictedRow};
+    delete group.socket_id;
+    const link = {className: 'liveLink_6', liveLinks_id: 6, loggedOnly: true};
+    const own = {key: 'own', live_servers_id: 1, className: 'live_1_own', isPrivate: true};
+    requests[0].success({applications: [group, link, own, publicRow], countLiveStream: 4});
+    requests[0].complete();
+    advance(250);
+    c.avideoSocketIsActive = () => true;
+    fire('ON', {key: 'other', live_servers_id: 1, stats: {applications: [], countLiveStream: 0}});
+    assert.deepEqual([...cards.keys()], [group.className, link.className, own.className]);
+});
+
+test('a fast viewer poll renders new local cards before the socket reconnects', () => {
+    const { c, advance, cards, fire, requests } = liveMenuPage();
+    const link = {className: 'liveLink_6', liveLinks_id: 6, loggedOnly: true};
+    const own = {key: 'own', className: 'live_1_own', isPrivate: true, groupRestricted: false};
+    // On page load the poll can finish inside the initial menu render's 200 ms throttle.
+    c.avideoSocketIsActive = () => false;
+    c.getStatsMenu(true);
+    c.processViewerLiveStats({applications: [publicRow], countLiveStream: 1});
+    advance(50);
+    requests[0].success({applications: [link, own, publicRow], countLiveStream: 3});
+    requests[0].complete();
+    c.avideoSocketIsActive = () => true;
+    advance(250);
+    fire('ON', {key: 'other', live_servers_id: 1, stats: {applications: [], countLiveStream: 0}});
+    advance(250);
+    assert.deepEqual([...cards.keys()], [link.className, own.className]);
+    assert.equal(c.lastProcessLiveStats.countLiveStream, 2);
+});
+
+test('group cards first seen by a poll survive reconnect only while restricted', () => {
+    const { c, advance, cards, fire, requests } = liveMenuPage();
+    const group = {key: 'new', className: 'live_1_new', groupRestricted: true};
+    const protectedGroup = {className: 'live_1_locked', isPasswordProtected: true, groupRestricted: true};
+    const poll = (applications) => {
+        c.avideoSocketIsActive = () => false;
+        c.getStatsMenu(false);
+        const request = requests.shift();
+        request.success({applications, countLiveStream: applications.length});
+        request.complete();
+        advance(250);
+        c.avideoSocketIsActive = () => true;
+        fire('ON', {key: 'other', live_servers_id: 1, stats: {applications: [], countLiveStream: 0}});
+        advance(250);
+    };
+    c.processViewerLiveStats({applications: [publicRow], countLiveStream: 1});
+    advance(250);
+    poll([group, protectedGroup, publicRow]);
+    assert.deepEqual([...cards.keys()], [group.className, protectedGroup.className]);
+    poll([{...group, groupRestricted: false}, {...protectedGroup, groupRestricted: false}]);
+    assert.equal(cards.size, 0);
+});
+
+test('a password-protected group card survives a poll that omits its key', () => {
+    const { c, advance, cards, fire, requests } = liveMenuPage();
+    const row = {className: 'live_1_planned', isPasswordProtected: true, live_servers_id: 1};
+    c.processViewerLiveStats({applications: [{...row, key: 'planned', socket_id: pagePublicId}], countLiveStream: 1});
+    advance(250);
+    c.avideoSocketIsActive = () => false;
+    c.getStatsMenu(false);
+    requests[0].success({applications: [row], countLiveStream: 1});
+    requests[0].complete();
+    advance(250);
+    c.avideoSocketIsActive = () => true;
+    fire('ON', {key: 'other', live_servers_id: 1, stats: {applications: [], countLiveStream: 0}});
+    assert.deepEqual([...cards.keys()], [row.className]);
+    assert.equal(c.lastProcessLiveStats.applications[0].key, undefined);
+});
+
 test('without restricted rows the shared snapshot reaches the menu unchanged', () => {
     const { c, advance, cards, notFound, fire } = liveMenuPage();
     const seen = [];
