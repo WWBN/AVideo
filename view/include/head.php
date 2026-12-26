@@ -150,26 +150,17 @@ if (!empty($theme)) {
 <?php
     }
 }
-if (empty($global['userBootstrapLatest'])) {
-    $filename = Video::getStoragePath() . "cache/custom.css";
+// This template also runs inside Page::getHead(), outside the configuration's variable scope.
+$customizeTheme = AVideoPlugin::getObjectDataIfEnabled('Customize');
+$customCssEnabled = $theme === 'default' && empty($global['userBootstrapLatest']) && !empty($customizeTheme->showCustomCSS);
+$customCssUrl = '';
+if ($customCssEnabled) {
+    $customCssFile = Video::getStoragePath() . 'cache/custom.css';
+    if (is_file($customCssFile) && filesize($customCssFile) > 0) {
+        $customCssUrl = getURL('videos/cache/custom.css');
+    }
 }
-if ($theme === "default" && !empty($customizePlugin->showCustomCSS) && file_exists($filename)) {
-    echo '<link href="' . getURL('videos/cache/custom.css') . '" rel="stylesheet" type="text/css" id="pluginCustomCss" />';
-} else {
-    if ($theme !== "default") {
-        echo "<!-- theme is not default -->";
-    }
-    if (empty($customizePlugin->showCustomCSS)) {
-        echo "<!-- showCustomCSS is empty -->";
-    }
-    if (!file_exists($filename)) {
-        echo "<!-- css file does not exist -->";
-    }
-    if (!empty($global['userBootstrapLatest'])) {
-        echo "<!-- Using Bootstrap latest -->";
-    }
-    echo '<link href="" rel="stylesheet" type="text/css" id="pluginCustomCss" />';
-}
+echo '<link href="' . htmlspecialchars($customCssUrl, ENT_QUOTES, 'UTF-8') . '" rel="stylesheet" type="text/css" id="pluginCustomCss" />';
 ?>
 <link href="<?php echo getURL('view/css/main.css'); ?>" rel="stylesheet" type="text/css" />
 <link href="<?php echo getURL('view/css/avideoDataTable.css'); ?>" rel="stylesheet" type="text/css" />

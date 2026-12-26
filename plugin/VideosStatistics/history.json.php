@@ -14,13 +14,14 @@ $array = array(
 if(User::isLogged()){
     
     $rows = Statistics::getAllVideoStatistics(User::getId());
-    $total = Statistics::getTotalVideoStatistics(User::getId());
+    $filtered = Statistics::getTotalVideoStatistics(User::getId());
+    $total = BootGrid::getSearchPhraseFromPost() === '' ? $filtered : Statistics::getTotalVideoStatistics(User::getId(), false);
 
     $array = array(
         'data'=>$rows,
         'draw'=>intval(@$_REQUEST['draw']),
         'recordsTotal'=>$total,
-        'recordsFiltered'=>$total,
+        'recordsFiltered'=>$filtered,
     );
     
 }

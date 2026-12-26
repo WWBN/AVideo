@@ -1,0 +1,10 @@
+[
+    {
+        "element": "#auditTable_filter",
+        "intro": "Search audit records."
+    },
+    {
+        "element": "#auditTable",
+        "intro": "Use the column headings to change the order. Scroll across the table to see the user and time of each operation."
+    }
+]

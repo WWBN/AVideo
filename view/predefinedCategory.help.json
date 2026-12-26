@@ -1,0 +1,14 @@
+[
+    {
+        "element": "#siteCategory",
+        "intro": "Choose the default for new videos. Changes are saved immediately."
+    },
+    {
+        "element": "#userCategory",
+        "intro": "Select a user from the search results to set a personal default. Use Site Default Category removes their override."
+    },
+    {
+        "element": "#defaultGroups",
+        "intro": "Selected groups restrict access to new videos. Leave all groups unchecked for public videos."
+    }
+]

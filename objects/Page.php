@@ -46,6 +46,18 @@ class Page
         );
     }
 
+    /** Use translated plain text for the title and trusted button/link markup for the actions. */
+    public static function getPanelHeader(string $title, string $icon, string $actionsHtml = '', bool $subheading = false): string
+    {
+        $heading = $subheading ? 'h2' : 'h1';
+        $icon = htmlspecialchars($icon, ENT_QUOTES, 'UTF-8');
+        $title = htmlspecialchars($title, ENT_QUOTES, 'UTF-8', false);
+        $actions = $actionsHtml === '' ? '' : '<div class="content-toolbar">' . $actionsHtml . '</div>';
+        return '<div class="panel-heading content-page-header">'
+            . "<{$heading} class=\"content-heading\"><i class=\"{$icon} text-primary\" aria-hidden=\"true\"></i> {$title}</{$heading}>"
+            . $actions . '</div>';
+    }
+
     public function setTitle(string $title)
     {
         $this->title = $title;

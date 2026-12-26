@@ -1,0 +1,14 @@
+[
+    {
+        "element": "#video-history_filter",
+        "intro": "Search for a video by title."
+    },
+    {
+        "element": "#video-history",
+        "intro": "Use the trash button on a row to remove that entry. This can affect your saved playback position."
+    },
+    {
+        "element": "#delete-all",
+        "intro": "Delete All removes your entire watch history, including entries outside the current search. It may affect your course progress."
+    }
+]

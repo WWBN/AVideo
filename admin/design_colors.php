@@ -1,6 +1,6 @@
 <div class="panel panel-default">
-    <div class="panel-heading"><?php echo __('Customize Your site colors'); ?> <div class="pull-right"><?php echo getPluginSwitch('Customize'); ?></div></div>
-    <div class="panel-body" style="padding: 15px 30px;">
+    <?php echo Page::getPanelHeader(__('Customize Your site colors'), 'fas fa-palette', getPluginSwitch('Customize'), true); ?>
+    <div class="panel-body">
         <?php
         if (!AVideoPlugin::exists('Customize')) {
             ?>

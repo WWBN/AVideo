@@ -10,30 +10,31 @@ $_page->loadBasicCSSAndJS();
 ?>
 <div class="container-fluid">
     <div class="panel panel-default">
+        <?php echo Page::getPanelHeader(__('Audit'), 'fas fa-clipboard-list', getTourHelpButton('plugin/Audit/page/editor.help.json')); ?>
         <div class="panel-body">
-            <table id="auditTable" class="table table-striped">
+            <table id="auditTable" class="table table-striped table-condensed" width="100%">
                 <thead>
                     <tr>
-                        <th>Class</th>
-                        <th>Method</th>
-                        <th>Statement</th>
-                        <th>Format</th>
-                        <th>Values</th>
-                        <th>Created</th>
-                        <th>User</th>
-                        <th>IP</th>
+                        <th><?php echo __('Class'); ?></th>
+                        <th><?php echo __('Method'); ?></th>
+                        <th><?php echo __('Statement'); ?></th>
+                        <th><?php echo __('Format'); ?></th>
+                        <th><?php echo __('Values'); ?></th>
+                        <th><?php echo __('Created'); ?></th>
+                        <th><?php echo __('User'); ?></th>
+                        <th><?php echo __('IP'); ?></th>
                     </tr>
                 </thead>
                 <tfoot>
                     <tr>
-                        <th>Class</th>
-                        <th>Method</th>
-                        <th>Statement</th>
-                        <th>Format</th>
-                        <th>Values</th>
-                        <th>Created</th>
-                        <th>User</th>
-                        <th>IP</th>
+                        <th><?php echo __('Class'); ?></th>
+                        <th><?php echo __('Method'); ?></th>
+                        <th><?php echo __('Statement'); ?></th>
+                        <th><?php echo __('Format'); ?></th>
+                        <th><?php echo __('Values'); ?></th>
+                        <th><?php echo __('Created'); ?></th>
+                        <th><?php echo __('User'); ?></th>
+                        <th><?php echo __('IP'); ?></th>
                     </tr>
                 </tfoot>
             </table>
@@ -43,6 +44,7 @@ $_page->loadBasicCSSAndJS();
 <script>
     $(document).ready(function() {
         var auditTable = $('#auditTable').DataTable({
+            dom: window.avideoTableLayout || 'lfrtip',
             "processing": true,
             "serverSide": true,
             "ajax": {

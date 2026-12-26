@@ -106,6 +106,18 @@ class VideoLogoOverlay extends PluginAbstract {
         return $url;
     }
 
+    public static function getSiteLogoURL()
+    {
+        global $global;
+        $file = $global['systemRootPath'] . 'videos/logoOverlay.png';
+        if (!is_file($file)) {
+            return '';
+        }
+        // Use the origin for uploaded logos even when getURL() has cached a CDN URL.
+        $cache = filemtime($file) . '_' . filectime($file);
+        return addQueryStringParameter($global['webSiteRootURL'] . 'videos/logoOverlay.png', 'cache', $cache);
+    }
+
     function getFooterCode() {
         global $global, $isDynamicLiveLink;
         if (!isVideo()) {
@@ -115,10 +127,7 @@ class VideoLogoOverlay extends PluginAbstract {
         $url = VideoLogoOverlay::getLink();
         $class = VideoLogoOverlay::getClass();
         $obj = AVideoPlugin::getObjectData("VideoLogoOverlay");
-        // Keep the origin even when the editor has cached a CDN URL in getURL()'s session cache.
-        $logoFile = $global['systemRootPath'] . 'videos/logoOverlay.png';
-        $logoCache = file_exists($logoFile) ? (@filemtime($logoFile) . '_' . @filectime($logoFile)) : 'not_found';
-        $logoOverlay = addQueryStringParameter($global['webSiteRootURL'] . 'videos/logoOverlay.png', 'cache', $logoCache);
+        $logoOverlay = self::getSiteLogoURL();
         $html = '';
         $js = '';
         //$cols = "col-lg-12 col-md-8 col-sm-7 col-xs-6";
@@ -155,6 +164,9 @@ class VideoLogoOverlay extends PluginAbstract {
                 $js .= "/* VideoLogoOverlay empty users_id */";
             }
             $js .= "/* VideoLogoOverlay users_id = {$users_id} */";
+        }
+        if (empty($logoOverlay)) {
+            return '';
         }
         $cols = "";
 

@@ -2,6 +2,8 @@
 
 require_once dirname(__FILE__) . '/../../../videos/configuration.php';
 
+require_once __DIR__ . '/../../../objects/bootGrid.php';
+
 class Statistics extends ObjectYPT
 {
 
@@ -144,13 +146,15 @@ class Statistics extends ObjectYPT
         if (!static::isTableInstalled()) {
             return false;
         }
-        $sql = "SELECT vs.*, title FROM videos_statistics vs LEFT JOIN videos v ON vs.videos_id = v.id WHERE 1=1 ";
+        $sql = "SELECT vs.*, v.title FROM videos_statistics vs LEFT JOIN videos v ON vs.videos_id = v.id WHERE 1=1 ";
 
         if (!empty($users_id)) {
-            $sql .= " AND vs.users_id = {$users_id} ";
+            $sql .= " AND vs.users_id = " . intval($users_id);
         }
-        $sql .= self::getSqlFromPost();
-        //var_dump($sql);
+        $sql .= BootGrid::getSqlSearchFromPost(['v.title']);
+        $sql .= self::getSqlDateFilter('vs');
+        $sql .= self::getSqlOrderByFromPost();
+        $sql .= self::getSqlLimit();
         $res = sqlDAL::readSql($sql);
         $fullData = sqlDAL::fetchAllAssoc($res);
         sqlDAL::close($res);
@@ -159,9 +163,8 @@ class Statistics extends ObjectYPT
             foreach ($fullData as $row) {
                 $time = !empty($row['created_php_time'])?$row['created_php_time']:$row['created'];
                 $row['when'] = humanTimingAgo($time);
-                //$row['poster'] = Video::getPoster($row['videos_id']);
                 $row['listItem'] = Video::getVideosListItem($row['videos_id']);
-                $row['img'] = '<img src="' . $row['poster'] . '" class="img img-responsive"/>';
+                $row['img'] = !empty($row['poster']) ? '<img src="' . $row['poster'] . '" class="img img-responsive"/>' : '';
                 $rows[] = $row;
             }
         }
@@ -169,25 +172,24 @@ class Statistics extends ObjectYPT
     }
 
 
-    public static function getTotalVideoStatistics($users_id = 0)
+    public static function getTotalVideoStatistics($users_id = 0, $filtered = true)
     {
-        //will receive
-        //current=1&rowCount=10&sort[sender]=asc&searchPhrase=
-        global $global;
         if (!static::isTableInstalled()) {
             return 0;
         }
-        $sql = "SELECT id FROM videos_statistics WHERE 1=1  ";
-
-        if (!empty($users_id)) {
-            $sql .= " AND users_id = {$users_id} ";
+        $search = $filtered ? BootGrid::getSqlSearchFromPost(['v.title']) : '';
+        $sql = "SELECT COUNT(*) AS total FROM videos_statistics vs ";
+        if ($search !== '') {
+            $sql .= "LEFT JOIN videos v ON vs.videos_id = v.id ";
         }
-
-        $sql .= self::getSqlSearchFromPost();
-        $res = sqlDAL::readSql($sql);
-        $countRow = sqlDAL::num_rows($res);
+        $sql .= "WHERE 1=1 ";
+        if (!empty($users_id)) {
+            $sql .= " AND vs.users_id = " . intval($users_id);
+        }
+        $res = sqlDAL::readSql($sql . $search . self::getSqlDateFilter('vs'));
+        $row = sqlDAL::fetchAssoc($res);
         sqlDAL::close($res);
-        return $countRow;
+        return intval($row['total'] ?? 0);
     }
 
     public static function deleteVideoStatistics($users_id = 0, $id = 0)

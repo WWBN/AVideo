@@ -13,6 +13,8 @@ $_page = new Page(array('Comments'));
 ?>
 <div class="container-fluid">
     <div class="panel panel-default">
+        <?php echo Page::getPanelHeader(__('Comments'), 'fas fa-comments',
+            '<a class="btn btn-default" href="' . $global['webSiteRootURL'] . 'myComments"><i class="fas fa-comment-dots" aria-hidden="true"></i> ' . __('My Comments') . '</a>'); ?>
         <div class="panel-body">
             <?php
             include $global['systemRootPath'] . 'view/videoComments.php';

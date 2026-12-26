@@ -244,6 +244,23 @@ class VideoLogoOverlayPositionTest extends TestCase
         }
     }
 
+    public function testMissingCustomLogoDoesNotRenderABrokenImage()
+    {
+        global $global;
+        $savedGlobal = $global;
+        try {
+            $global = ['systemRootPath' => sys_get_temp_dir() . '/missing-' . bin2hex(random_bytes(6)) . '/'];
+            $this->setStoredPosition('Top Right');
+            State::$obj->useUserChannelImageAsLogo = false;
+            PlayerSkins::$js = null;
+            $this->assertSame('', VideoLogoOverlay::getSiteLogoURL());
+            $this->assertSame('', (new VideoLogoOverlay())->getFooterCode());
+            $this->assertNull(PlayerSkins::$js);
+        } finally {
+            $global = $savedGlobal;
+        }
+    }
+
     public function testChannelPhotoStillOverridesSiteLogoAndLink()
     {
         global $global;

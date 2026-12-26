@@ -1,0 +1,10 @@
+[
+    {
+        "element": "#myCommentsPanel .tab-content",
+        "intro": "Review your comments and replies. Use Load More for older entries."
+    },
+    {
+        "element": "#downloadCommentsBtn",
+        "intro": "Choose a list and download it as a web page or spreadsheet. You can include user photos in HTML."
+    }
+]

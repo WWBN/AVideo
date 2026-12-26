@@ -1,45 +1,59 @@
 <?php
-$videos_id = getVideos_id();
-$include = AVideoPlugin::getCommentsIncludeFile($videos_id);
-if (!empty($include)) {
-    include $include;
-    return;
+$commentListsOnly = !empty($commentListsOnly);
+if (!$commentListsOnly) {
+    $videos_id = getVideos_id();
+    $include = AVideoPlugin::getCommentsIncludeFile($videos_id);
+    if (!empty($include)) {
+        include $include;
+        return;
+    }
 }
 
-if (User::canSeeCommentTextarea()) {
+if ($commentListsOnly || User::canSeeCommentTextarea()) {
     if (!empty($advancedCustom->commentsNoIndex)) {
         echo "<!-- advancedCustom->commentsNoIndex-->";
     }
     echo '<link rel="stylesheet" href="' . getURL('view/css/comments.css') . '">';
-    include $global['systemRootPath'] . 'view/videoComments_textarea.php';
     $commentTemplate = json_encode(file_get_contents($global['systemRootPath'] . 'view/videoComments_template.php'));
+    if ($commentListsOnly) {
+        // My Comments has multiple lists and a popup composer, without a new top-level comment.
+        ?>
+        <div hidden><textarea class="form-control" rows="3" id="comment" aria-label="<?php echo __('Comment'); ?>"></textarea></div>
+        <script>
+            var commentsmaxlen = <?php echo intval($advancedCustom->commentsMaxLength ?? 0) ?: 200; ?>;
+            var commentVideos_id = 0;
+            var uploadCommentImageURL = webSiteRootURL + 'view/mini-upload-form/imageUpload.json.php';
+        </script>
+        <?php
+    } else {
+        include $global['systemRootPath'] . 'view/videoComments_textarea.php';
+        $class = '';
+        if (!empty($advancedCustom->removeThumbsUpAndDown)) {
+            $class = 'removeThumbsUpAndDown';
+        }
+        if (!User::canComment()) {
+            $class .= ' canNotComment';
+        } else {
+            $class .= ' canComment';
+        }
+        if (!User::isLogged()) {
+            $class .= ' userNotLogged';
+        } else {
+            $class .= ' userLogged';
+        }
+        if (empty(getVideos_id())) {
+            $class .= ' noVideosId';
+        } else {
+            $class .= ' withVideosId';
+        }
+    ?>
 
-    $class = '';
-    if (!empty($advancedCustom->removeThumbsUpAndDown)) {
-        $class = 'removeThumbsUpAndDown';
-    }
-    if (!User::canComment()) {
-        $class .= ' canNotComment';
-    } else {
-        $class .= ' canComment';
-    }
-    if (!User::isLogged()) {
-        $class .= ' userNotLogged';
-    } else {
-        $class .= ' userLogged';
-    }
-    if (empty(getVideos_id())) {
-        $class .= ' noVideosId';
-    } else {
-        $class .= ' withVideosId';
-    }
-?>
-
-    <div id="commentsArea" class="commentsList <?php echo $class; ?>"></div>
-    <div class="text-center">
-        <div id="commentStatus" class="commentStatus text-muted" role="status" aria-live="polite"></div>
-        <button type="button" class="btn btn-default commentLoadMore" onclick="getComments(0, lastLoadedPage+1);" id="commentLoadMoreBtn"> <?php echo __('Load More'); ?></button>
-    </div>
+        <div id="commentsArea" class="commentsList <?php echo $class; ?>"></div>
+        <div class="text-center">
+            <div id="commentStatus" class="commentStatus text-muted" role="status" aria-live="polite"></div>
+            <button type="button" class="btn btn-default commentLoadMore" onclick="getComments(0, lastLoadedPage+1);" id="commentLoadMoreBtn"> <?php echo __('Load More'); ?></button>
+        </div>
+    <?php } ?>
     <script>
         var commentTemplate = <?php echo $commentTemplate; ?>;
 
@@ -80,7 +94,14 @@ if (User::canSeeCommentTextarea()) {
             };
         }
 
+        function commentSelector(id) {
+            return typeof refreshMyComments === 'function' ? '.myCommentsTabArea [data-comment-id="' + id + '"]' : '#comment_' + id;
+        }
+
         function popupCommentTextarea(comments_id, html) {
+            if (typeof refreshMyComments === 'function') {
+                commentVideos_id = Number($(commentSelector(comments_id)).first().attr('data-video-id')) || 0;
+            }
             var span = document.createElement("span");
             var commentTextArea = $('#comment').clone();
             $(commentTextArea).attr('id', 'popupCommentTextarea');
@@ -257,6 +278,10 @@ if (User::canSeeCommentTextarea()) {
             }
             var template = getCommentTemplate(itemsArray);
             template = $(template);
+            if (typeof refreshMyComments === 'function') {
+                // A comment can appear in multiple tabs. Keep its ID local to each list.
+                template.removeAttr('id').attr('data-comment-id', itemsArray.id).attr('data-video-id', itemsArray.videos_id);
+            }
             var repliesAreaSelector = '> div.media-body > div.repliesArea';
             if (typeof itemsArray.responses != 'undefined' && itemsArray.responses.length > 0) {
                 template.find('> .media-body > .commentsButtonsGroup > .allReplies').removeClass('isNotOpen').addClass('isOpen');
@@ -270,9 +295,11 @@ if (User::canSeeCommentTextarea()) {
                     template.find(repliesAreaSelector).removeClass('isNotOpen').addClass('isOpen').append(templateRow);
                 }
             } else {
-                var selector = '#comment_' + itemsArray.id + ' > div.media-body > .commentText';
-                $(selector).html(itemsArray.commentHTML);
-                console.log(selector, itemsArray.commentHTML);
+                if (typeof refreshMyComments === 'function') {
+                    template.find('> .media-body > .commentsButtonsGroup > .allReplies').remove();
+                } else {
+                    $('#comment_' + itemsArray.id + ' > div.media-body > .commentText').html(itemsArray.commentHTML);
+                }
             }
 
             return template;
@@ -302,7 +329,7 @@ if (User::canSeeCommentTextarea()) {
         }
 
         function toogleReplies(comments_id, t) {
-            var selector = '#comment_' + comments_id + ' > div.media-body > div.repliesArea ';
+            var selector = $(t).closest('.commentsButtonsGroup').siblings('.repliesArea');
             if ($(selector).is(':empty')) {
                 getComments(comments_id, 1);
             }
@@ -405,10 +432,13 @@ if (User::canSeeCommentTextarea()) {
                         },
                         success: function(response) {
                             if (!response.error) {
-                                var selector = '#comment_' + comments_id;
-                                $(selector).slideUp('fast', function() {
-                                    $(this).remove();
-                                });
+                                if (typeof refreshMyComments === 'function') {
+                                    refreshMyComments();
+                                } else {
+                                    $('#comment_' + comments_id).slideUp('fast', function() {
+                                        $(this).remove();
+                                    });
+                                }
                             }
                             avideoResponse(response);
                             modal.hidePleaseWait();
@@ -477,7 +507,9 @@ if (User::canSeeCommentTextarea()) {
                     success: function(response) {
                         avideoResponse(response);
                         if (!response.error) {
-                            if (!empty(response.comment)) {
+                            if (typeof refreshMyComments === 'function') {
+                                refreshMyComments();
+                            } else if (!empty(response.comment)) {
                                 addComment(response.comment, response.replyed_to, false);
                                 if (commentsWereFiltered && !comments_id && !id) {
                                     $('#commentStatus').text('');
@@ -507,7 +539,11 @@ if (User::canSeeCommentTextarea()) {
                 success: function(response) {
                     avideoResponse(response);
                     if (!response.error) {
-                        getComments(0, 1);
+                        if (typeof refreshMyComments === 'function') {
+                            refreshMyComments();
+                        } else {
+                            getComments(0, 1);
+                        }
                     }
                     modal.hidePleaseWait();
                 },
@@ -526,7 +562,7 @@ if (User::canSeeCommentTextarea()) {
                     'comments_id': comments_id
                 },
                 success: function(response) {
-                    var selector = '#comment_' + comments_id;
+                    var selector = commentSelector(comments_id);
                     $(selector).removeClass("myVote0 myVote1 myVote-1");
                     $(selector).addClass('myVote' + response.myVote);
                     $(selector + " > .media-body > .commentsButtonsGroup > .commentLikeBtn > small").attr('class', '');
@@ -546,9 +582,11 @@ if (User::canSeeCommentTextarea()) {
             $(selector).text(parseInt($(selector).text()) + total);
         }
 
+        <?php if (!$commentListsOnly) { ?>
         $(document).ready(function() {
             getComments(0, 1);
         });
+        <?php } ?>
     </script>
 <?php
     if (!empty($advancedCustom->commentsNoIndex)) {

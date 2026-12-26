@@ -1,23 +1,26 @@
-        #commentsArea.removeThumbsUpAndDown .hideIfremoveThumbsUpAndDown,
-        #commentsArea.canNotComment .hideIfCanNotComment,
-        #commentsArea.canComment .hideIfcanComment,
-        #commentsArea .userCanNotAdminComment .hideIfUserCanNotAdminComment,
-        #commentsArea .userCanNotEditComment .hideIfUserCanNotEditComment,
-        #commentsArea.userNotLogged .hideIfUserNotLogged,
-        #commentsArea.userLogged .hideIfUserLogged,
-        #commentsArea .isNotPinned .hideIfIsUnpinned,
-        #commentsArea .isPinned .hideIfIsPinned,
-        #commentsArea .isResponse .hideIfIsResponse,
-        #commentsArea .totalLikes0,
-        #commentsArea .totalDislikes0,
-        #commentsArea .isOpen>.hideIfIsOpen,
-        #commentsArea .isNotOpen>.hideIfIsNotOpen,
-        #commentsArea.noVideosId .hideIfNoVideosId,
-        #commentsArea.withVideosId .hideIfHasVideosId {
+        :is(#commentsArea, .myCommentsTabArea).removeThumbsUpAndDown .hideIfremoveThumbsUpAndDown,
+        :is(#commentsArea, .myCommentsTabArea).canNotComment .hideIfCanNotComment,
+        :is(#commentsArea, .myCommentsTabArea).canComment .hideIfcanComment,
+        :is(#commentsArea, .myCommentsTabArea) .userCanNotAdminComment .hideIfUserCanNotAdminComment,
+        :is(#commentsArea, .myCommentsTabArea) .userCanNotEditComment .hideIfUserCanNotEditComment,
+        :is(#commentsArea, .myCommentsTabArea).userNotLogged .hideIfUserNotLogged,
+        :is(#commentsArea, .myCommentsTabArea).userLogged .hideIfUserLogged,
+        :is(#commentsArea, .myCommentsTabArea) .isNotPinned .hideIfIsUnpinned,
+        :is(#commentsArea, .myCommentsTabArea) .isPinned .hideIfIsPinned,
+        :is(#commentsArea, .myCommentsTabArea) .isResponse .hideIfIsResponse,
+        :is(#commentsArea, .myCommentsTabArea) .totalLikes0,
+        :is(#commentsArea, .myCommentsTabArea) .totalDislikes0,
+        :is(#commentsArea, .myCommentsTabArea) .isOpen>.hideIfIsOpen,
+        :is(#commentsArea, .myCommentsTabArea) .isNotOpen>.hideIfIsNotOpen,
+        :is(#commentsArea, .myCommentsTabArea).noVideosId .hideIfNoVideosId,
+        :is(#commentsArea, .myCommentsTabArea).withVideosId .hideIfHasVideosId {
             display: none;
         }
 
 
+.my-comments-empty { padding: 40px 0; text-align: center; }
+.my-comments-empty i { display: block; margin-bottom: 10px; }
+.commentsList h3.media-heading { overflow-wrap: anywhere; }
 .commentsList { --comment-avatar: 40px; --comment-gap: 12px; margin-top: 20px; }
 .commentsList .commentCard { display: flex; gap: var(--comment-gap); padding: 18px; margin: 0 0 20px; border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 14px; overflow: visible; }
 .commentsList .commentCard:hover { background: color-mix(in srgb, currentColor 4%, transparent); }

@@ -8,6 +8,26 @@
     padding: .5em 0;
 }
 
+/* Bootstrap 3 DataTables already puts the table in a separate full-width column.
+   Keep its two control rows stationary in legacy plugin views. */
+.avideo-datatable > .row > .col-sm-12:has(> table.dataTable:not(.dtfc-has-left, .dtfc-has-right)) {
+    overflow-x: auto;
+    min-width: 0;
+}
+
+.avideo-datatable table.dataTable tbody td > .btn-group:has(> .btn-xs):not(:has(.dropdown-toggle, .dropdown-menu, .btn-group)) {
+    display: inline-flex;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+.avideo-datatable table.dataTable tbody td > .btn-group:has(> .btn-xs):not(:has(.dropdown-toggle, .dropdown-menu, .btn-group)) > .btn-xs {
+    margin: 0;
+    min-width: 2.35em;
+    min-height: 2.35em;
+    border-radius: var(--avideo-field-radius, 9px);
+}
+
 /* Scroll the rows only. Keep search, column selection and paging in view. */
 .avideo-table-scroll {
     clear: both;

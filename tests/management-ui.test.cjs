@@ -109,3 +109,101 @@ test('tag deletion handles cancellation, network failure and clearing the edited
     request.complete();
     assert.deepEqual([errors, waits, reloads, resets], [1, 0, 1, 1]);
 });
+
+test('comment tabs prevent duplicate requests and retry the same page after an error', () => {
+    const source = read('view/myComments.php');
+    const script = source.slice(source.indexOf('var commentTabs ='), source.indexOf('function openDownloadCommentsModal'))
+        .replace(/<\?php printJSString\('([^']+)'\) \?>/g, "'$1'");
+    const calls = [], rows = [], labels = {};
+    const $ = selector => ({
+        find() {return this;}, prop() {return this;}, show() {}, toggle() {}, empty() {},
+        text(v) {labels[selector] = v; return this;}, children() {return {length: 0};},
+        append(row) {rows.push(row);}
+    });
+    $.ajax = req => calls.push(req);
+    const ctx = {$, webSiteRootURL: '/', modal: {showPleaseWait() {}, hidePleaseWait() {}},
+        avideoSetContainerLoading() {}, avideoToastError() {}, processCommentRow: row => row.id};
+    vm.runInNewContext(script, ctx);
+    ctx.loadMyComments('posted');
+    ctx.loadMyComments('posted');
+    assert.equal(calls.length, 1);
+    calls[0].success({rows: [{id: 1}], rowCount: 1, total: 3});
+    calls[0].complete();
+    ctx.loadMyComments('posted');
+    assert.equal(calls[1].data.current, 2);
+    calls[1].error();
+    calls[1].complete();
+    assert.equal(labels['#postedLoadMoreBtn'], 'Retry');
+    ctx.loadMyComments('received');
+    calls[2].success({error: true});
+    calls[2].complete();
+    ctx.loadMyComments('received');
+    assert.equal(calls[3].data.current, 1);
+    ctx.loadMyComments('posted');
+    assert.equal(calls[4].data.current, 2);
+    calls[4].success({rows: [{id: 2}], rowCount: 1, total: 3});
+    calls[4].complete();
+    assert.equal(labels['#postedLoadMoreBtn'], 'Load More');
+    assert.deepEqual(rows, [1, 2]);
+});
+
+test('user category changes require an explicit owner and failures restore the previous option', () => {
+    const source = read('plugin/PredefinedCategory/page/editor.php');
+    const script = source.slice(source.indexOf('function selectCategoryOwner'), source.indexOf('</script>'));
+    const radios = [{value: '0'}, {value: '7'}];
+    let owner = '0', change, request, disabled;
+    const $ = key => {
+        if (typeof key === 'function') return key();
+        return {
+            attr() {}, val: () => key === '#categoryOwner' ? owner : '1',
+            hasClass: cls => cls === 'categoryGroupRadio',
+            autocomplete() {return this;}, on(event, fn) {if (event === 'change') change = fn; return this;},
+            prop(name, value) {disabled = value; return this;}, each(fn) {radios.forEach(el => fn.call(el));}
+        };
+    };
+    $.ajax = req => {request = req;};
+    const ctx = {$, userCategory: {'15': '7'}, webSiteRootURL: '/', __: s => s,
+        modal: {showPleaseWait() {}, hidePleaseWait() {}}, avideoToastError() {}};
+    vm.runInNewContext(script, ctx);
+    for (owner of ['0', '', 'bad', '-1']) {
+        change.call(radios[0]);
+        assert.equal(request, undefined);
+        assert.equal(disabled, true);
+    }
+    owner = '15';
+    ctx.selectCategoryOwner();
+    assert.equal(disabled, false);
+    assert.equal(radios[1].checked, true);
+    radios[1].checked = false;
+    change.call(radios[0]);
+    assert.equal(request.data.user_id, 15);
+    assert.equal(request.data.category_id, '0');
+    request.error();
+    request.complete();
+    assert.equal(radios[1].checked, true);
+});
+
+test('watch history keeps invalid individual ids separate from delete all', async () => {
+    const source = read('plugin/VideosStatistics/historyContent.php');
+    const script = source.slice(source.indexOf('async function deleteHistory'), source.lastIndexOf('    });'));
+    const calls = [], handlers = {};
+    let row, confirmed = false;
+    const ctx = {
+        $: key => ({on(event, ...args) {handlers[key] = args.at(-1);}, closest() {}}),
+        historyTable: {row: () => ({data: () => row})},
+        avideoConfirm: async () => confirmed, avideoAjaxWithResponse: (url, data) => calls.push(data.id)
+    };
+    vm.runInNewContext(script, ctx);
+    for (row of [undefined, {}, {id: 0}, {id: 'not-an-id'}, {id: 37}]) {
+        handlers['#video-history tbody']();
+    }
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, []);
+    confirmed = true;
+    for (row of [undefined, {}, {id: 0}, {id: 'not-an-id'}, {id: '37'}]) {
+        handlers['#video-history tbody']();
+    }
+    handlers['#delete-all']();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, [37, 0]);
+});

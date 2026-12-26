@@ -1,0 +1,18 @@
+[
+    {
+        "element": "#logoCrop",
+        "intro": "Upload and crop the logo. The channel image can override it in the plugin parameters."
+    },
+    {
+        "element": "#position",
+        "intro": "Choose where the logo appears in the player."
+    },
+    {
+        "element": "#opacity",
+        "intro": "Use 100 for an opaque image and 0 for a transparent one."
+    },
+    {
+        "element": "#url",
+        "intro": "Enter the destination for clicks on your logo, then save."
+    }
+]

@@ -463,6 +463,58 @@ footer ul.list-inline li {
     margin-top: 16px;
 }
 
+/* Keep native checkboxes and radios keyboard accessible in long option lists. */
+.content-choices {
+    display: grid;
+    gap: 5px;
+    max-height: min(52vh, 32em);
+    overflow-y: auto;
+    padding: 3px;
+}
+
+.content-choices > div {
+    display: flex;
+    align-items: center;
+    gap: .7em;
+    padding-inline: .8em;
+    border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    border-radius: var(--avideo-field-radius);
+}
+
+.content-choices input {
+    flex: none;
+    margin: 0;
+    width: 1.1em;
+    height: 1.1em;
+}
+
+.content-choices label {
+    flex: 1;
+    padding-block: .7em;
+    margin: 0;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.content-choices > div:has(:checked),
+.content-choices > div:has(:enabled):hover {
+    background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.content-choices :checked + label {
+    font-weight: 600;
+}
+
+.content-choices > div:focus-within {
+    outline: 2px solid currentColor;
+}
+
+.content-choices :disabled + label {
+    cursor: not-allowed;
+    opacity: .65;
+}
+
 .content-reading {
     max-width: 58em;
     margin-inline: auto;

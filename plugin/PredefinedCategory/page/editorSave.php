@@ -36,5 +36,5 @@ $p->loadFromUUID($plugin->getUUID());
 $p->setObject_data(json_encode($o));
 $obj->saved = $p->save();
 
-echo json_encode($o);
+echo json_encode($obj->saved ? $o : ['error' => true]);
 ?>
