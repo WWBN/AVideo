@@ -1,0 +1,14 @@
+[
+    {
+        "element": "#menuForm",
+        "intro": "Choose the menu name, order and status, then save it."
+    },
+    {
+        "element": "#topMenuGrid",
+        "intro": "Choose a saved menu to edit its settings and items."
+    },
+    {
+        "element": "#menuItemsTab",
+        "intro": "Open Menu Items to add links or reorder items for the selected menu."
+    }
+]

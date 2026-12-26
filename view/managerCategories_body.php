@@ -1,11 +1,13 @@
 <div class="container-fluid">
-    <br>
     <div class="panel panel-default">
-        <div class="panel-heading">
-
-            <button type="button" class="btn btn-default" id="addCategoryBtn">
-                <i class="fa-solid fa-plus"></i></span> <?php echo __("New Category"); ?>
-            </button>
+        <div class="panel-heading content-page-header">
+            <h1 class="content-heading"><i class="fas fa-folder-open text-primary" aria-hidden="true"></i> <?php echo __('Categories'); ?></h1>
+            <div class="content-toolbar">
+                <?php echo getTourHelpButton('view/managerCategories.help.json'); ?>
+                <button type="button" class="btn btn-primary" id="addCategoryBtn">
+                    <i class="fas fa-plus" aria-hidden="true"></i> <?php echo __("New Category"); ?>
+                </button>
+            </div>
         </div>
         <div class="panel-body" id="categoryGridContainer">
             <table id="grid" class="table table-condensed table-hover table-striped">
@@ -23,7 +25,7 @@
                         <th data-column-id="allow_download" data-formatter="download"><?php echo __("Download"); ?></th>
                         <th data-column-id="suggested" data-formatter="suggested"><?php echo __("Suggested"); ?></th>
                         <th data-column-id="order"><?php echo __("Order"); ?></th>
-                        <th data-column-id="commands" data-formatter="commands" data-sortable="false" data-width="130px"></th>
+                        <th data-column-id="commands" data-formatter="commands" data-sortable="false" data-width="130px"><?php echo __("Actions"); ?></th>
                     </tr>
                 </thead>
             </table>
@@ -38,7 +40,7 @@
                 </div>
                 <div class="modal-body">
                     <form class="form-compact" id="updateCategoryForm" onsubmit="">
-                        <ul class="nav nav-tabs">
+                        <ul class="nav nav-tabs content-tabs">
                             <li class="active"><a data-toggle="tab" href="#images"><?php echo __("Images"); ?></a></li>
                             <li><a data-toggle="tab" href="#metaData"><?php echo __("Meta Data"); ?></a></li>
                             <?php
@@ -51,7 +53,7 @@
                         </ul>
 
                         <div class="tab-content">
-                            <div id="images" class="tab-pane fade in active" style="padding: 5px;">
+                            <div id="images" class="tab-pane fade in active">
                                 <div class="row">
                                     <div class="col-md-12">
                                         <div class="form-group">
@@ -73,7 +75,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <div id="metaData" class="tab-pane fade" style="padding: 5px;">
+                            <div id="metaData" class="tab-pane fade">
                                 <div class="row">
                                     <div class="col-md-6">
                                         <div class="form-group">
@@ -96,13 +98,13 @@
                                     </div>
                                     <div class="col-md-6">
                                         <div class="form-group">
-                                            <label><?php echo __("Order"); ?></label>
+                                            <label for="order"><?php echo __("Order"); ?></label>
                                             <input type="number" id="order" class="form-control" placeholder="<?php echo __("Order"); ?>">
                                         </div>
                                     </div>
                                     <div class="col-md-6">
                                         <div class="form-group">
-                                            <label><?php echo __("Privacy"); ?> <i class="fas fa-question-circle" data-toggle="tooltip" title="<?php echo htmlentities(__('This option will not make your videos private, this option is for other users not to be able to include their videos in this category. to make your videos private use the user groups feature')); ?>"></i></label>
+                                            <label for="inputPrivate"><?php echo __("Privacy"); ?> <i class="fas fa-question-circle" data-toggle="tooltip" title="<?php echo htmlentities(__('This option will not make your videos private, this option is for other users not to be able to include their videos in this category. to make your videos private use the user groups feature')); ?>"></i></label>
                                             <select class="form-control" id="inputPrivate">
                                                 <option value="0"><?php echo __("Public"); ?></option>
                                                 <option value="1"><?php echo __("Private"); ?></option>
@@ -112,7 +114,7 @@
                                     <div class="clearfix"></div>
                                     <div class="col-md-6">
                                         <div class="form-group">
-                                            <label><?php echo __("Allow Download"); ?></label>
+                                            <label for="allow_download"><?php echo __("Allow Download"); ?></label>
                                             <select class="form-control" id="allow_download">
                                                 <option value="1"><?php echo __("Yes"); ?></option>
                                                 <option value="0"><?php echo __("No"); ?></option>
@@ -121,7 +123,7 @@
                                     </div>
                                     <div class="col-md-6">
                                         <div class="form-group">
-                                            <label><?php echo __("Suggested"); ?></label>
+                                            <label for="inputSuggested"><?php echo __("Suggested"); ?></label>
                                             <select class="form-control" id="inputSuggested">
                                                 <option value="0"><?php echo __("No"); ?></option>
                                                 <option value="1"><?php echo __("Yes"); ?></option>
@@ -131,16 +133,16 @@
                                     <div class="clearfix"></div>
                                     <div class="col-md-6">
                                         <div class="form-group">
-                                            <label><?php echo __("Parent-Category"); ?></label>
+                                            <label for="inputParentId"><?php echo __("Parent-Category"); ?></label>
                                             <select class="form-control" id="inputParentId">
                                             </select>
                                         </div>
                                     </div>
                                     <div class="col-md-6">
                                         <div class="form-group">
-                                            <label><?php echo __("Category Icon"); ?></label>
+                                            <label for="inputCategoryIcon"><?php echo __("Category Icon"); ?></label>
                                             <?php
-                                            echo Layout::getIconsSelect("iconCat");
+                                            echo Layout::getIconsSelect("iconCat", "", "inputCategoryIcon");
                                             ?>
                                         </div>
                                     </div>
@@ -160,7 +162,7 @@
                             <?php
                             if (empty($advancedCustomUser->userCanNotChangeUserGroup) || Permissions::canAdminVideos()) {
                             ?>
-                                <div id="catUserGroups" class="tab-pane" style="padding: 5px;">
+                                <div id="catUserGroups" class="tab-pane">
                                     <div class="alert alert-info">
                                         <?php
                                         echo __('All the videos on this category will be restricted to the user groups below');
@@ -257,7 +259,7 @@
                 var searchString = $('#categorySearch').val();
 
                 $("#catUserGroups ul li").each(function(index, value) {
-                    currentName = $(value).text()
+                    var currentName = $(value).text();
                     if (currentName.toUpperCase().indexOf(searchString.toUpperCase()) > -1) {
                         $(value).slideDown();
                     } else {
@@ -284,6 +286,9 @@
         }
 
         $('#categoryFormModal').on('hidden.bs.modal', function() {
+            clearTimeout(categorySearchKeyUpTimeout);
+            $('#categorySearch').val('');
+            $('#catUserGroups li').stop(true, true).show();
             // when modal is closed in any way, get the new list - show old entry again (hidden by edit) + if a name was changed, it's corrected with this reload.
             refreshSubCategoryList();
         })
@@ -323,7 +328,7 @@
                 var editBtn = '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.id + '" data-toggle="tooltip" title="<?php echo __("Edit"); ?>"><i class="fa-solid fa-pen-to-square"></i></button>'
                 var deleteBtn = '<button type="button" class="btn btn-default btn-xs command-delete" data-row-id="' + row.id + '" data-toggle="tooltip" title="<?php echo __("Delete"); ?>"><i class="fa-solid fa-trash"></i></button>';
                 var liveNowBtn = '<button type="button" class="btn btn-default btn-xs command-copy-livenow" data-row-id="' + row.id + '" data-toggle="tooltip" title="<?php echo __("Copy Live Now URL"); ?>"><i class="fa-regular fa-copy"></i></button>';
-                var rssBtn = '<br><a class="btn btn-info btn-xs" data-toggle="tooltip" title="<?php echo __("RSS Feed"); ?>" target="_blank" href="<?php echo $global['webSiteRootURL']; ?>feed/?catName=' + row.clean_name + '" ><i class="fas fa-rss-square"></i></a>';
+                var rssBtn = '<a class="btn btn-info btn-xs" data-toggle="tooltip" title="<?php echo __("RSS Feed"); ?>" target="_blank" href="<?php echo $global['webSiteRootURL']; ?>feed/?catName=' + row.clean_name + '" ><i class="fas fa-rss-square"></i></a>';
                 rssBtn += '<a class="btn btn-info btn-xs" data-toggle="tooltip" title="<?php echo __("MRSS Feed"); ?>" target="_blank" href="<?php echo $global['webSiteRootURL']; ?>mrss/?catName=' + row.clean_name + '" >MRSS</a>';
                 rssBtn += '<a class="btn btn-info btn-xs" data-toggle="tooltip" title="<?php echo __("Roku Json"); ?>" target="_blank" href="<?php echo $global['webSiteRootURL']; ?>roku.json?catName=' + row.clean_name + '" >ROKU</a>';
 
@@ -332,7 +337,8 @@
                     deleteBtn = '';
                 }
 
-                return editBtn + deleteBtn + liveNowBtn + rssBtn;
+                return '<div class="avideo-table-actions">' + editBtn + deleteBtn + liveNowBtn +
+                    '</div><div class="avideo-table-actions">' + rssBtn + '</div>';
             }
         };
 
@@ -453,13 +459,11 @@
         });
 
         $('#addCategoryBtn').click(function(evt) {
+            $('#updateCategoryForm')[0].reset();
             $('#inputCategoryId').val('');
-            $('#inputName').val('');
-            $('#inputCleanName').val('');
-            $('#inputDescription').val('');
             $('#inputParentId').val('0');
             $('#inputAgeRestricted').val('0');
-            //$('#inputType').val('3');
+            $('#updateCategoryForm select[name="iconCat"]').trigger('change');
 
             <?php
             echo $croppie1['restartCroppie'] . "(getCategoryPhotoPath(0));";

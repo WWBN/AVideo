@@ -2,6 +2,9 @@
 (function ($) {
     'use strict';
 
+    // Keep the controls stationary when a wide table needs horizontal scrolling.
+    window.avideoTableLayout = 'lfr<"avideo-table-scroll"t>ip';
+    var viewportSelector = '.dataTables_scrollBody, .avideo-table-scroll, .table-responsive:not(table)';
     var loadingText = (document.currentScript && document.currentScript.getAttribute('data-loading-text')) || 'Loading...';
 
     function positionLoading($wrapper) {
@@ -17,7 +20,7 @@
         var wrapperRect = $wrapper[0].getBoundingClientRect();
         var tableRect = table.getBoundingClientRect();
         var bodyRect = body.getBoundingClientRect();
-        var viewport = $(table).closest('.dataTables_scrollBody, .table-responsive')[0] || $wrapper[0];
+        var viewport = $(table).closest(viewportSelector)[0] || $wrapper[0];
         var viewportRect = viewport.getBoundingClientRect();
         var left = Math.max(tableRect.left, wrapperRect.left, viewportRect.left);
         var right = Math.min(tableRect.right, wrapperRect.right, viewportRect.left + viewport.clientWidth);
@@ -67,7 +70,7 @@
             observer.observe($wrapper[0]);
             $wrapper.data('avideoLoadingObserver', observer);
         }
-        $(settings.nTable).closest('.dataTables_scrollBody, .table-responsive')
+        $(settings.nTable).closest(viewportSelector)
             .on('scroll.avideoLoading' + settings.sInstance, function () { positionLoading($wrapper); });
         return $wrapper;
     }
@@ -98,7 +101,7 @@
         if (observer) {
             observer.disconnect();
         }
-        $(settings.nTable).closest('.dataTables_scrollBody, .table-responsive').off('.avideoLoading' + settings.sInstance);
+        $(settings.nTable).closest(viewportSelector).off('.avideoLoading' + settings.sInstance);
         $(settings.nTableWrapper).removeClass('avideo-datatable avideo-datatable-busy')
             .removeData('avideoLoadingSettings avideoLoadingObserver')
             .children('.avideo-datatable-loading').remove();

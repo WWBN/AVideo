@@ -1,0 +1,14 @@
+[
+    {
+        "element": "#addCategoryBtn",
+        "intro": "Create a category. Use Meta Data for the name, parent category and order."
+    },
+    {
+        "element": "#grid_filter",
+        "intro": "Search the list or use Columns to choose which details to show."
+    },
+    {
+        "element": "#grid .avideo-table-actions",
+        "intro": "Edit a category or copy its Live Now URL. The feed links open in a new tab."
+    }
+]

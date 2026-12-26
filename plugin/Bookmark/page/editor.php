@@ -8,20 +8,18 @@ if (!User::isAdmin()) {
 $_page = new Page(array('Bookmarks'));
 $_page->loadBasicCSSAndJS();
 ?>
-<div class="container">
+<div class="container-fluid">
     <div class="panel panel-default">
-        <div class="panel-body">
-            <div class="row">
-                <div class="col-md-6">
-                    <?php
-                    include './editorForm.php';
-                    ?>
-                </div>
-                <div class="col-md-6">
-                    <?php
-                    include './editorTable.php';
-                    ?>
-                </div>
+        <div class="panel-heading content-page-header">
+            <h1 class="content-heading"><i class="fas fa-bookmark text-primary" aria-hidden="true"></i> <?php echo __('Bookmarks'); ?></h1>
+            <div class="content-toolbar">
+                <?php echo getTourHelpButton('plugin/Bookmark/page/editor.help.json'); ?>
+            </div>
+        </div>
+        <div class="panel-body content-editor">
+            <?php include __DIR__ . '/editorForm.php'; ?>
+            <div>
+                <?php include __DIR__ . '/editorTable.php'; ?>
             </div>
         </div>
     </div>

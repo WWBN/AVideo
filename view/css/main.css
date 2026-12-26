@@ -336,6 +336,201 @@ footer ul.list-inline li {
 /* End Comments */
 
 
+/* Content management components inherit the active Bootstrap theme. */
+.content-heading {
+    font-size: 23px;
+    margin: 0 0 3px;
+    padding: 0;
+    text-align: start;
+}
+
+.content-page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 16px;
+}
+
+.panel-heading.content-page-header {
+    justify-content: flex-start;
+    gap: 12px 24px;
+}
+
+.content-page-header p {
+    margin-bottom: 0;
+    text-align: start;
+}
+
+.content-page-header::before,
+.content-page-header::after,
+.content-tabs::before,
+.content-tabs::after,
+.content-editor::before,
+.content-editor::after {
+    content: none;
+}
+
+.content-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.content-toolbar > .pull-right,
+.content-toolbar > .btn-group,
+.content-toolbar > .btn {
+    float: none;
+    margin-left: 0;
+}
+
+/* Standard management views and plugin editors. */
+.content-page-header .content-heading {
+    display: flex;
+    align-items: center;
+    gap: .55em;
+    font-size: 21px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.content-heading > i {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 2em;
+    height: 2em;
+    border-radius: var(--avideo-button-radius);
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    font-size: .85em;
+}
+
+.content-page-header > .content-toolbar,
+.content-editor > * {
+    min-width: 0;
+}
+
+.content-toolbar > .btn,
+.modal-footer > .btn {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border-radius: var(--avideo-button-radius);
+}
+
+.content-toolbar > .btn:not(.btn-xs, .btn-sm, .btn-lg) {
+    min-height: 36px;
+    padding-inline: 14px;
+    font-weight: 600;
+}
+
+.content-toolbar > .btn > i,
+.content-toolbar > .btn > .fa {
+    margin-inline-end: .25em;
+}
+
+.content-toolbar > .btn:focus-visible,
+.content-tabs > li > a:focus-visible,
+.avideo-table-actions > .btn:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+}
+
+.content-editor {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: start;
+}
+
+.content-editor > div {
+    flex: 2 1 38em;
+}
+
+.content-editor > form {
+    flex: 1 1 24em;
+    padding: var(--avideo-panel-padding, 16px);
+    background: color-mix(in srgb, currentColor 3%, transparent);
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    border-radius: var(--avideo-card-radius);
+}
+
+.content-editor .content-toolbar,
+.content-form-actions {
+    justify-content: flex-end;
+    margin-top: 16px;
+}
+
+.content-reading {
+    max-width: 58em;
+    margin-inline: auto;
+    overflow-wrap: anywhere;
+}
+
+.content-reading blockquote {
+    margin-block: 1.25em;
+    padding: 1em 1.25em;
+    background: color-mix(in srgb, currentColor 4%, transparent);
+    border-radius: var(--avideo-button-radius);
+}
+
+.content-tabs.nav-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 16px;
+}
+
+.content-tabs.nav-tabs > li > a {
+    font-weight: 600;
+    border-radius: var(--avideo-button-radius) var(--avideo-button-radius) 0 0;
+    margin: 0;
+}
+
+.content-tabs.nav-tabs > .active > a {
+    box-shadow: inset 0 -3px currentColor;
+}
+
+.modal-dialog > .modal-content {
+    border-radius: var(--avideo-card-radius);
+}
+
+.modal-content > .modal-header {
+    border-radius: var(--avideo-card-radius) var(--avideo-card-radius) 0 0;
+}
+
+.modal-content > .modal-footer {
+    border-radius: 0 0 var(--avideo-card-radius) var(--avideo-card-radius);
+}
+
+.modal-content > .modal-header,
+.modal-content > .modal-footer {
+    padding: 14px 18px;
+    border-color: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.modal-header > .modal-title {
+    font-weight: 600;
+}
+
+:is(.modal-body, .panel-body) :is(.form-group, .form-compact) > .form-control:not(.input-group *) {
+    border-radius: var(--avideo-field-radius);
+}
+
+@media (max-width: 767px) {
+    .content-page-header > .content-toolbar {
+        width: 100%;
+    }
+    .content-page-header > .content-toolbar > .btn {
+        flex: 1 1 auto;
+    }
+    .modal-footer > .btn {
+        margin-block: 3px;
+    }
+}
+
 /* Tabs panel */
 .tabbable-panel {
     padding: 10px;
@@ -1032,16 +1227,19 @@ body.rtl #CloseButtonInVideo {
 }
 
 :root {
+    --avideo-field-radius: 9px;
     --avideo-button-radius: 12px;
     --avideo-card-radius: 16px;
 }
 
 /* Keep Layout's Flickity controls clear of the labels. */
+.panel-body.tabbable-line > .HorizontalFlickity,
 body:has(.galleryDiscovery, .flix-catalog) > .HorizontalFlickity {
     padding: 4px 46px;
     /* Flickity's 50px viewport plus this padding: the row keeps its height while the cells are hidden. */
     min-height: 58px;
 }
+.panel-body.tabbable-line > .HorizontalFlickity .flickity-viewport,
 body:has(.galleryDiscovery, .flix-catalog) > .HorizontalFlickity .flickity-viewport {
     mask-image: linear-gradient(90deg, transparent, black 8px, black calc(100% - 8px), transparent);
 }

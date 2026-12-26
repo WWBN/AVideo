@@ -16,28 +16,30 @@ foreach ($userGroups as $value) {
 }
 ?>
 
-<link href="<?php echo getURL('node_modules/flickity/dist/flickity.min.css'); ?>" rel="stylesheet" type="text/css" />
 <div class="container-fluid">
     <div class="panel panel-default">
-        <div class="panel-heading tabbable-line">
-            <div class="btn-group pull-right">
-                <button type="button" class="btn btn-default" id="addUserBtn">
-                    <i class="fa-solid fa-plus"></i></span> <?php echo __("New User"); ?>
-                </button>
-                <a href="<?php echo $global['webSiteRootURL']; ?>usersGroups" class="btn btn-warning">
+        <div class="panel-heading content-page-header">
+            <h1 class="content-heading"><i class="fas fa-user text-primary" aria-hidden="true"></i> <?php echo __('Users'); ?></h1>
+            <div class="content-toolbar">
+                <span class="text-muted" data-toggle="tooltip" title="<?php echo __('Online users'); ?>">
+                    <i class="fas fa-users" aria-hidden="true"></i> <span class="total_users_online">0</span>
+                </span>
+                <a href="<?php echo $global['webSiteRootURL']; ?>usersGroups" class="btn btn-default">
                     <span class="fa fa-users"></span> <?php echo __("User Groups"); ?>
                 </a>
-                <a href="<?php echo $global['webSiteRootURL']; ?>mvideos" class="btn btn-success">
+                <a href="<?php echo $global['webSiteRootURL']; ?>mvideos" class="btn btn-default">
                     <span class="fa fa-film"></span> <?php echo __("Videos"); ?>
                 </a>
-                <a href="<?php echo $global['webSiteRootURL']; ?>objects/getAllEmails.csv.php" class="btn btn-primary">
+                <a href="<?php echo $global['webSiteRootURL']; ?>objects/getAllEmails.csv.php" class="btn btn-default">
                     <i class="fas fa-file-csv"></i> <?php echo __("CSV File"); ?>
                 </a>
-                <div class="btn btn-primary" data-toggle="tooltip" title="<?php echo __('Online users'); ?>">
-                    <i class="fas fa-users"></i> <span class="total_users_online">0</span>
-                </div>
+                <?php echo getTourHelpButton('view/managerUsers.help.json'); ?>
+                <button type="button" class="btn btn-primary" id="addUserBtn">
+                    <i class="fas fa-plus" aria-hidden="true"></i> <?php echo __("New User"); ?>
+                </button>
             </div>
-            <div class="clearfix"></div>
+        </div>
+        <div class="panel-body tabbable-line" id="userListTabs">
             <?php
             $_REQUEST['rowCount'] = $_rowCount;
             $_REQUEST['current'] = $current;
@@ -45,7 +47,7 @@ foreach ($userGroups as $value) {
             foreach ($users_tabs as $value) {
                 $safeTitle = htmlspecialchars(__($value['title']), ENT_QUOTES, 'UTF-8');
                 $label = "<i class=\"{$value['icon']}\"></i> " . $safeTitle;
-                $items[] = array('href' => "#{$value['selector']}Tab", 'tooltip' => $safeTitle, 'onclick' => "startUserGrid('#{$value['selector']}', '{$value['queryString']}', " . intval($value['userGroupID']) . ");", 'label' => $label);
+                $items[] = array('href' => "#{$value['selector']}Tab", 'tooltip' => $safeTitle, 'isActive' => !empty($value['active']), 'onclick' => "startUserGrid('#{$value['selector']}', '{$value['queryString']}', " . intval($value['userGroupID']) . ");", 'label' => $label);
             }
             generateHorizontalFlickity($items);
             ?>
@@ -60,14 +62,14 @@ foreach ($userGroups as $value) {
                         <?php
                         if (!empty($value['userGroupID'])) {
                         ?>
-                            <div class="btn-group pull-left" id="filterButtonsUG<?php echo $value['userGroupID']; ?>">
+                            <div class="content-toolbar" id="filterButtonsUG<?php echo $value['userGroupID']; ?>">
                                 <div class="btn-group ">
                                     <button type="button" class="btn btn-default dropdown-toggle" data-toggle="dropdown">
                                         <span class="activeFilter"><?php echo __('All'); ?></span> <span class="caret"></span></button>
                                     <ul class="dropdown-menu" role="menu">
                                         <li><a href="#" id="filter<?php echo $value['userGroupID']; ?>_" onclick="userGroupFilter(<?php echo $value['userGroupID']; ?>, '');return false;"><?php echo __('All'); ?></a></li>
                                         <li><a href="#" id="filter<?php echo $value['userGroupID']; ?>_dynamic" onclick="userGroupFilter(<?php echo $value['userGroupID']; ?>, 'dynamic');return false;"><i class="fas fa-link"></i> <?php echo __('Dynamic User groups'); ?> (<?php echo __('Added by a plugin, PPV or Subscription'); ?>)</a></li>
-                                        <li><a href="#" id="filter<?php echo $value['userGroupID']; ?>_permanent" onclick="userGroupFilter(<?php echo $value['userGroupID']; ?>, 'permanent');return false;;"><i class="fas fa-lock"></i> <?php echo __('Permanent User groups'); ?></a></li>
+                                        <li><a href="#" id="filter<?php echo $value['userGroupID']; ?>_permanent" onclick="userGroupFilter(<?php echo $value['userGroupID']; ?>, 'permanent');return false;"><i class="fas fa-lock"></i> <?php echo __('Permanent User groups'); ?></a></li>
                                     </ul>
                                 </div>
                             </div>
@@ -85,7 +87,7 @@ foreach ($userGroups as $value) {
                                     <th data-column-id="created"><?php echo __("Created"); ?></th>
                                     <th data-column-id="modified"><?php echo __("Modified"); ?></th>
                                     <th data-column-id="tags" data-formatter="tags" data-sortable="false"><?php echo __("Tags"); ?></th>
-                                    <th data-column-id="commands" data-formatter="commands" data-sortable="false" data-width="200px"></th>
+                                    <th data-column-id="commands" data-formatter="commands" data-sortable="false" data-width="200px"><?php echo __("Actions"); ?></th>
                                 </tr>
                             </thead>
                         </table>
@@ -350,8 +352,6 @@ foreach ($userGroups as $value) {
         </div><!-- /.modal-dialog -->
     </div><!-- /.modal -->
 </div>
-<script src="<?php echo getURL('node_modules/flickity/dist/flickity.pkgd.min.js'); ?>" type="text/javascript"></script>
-<script src="<?php echo getURL('node_modules/flickity-bg-lazyload/bg-lazyload.js'); ?>" type="text/javascript"></script>
 
 <script>
     const IAMAdmin = <?php echo User::isAdmin() ? "true" : "false"; ?>;
@@ -364,6 +364,10 @@ foreach ($userGroups as $value) {
 
     $(document).ready(function() {
 
+        $('#userListTabs').on('shown.bs.tab', 'a[data-toggle="tab"]', function () {
+            $('#userListTabs .btn-primary').removeClass('btn-primary').addClass('btn-default');
+            $(this).removeClass('btn-default').addClass('btn-primary');
+        });
         startUserGrid("#<?php echo $users_tabs[0]['selector']; ?>", "<?php echo $users_tabs[0]['queryString']; ?>", <?php echo intval($users_tabs[0]['userGroupID']); ?>);
         $('#addUserBtn').click(function(evt) {
             $('#inputUserId').val('');
@@ -381,7 +385,7 @@ foreach ($userGroups as $value) {
             $('#canUpload').prop('checked', false);
             $('#canViewChart').prop('checked', false);
             $('#canCreateMeet').prop('checked', false);
-            $('.userGroups').prop('checked', false);
+            resetUserGroupSelection();
             $('#status').prop('checked', true);
             $('#isEmailVerified').prop('checked', false);
             <?php
@@ -457,24 +461,20 @@ foreach ($userGroups as $value) {
         });
     });
 
-    var userGroupShowOnly = '';
-    var userGroupQueryString = '';
-
-    function userGroupFilter(user_groups_id, value) {
-        console.log('Filter usergroup', user_groups_id, value);
-        userGroupShowOnly = value;
-        $('#userGroupTab' + user_groups_id + ' .activeFilter').html($('#filter' + user_groups_id + '_' + value).html());
-        $('.tooltip').tooltip('hide');
-        var selector = '#userGroupGrid' + user_groups_id;
-        if ($.fn.DataTable.isDataTable(selector)) {
-            $(selector).DataTable().ajax.reload(null, false);
-        }
+    function resetUserGroupSelection() {
+        $('#updateUserForm .userGroups').prop('checked', false).prop('disabled', false);
+        $('#updateUserForm .usergroupsLi').removeClass('dynamic');
     }
 
-    function getUserGridURL() {
-        var url = webSiteRootURL + "objects/users.json.php" + userGroupQueryString;
-        url = addGetParam(url, 'userGroupShowOnly', userGroupShowOnly);
-        return url;
+    function userGroupFilter(user_groups_id, value) {
+        var selector = '#userGroupGrid' + user_groups_id;
+        $(selector).data('groupFilter', value);
+        var label = $('#filter' + user_groups_id + '_' + value).text().split(' (')[0].trim();
+        $('#filterButtonsUG' + user_groups_id + ' .activeFilter').text(label);
+        $('.tooltip').tooltip('hide');
+        if ($.fn.DataTable.isDataTable(selector)) {
+            $(selector).DataTable().ajax.reload();
+        }
     }
 
     var userManagerFormatters = {
@@ -487,8 +487,8 @@ foreach ($userGroups as $value) {
             var infoBtn = '<button type="button" class="btn btn-xs btn-default command-info" data-row-id="' + row.id + '" data-toggle="tooltip" data-placement="left" title="<?php echo __('Info'); ?>"><i class="fas fa-info-circle"></i></button>'
             var liveNowBtn = '<button type="button" class="btn btn-default btn-xs command-copy-livenow" data-row-id="' + row.id + '" data-toggle="tooltip" title="<?php echo __("Copy Live Now URL"); ?>"><i class="fa-regular fa-copy"></i></button>';
 
-            var pluginsButtons = '<br><?php echo AVideoPlugin::getUsersManagerListButton(); ?>';
-            return editBtn + infoBtn + liveNowBtn + pluginsButtons;
+            var pluginsButtons = '<?php echo AVideoPlugin::getUsersManagerListButton(); ?>';
+            return '<div class="avideo-table-actions">' + editBtn + infoBtn + liveNowBtn + '</div>' + pluginsButtons;
         },
         "tags": function(row) {
             var tags = '';
@@ -510,10 +510,6 @@ foreach ($userGroups as $value) {
     };
 
     function startUserGrid(selector, queryString, user_groups_id) {
-        userGroupQueryString = queryString;
-        if (user_groups_id) {
-            userGroupFilter(user_groups_id, '');
-        }
         if ($.fn.DataTable.isDataTable(selector)) {
             console.log(selector, 'already loaded');
             return false;
@@ -538,7 +534,12 @@ foreach ($userGroups as $value) {
                 { data: 'tags', orderable: false, render: function(data, type, row) { return type === 'display' ? userManagerFormatters.tags(row) : data; } },
                 { data: null, orderable: false, width: '200px', render: function(data, type, row) { return userManagerFormatters.commands(row); } }
             ],
-            ajax: avideoDataTableAjax({ url: getUserGridURL })
+            ajax: avideoDataTableAjax({
+                url: webSiteRootURL + 'objects/users.json.php' + queryString,
+                extraParams: function() {
+                    return { userGroupShowOnly: user_groups_id ? $(selector).data('groupFilter') || '' : '' };
+                }
+            })
         });
 
         var grid = $(selector);
@@ -554,9 +555,7 @@ foreach ($userGroups as $value) {
             $('#inputPhone').val(row.phone);
             $('#inputBirth').val(row.birth_date);
             $('#inputAnalyticsCode').val(row.analyticsCode);
-            $('.userGroups').prop('checked', false);
-            $('.usergroupsLi').removeClass('dynamic');
-            $('.usergroupsLi input').removeAttr('disabled');
+            resetUserGroupSelection();
             $('#is_company').val(row.is_company);
 
             for (var index in row.groups) {

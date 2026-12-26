@@ -1,89 +1,71 @@
 <form id="bookmarkForm">
     <input type="hidden" id="inputId" name="id" >
-    <input id="videos_id" name="videos_id" type="hidden">
+    <label for="videoAutocompletevideos_id"><?php echo __("Video"); ?></label>
     <div class="row">
         <?php
-        $autoComplete = Layout::getVideoAutocomplete(0, 'videoAutocomplete');
+        Layout::getVideoAutocomplete(0, 'videos_id');
         ?>
     </div>
     <div class="form-group">
-        <label for="inputBookmark">Bookmark</label>
+        <label for="inputBookmark"><?php echo __("Bookmark"); ?></label>
         <input id="inputBookmark" placeholder="<?php echo __("Bookmark"); ?>" class="form-control" name='name'>
     </div>
     <div class="form-group">
-        <label for="inputTime">Time in Sec.</label>
-        <input type="number" step="1" class="form-control" id="inputTime" name="timeInSeconds" placeholder="Bookmark Time" >
+        <label for="inputTime"><?php echo __("Time"); ?> (<?php echo __("Seconds"); ?>)</label>
+        <input type="number" step="1" class="form-control" id="inputTime" name="timeInSeconds" placeholder="0" >
     </div>
-    <hr>
-    <div class="col-md-4">
-        <button class="btn btn-primary btn-block" onclick="clearBookmarkForm();return false;"><i class="fa fa-file"></i> Clear</button>
+    <div class="content-toolbar">
+        <button type="reset" class="btn btn-default"><i class="fas fa-eraser" aria-hidden="true"></i> <?php echo __("Clear"); ?></button>
+        <button type="submit" class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i> <?php echo __("Save"); ?></button>
+        <button type="submit" class="btn btn-default" value="copy"><i class="fas fa-copy" aria-hidden="true"></i> <?php echo __("Save as"); ?></button>
     </div>
-    <div class="col-md-4">
-        <button type="submit" class="btn btn-success btn-block"><i class="fa fa-save"></i> Save</button>
-    </div>
-    <div class="col-md-4">
-        <button type="submit" class="btn btn-success btn-block" onclick="$('#inputId').val('');"><i class="fa fa-save"></i> Save as</button>
-    </div>
-
 </form>
 <script>
     var bookmarkTable;
     $(document).ready(function () {
-
-        $('#bookmarkForm').submit(function (evt) {
+        var placeholder = $('#videoAutocomplete-imgvideos_id').attr('src');
+        $('#videoAutocompletevideos_id').autocomplete('option', 'focus', function () {
+            return false;
+        }).on('input', function () {
+            $('#videos_id').val(0);
+            $('#videoAutocomplete-imgvideos_id').attr('src', placeholder);
+        });
+        $('#bookmarkForm').on('reset', function () {
+            $('#inputId').val('');
+            resetvideoAutocompletevideos_id();
+        }).on('submit', function (evt) {
             evt.preventDefault();
+            if (!(Number($('#videos_id').val()) > 0)) {
+                avideoToastError(__('Select a video'));
+                $('#videoAutocompletevideos_id').trigger('focus');
+                return;
+            }
+            var data = $(this).serializeArray();
+            if (evt.originalEvent?.submitter?.value === 'copy') {
+                data = data.filter(function (field) { return field.name !== 'id'; });
+            }
             modal.showPleaseWait();
             $.ajax({
-                url: webSiteRootURL+'plugin/Bookmark/page/bookmarkSave.json.php',
-                data: $('#bookmarkForm').serializeArray(),
+                url: webSiteRootURL + 'plugin/Bookmark/page/bookmarkSave.json.php',
+                data: data,
+                dataType: 'json',
                 type: 'post',
                 success: function (response) {
-                    modal.hidePleaseWait();
-                    if (!response.error) {
-                        avideoAlert("<?php echo __("Congratulations!"); ?>", "<?php echo __("Your plan has been saved!"); ?>", "success");
-                    } else {
-                        avideoAlert("<?php echo __("Your plan could not be saved!"); ?>", response.error, "error");
+                    if (response.error) {
+                        avideoAlertError(response.msg || __('Request failed'));
+                        return;
                     }
-                    bookmarkTable.ajax.reload();
+                    avideoToastSuccess(__('Saved'));
+                    bookmarkTable.ajax.reload(null, false);
                     clearBookmarkForm();
-                }
+                },
+                error: function () { avideoToastError(__('Request failed. Please check your connection.')); },
+                complete: function () { modal.hidePleaseWait(); }
             });
-            return false;
         });
-
-        $("#inputVideo").autocomplete({
-            minLength: 0,
-            source: function (req, res) {
-                $.ajax({
-                    url: webSiteRootURL+'videos.json',
-                    type: "POST",
-                    data: {
-                        searchPhrase: req.term,
-                        current: 1,
-                        rowCount: 10
-                    },
-                    success: function (data) {
-                        res(data.rows);
-                    }
-                });
-            },
-            focus: function (event, ui) {
-                $("#inputVideo").val(ui.item.title);
-                return false;
-            },
-            select: function (event, ui) {
-                $("#inputVideo").val(ui.item.title);
-                $("#inputVideo-poster").attr("src", ui.item.videosURL.jpg_thumbsV2.url);
-                $('#videos_id').val(ui.item.id);
-                return false;
-            }
-        }).autocomplete("instance")._renderItem = function (ul, item) {
-            return $("<li>").append("<div>" + item.title + "<br><?php echo __("Uploaded By"); ?>: " + item.user + "</div>").appendTo(ul);
-        };
     });
 
     function clearBookmarkForm() {
         $('#bookmarkForm')[0].reset();
-        $('#inputVideo-poster').attr('src','<?php echo ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHolders::$RETURN_URL); ?>');
     }
 </script>

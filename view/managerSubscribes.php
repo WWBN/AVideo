@@ -15,21 +15,26 @@ $_page->loadBasicCSSAndJS();
 
 <div class="container-fluid">
     <div class="panel panel-default">
-        <div class="panel-heading">
-            <?php echo __("Subscribes"); ?>
+        <div class="panel-heading content-page-header">
+            <h1 class="content-heading"><i class="fas fa-envelope text-primary" aria-hidden="true"></i> <?php echo __('Notify Subscribers'); ?></h1>
         </div>
         <div class="panel-body">
-            <textarea id="emailMessage" placeholder="<?php echo __("Enter text"); ?> ..." style="width: 100%;"></textarea>
+            <textarea id="emailMessage" placeholder="<?php echo __("Enter text"); ?> ..." class="form-control" aria-label="<?php echo __("Notify Subscribers"); ?>"></textarea>
             <?php
             echo getTinyMCE("emailMessage");
             ?>
+            <div class="content-toolbar content-form-actions">
+                <button type="button" class="btn btn-primary" id="sendSubscribeBtn">
+                    <i class="fas fa-envelope-square" aria-hidden="true"></i> <?php echo __("Notify Subscribers"); ?>
+                </button>
+            </div>
         </div>
-        <div class="panel-heading">
-            <button type="button" class="btn btn-success btn-lg btn-block" id="sendSubscribeBtn">
-                <i class="fas fa-envelope-square"></i> <?php echo __("Notify Subscribers"); ?>
-            </button>
+    </div>
+    <div class="panel panel-default">
+        <div class="panel-heading content-page-header">
+            <h2 class="content-heading"><i class="fas fa-users text-primary" aria-hidden="true"></i> <?php echo __('My Subscribers'); ?></h2>
         </div>
-        <div class="panel-footer" id="subscribesGridContainer">
+        <div class="panel-body" id="subscribesGridContainer">
             <table id="grid" class="table table-condensed table-hover table-striped">
                 <thead>
                     <tr>
@@ -85,6 +90,9 @@ $_page->loadBasicCSSAndJS();
             },
             success: function(response) {
                 avideoResponse(response);
+            },
+            error: function() { avideoToastError(__('Request failed. Please check your connection.')); },
+            complete: function() {
                 modal.hidePleaseWait();
             }
         });

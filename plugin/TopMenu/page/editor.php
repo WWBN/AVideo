@@ -31,13 +31,19 @@ $_page->loadBasicCSSAndJS();
         height: 30px;
     }
 </style>
-<div class="container">
+<div class="container-fluid">
     <div class="panel panel-default">
+        <div class="panel-heading content-page-header">
+            <h1 class="content-heading"><i class="fas fa-bars text-primary" aria-hidden="true"></i> <?php echo __('Top Menu'); ?></h1>
+            <div class="content-toolbar">
+                <?php echo getTourHelpButton('plugin/TopMenu/page/editor.help.json'); ?>
+            </div>
+        </div>
         <div class="panel-body">
 
-            <ul class="nav nav-tabs">
+            <ul class="nav nav-tabs content-tabs">
                 <li class="active"><a data-toggle="tab" href="#menu">Menu</a></li>
-                <li class="disabled" id="menuItemsTab"><a data-toggle="tab" href="#menuItems" id="menuItemsTabButton">Menu Items</a></li>
+                <li class="disabled" id="menuItemsTab"><a data-toggle="tab" href="#menuItems" id="menuItemsTabButton" aria-disabled="true">Menu Items</a></li>
             </ul>
             <div class="tab-content">
                 <div id="menu" class="tab-pane fade in active">
@@ -46,9 +52,9 @@ $_page->loadBasicCSSAndJS();
                             <div class="panel panel-default">
                                 <div class="panel-heading">Menu Form</div>
                                 <div class="panel-body">
-                                    <div>
+                                    <div class="content-toolbar">
                                         <button class="btn btn-default" id="btnNewMenu"><i class="fa fa-plus"></i> New Menu</button>
-                                        <button class="btn btn-success" id="btnSaveMenu"><i class="fa fa-save"></i> Save Menu</button>
+                                        <button class="btn btn-primary" id="btnSaveMenu"><i class="fa fa-save"></i> Save Menu</button>
                                         <button class="btn btn-primary showWhenHaveId" id="btnEditMenuItens" style="display: none;"><i class="fa fa-edit"></i> Edit Menu Items</button>
                                         <button class="btn btn-danger showWhenHaveId" id="btnDeleteMenu" style="display: none;"><i class="fa fa-times"></i> Delete Menu</button>
                                     </div>
@@ -141,9 +147,9 @@ $_page->loadBasicCSSAndJS();
                             <div class="panel panel-default">
                                 <div class="panel-heading">Menu Item Form</div>
                                 <div class="panel-body">
-                                    <div>
-                                        <button class="btn btn-primary" id="btnNewMenuItem"><i class="fa fa-plus"></i> New Menu Item</button>
-                                        <button class="btn btn-success" id="btnSaveMenuItem"><i class="fa fa-save"></i> Save Menu Item</button>
+                                    <div class="content-toolbar">
+                                        <button class="btn btn-default" id="btnNewMenuItem"><i class="fa fa-plus"></i> New Menu Item</button>
+                                        <button class="btn btn-primary" id="btnSaveMenuItem"><i class="fa fa-save"></i> Save Menu Item</button>
                                     </div>
                                     <hr>
 
@@ -269,6 +275,7 @@ $_page->loadBasicCSSAndJS();
 
     function checkIfHasId() {
         menuId = $('#menuId').val();
+        $('#menuItemsTabButton').attr('aria-disabled', !menuId ? 'true' : 'false');
         if (!menuId) {
             $('#menuItemsTab').addClass('disabled');
             $('.showWhenHaveId').fadeOut();
@@ -457,6 +464,7 @@ $_page->loadBasicCSSAndJS();
         $('#pageType').trigger('change');
 
         var table = $('#topMenuGrid').DataTable({
+            dom: window.avideoTableLayout || 'lfrtip',
             "ajax": webSiteRootURL + "plugin/TopMenu/menus.json.php",
             "columns": [{
                     "data": "menuName"
@@ -475,6 +483,12 @@ $_page->loadBasicCSSAndJS();
 
         });
 
+        $('#menuItemsTabButton').on('show.bs.tab', function(event) {
+            if (!$('#menuId').val()) {
+                event.preventDefault();
+            }
+        });
+
         $('#btnNewMenu').click(function() {
             clearMenuForm();
         });
@@ -484,7 +498,9 @@ $_page->loadBasicCSSAndJS();
 
         $('#topMenuGrid tbody').on('click', 'tr', function() {
             var data = table.row(this).data();
-            console.log(data);
+            if (!data) {
+                return;
+            }
             $('#menuId').val(data.id);
             $('#menuName').val(data.menuName);
             $('#categories_id').val(data.categories_id);

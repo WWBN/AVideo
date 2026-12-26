@@ -19,24 +19,22 @@ $page = new Page('About', 'about');
             }
             if (empty($custom)) {
             ?>
-                <h1><?php echo __("I would humbly like to thank God for giving me the necessary knowledge, motivation, resources and idea to be able to execute this project. Without God's permission this would never be possible."); ?></h1>
-                <blockquote class="blockquote">
-                    <h1><?php echo __("For of Him, and through Him, and to Him, are all things: to whom be glory for ever. Amen."); ?></h1>
-                    <footer class="blockquote-footer"><?php echo __("Apostle Paul in"); ?> <cite title="Source Title"><?php echo __("Romans 11:36"); ?></cite></footer>
-                </blockquote>
-                <div class="clearfix"></div>
-                <span class="label label-success"><?php printf(__("You are running AVideo version %s!"), $config->getVersion()); ?></span>
-
-                <span class="label label-success">
-                    <?php printf(__("You can upload max of %s!"), get_max_file_size()); ?>
-                </span>
-                <span class="label label-success">
-                    <?php printf(__("You have %s minutes of videos!"), number_format(getSecondsTotalVideosLength() / 6, 2)); ?>
-                </span>
-                <div class="clearfix"></div>
-                <span class="label label-info">
-                    <?php echo __("You are using"); ?>: <?php echo getUserAgentInfo(); ?> (<?php echo isMobile() ? __("Mobile") : __("PC"); ?>)
-                </span>
+                <div class="content-reading">
+                    <div class="content-page-header">
+                        <h1 class="content-heading"><i class="fas fa-circle-info text-primary" aria-hidden="true"></i> <?php echo __('About'); ?></h1>
+                    </div>
+                    <p class="lead"><?php echo __("I would humbly like to thank God for giving me the necessary knowledge, motivation, resources and idea to be able to execute this project. Without God's permission this would never be possible."); ?></p>
+                    <blockquote class="blockquote">
+                        <p><?php echo __("For of Him, and through Him, and to Him, are all things: to whom be glory for ever. Amen."); ?></p>
+                        <footer class="blockquote-footer"><?php echo __("Apostle Paul in"); ?> <cite title="Source Title"><?php echo __("Romans 11:36"); ?></cite></footer>
+                    </blockquote>
+                    <ul class="list-group">
+                        <li class="list-group-item"><i class="fas fa-code-branch fa-fw text-primary" aria-hidden="true"></i> <?php printf(__("You are running AVideo version %s!"), $config->getVersion()); ?></li>
+                        <li class="list-group-item"><i class="fas fa-upload fa-fw text-primary" aria-hidden="true"></i> <?php printf(__("You can upload max of %s!"), get_max_file_size()); ?></li>
+                        <li class="list-group-item"><i class="fas fa-clock fa-fw text-primary" aria-hidden="true"></i> <?php printf(__("You have %s minutes of videos!"), number_format(getMinutesTotalVideosLength())); ?></li>
+                        <li class="list-group-item"><i class="fas fa-desktop fa-fw text-primary" aria-hidden="true"></i> <?php echo __("You are using"); ?>: <?php echo getUserAgentInfo(); ?></li>
+                    </ul>
+                </div>
             <?php
             } else {
                 echo $custom;

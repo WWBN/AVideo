@@ -66,7 +66,7 @@
             buttons.push({ extend: 'colvis', text: translate('Columns') });
         }
         if (buttons.length) {
-            opts.dom = opts.dom || 'Blfrtip';
+            opts.dom = opts.dom || (opts.scrollX || opts.scrollY ? 'lfrtip' : window.avideoTableLayout || 'lfrtip');
             if (opts.dom.indexOf('B') === -1) {
                 opts.dom = 'B' + opts.dom;
             }

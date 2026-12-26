@@ -6,17 +6,18 @@ if (!isset($global['systemRootPath'])) {
 
 $_page = new Page(array('Help'));
 ?>
-<div class="container">
-    <div class="panel panel-default">
-        <div class="panel-body">
-            <h1><?php echo __("User-manual of");
+<div class="container-fluid">
+    <div class="panel panel-default content-reading">
+        <div class="panel-heading content-page-header">
+            <h1 class="content-heading"><i class="fas fa-book-open text-primary" aria-hidden="true"></i> <span><?php echo __("User-manual of");
                 echo " ";
-                echo $config->getWebSiteTitle(); ?></h1>
-            <p><?php echo AVideoPlugin::getHelpToc(); ?>
+                echo $config->getWebSiteTitle(); ?></span></h1>
+        </div>
+        <div class="panel-body">
+            <?php echo AVideoPlugin::getHelpToc(); ?>
             <ul>
                 <li><a href="#Videoshelp"><?php echo __('Videos'); ?></a></li>
             </ul>
-            </p>
             <p><?php echo __('Here you can find help, how this platform works.'); ?></p>
             <?php if (User::isAdmin()) { ?>
                 <h2><?php echo __('Admin\'s manual'); ?></h2>

@@ -1,0 +1,14 @@
+[
+    {
+        "element": "#addUserBtn",
+        "intro": "Create a user and choose their groups and settings."
+    },
+    {
+        "element": "#userListTabs",
+        "intro": "Switch between account statuses or groups. Each list has its own search."
+    },
+    {
+        "element": "#grid_filter",
+        "intro": "Search the active users. Use Columns to hide details you do not need."
+    }
+]

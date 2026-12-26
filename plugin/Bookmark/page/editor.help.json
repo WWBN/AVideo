@@ -1,0 +1,14 @@
+[
+    {
+        "element": "#bookmarkForm",
+        "intro": "Select a video from the suggestions. Enter the bookmark name and its time in seconds."
+    },
+    {
+        "element": "#bookmarkForm .content-toolbar",
+        "intro": "Save updates the selected bookmark. Save as creates a copy. Clear starts a new bookmark."
+    },
+    {
+        "element": "#bookmarkTable",
+        "intro": "Search the list and choose Edit to load a bookmark into the form."
+    }
+]

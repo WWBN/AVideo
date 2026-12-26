@@ -1,17 +1,18 @@
 <div class="container-fluid">
     <div class="panel panel-default">
-        <div class="panel-heading">
-            <div class="btn-group">
-                <button type="button" class="btn btn-default" id="addUserGroupsBtn">
-                    <i class="fa-solid fa-plus"></i></span> <?php echo __("New User Groups"); ?>
-                </button>
-                <a href="<?php echo $global['webSiteRootURL']; ?>mvideos" class="btn btn-success">
+        <div class="panel-heading content-page-header">
+            <h1 class="content-heading"><i class="fas fa-users text-primary" aria-hidden="true"></i> <?php echo __('User Groups'); ?></h1>
+            <div class="content-toolbar">
+                <a href="<?php echo $global['webSiteRootURL']; ?>mvideos" class="btn btn-default">
                     <span class="fa fa-film" aria-hidden="true"></span> <?php echo __("Videos"); ?>
                 </a>
-                <a href="<?php echo $global['webSiteRootURL']; ?>users" class="btn btn-primary">
+                <a href="<?php echo $global['webSiteRootURL']; ?>users" class="btn btn-default">
                     <span class="fa fa-user" aria-hidden="true"></span> <?php echo __("Users"); ?>
                 </a>
-                <a href="#" class="btn btn-info pull-right" data-toggle="popover" title="<?php echo __("What is User Groups"); ?>" data-placement="bottom" data-content="<?php echo __("This is where you can create groups and associate them with your videos and users. This will make your videos private. Only users who are in the same group as the videos can view them"); ?>"><span class="fa fa-question-circle" aria-hidden="true"></span> <?php echo __("What is User Groups"); ?></a>
+                <button type="button" class="btn btn-default" data-toggle="popover" title="<?php echo __("What is User Groups"); ?>" data-placement="bottom" data-content="<?php echo __("This is where you can create groups and associate them with your videos and users. This will make your videos private. Only users who are in the same group as the videos can view them"); ?>"><span class="fa fa-question-circle" aria-hidden="true"></span> <?php echo __("What is User Groups"); ?></button>
+                <button type="button" class="btn btn-primary" id="addUserGroupsBtn">
+                    <i class="fas fa-plus" aria-hidden="true"></i> <?php echo __("New User Groups"); ?>
+                </button>
             </div>
         </div>
         <div class="panel-body">
@@ -21,7 +22,7 @@
                         <th data-column-id="group_name" data-order="asc"><?php echo __("Name"); ?></th>
                         <th data-column-id="created" data-width="150px"><?php echo __("Created"); ?></th>
                         <th data-column-id="modified" data-width="150px"><?php echo __("Modified"); ?></th>
-                        <th data-column-id="commands" data-formatter="commands" data-sortable="false" data-width="100px"></th>
+                        <th data-column-id="commands" data-formatter="commands" data-sortable="false" data-width="100px"><?php echo __("Actions"); ?></th>
                     </tr>
                 </thead>
             </table>
@@ -38,7 +39,7 @@
                 <div class="modal-body">
                     <form class="form-compact" id="updateUserGroupsForm" onsubmit="">
                         <input type="hidden" id="inputUserGroupsId" name="id">
-                        <label for="inputName" class="sr-only"><?php echo __("Name"); ?></label>
+                        <label for="inputName"><?php echo __("Name"); ?></label>
                         <input type="text" id="inputName" name="group_name" class="form-control" placeholder="<?php echo __("Name"); ?>" required autofocus>
 
                         <?php
@@ -127,9 +128,9 @@
         var userGroupsFormatters = {
             "commands": function(row) {
                 var editBtn = '<button type="button" class="btn btn-xs btn-default command-edit" data-row-id="' + row.id + '" data-toggle="tooltip" data-placement="left" title="' + __('Edit') + '"><i class="fa-solid fa-pen-to-square"></i></button>'
-                var deleteBtn = '<button type="button" class="btn btn-default btn-xs command-delete"  data-row-id="' + row.id + '  data-toggle="tooltip" data-placement="left" title="' + __('Delete') + '"><i class="fa fa-trash"></i></button>';
+                var deleteBtn = '<button type="button" class="btn btn-default btn-xs command-delete" data-row-id="' + row.id + '" data-toggle="tooltip" data-placement="left" title="' + __('Delete') + '"><i class="fa fa-trash"></i></button>';
                 var channelsBtn = '<button type="button" class="btn btn-xs btn-default command-channels" data-row-id="' + row.id + '" data-toggle="tooltip" data-placement="left" title="' + __('View Channels') + '"><i class="fa fa-tv"></i></button>';
-                return editBtn + deleteBtn + channelsBtn;
+                return '<div class="avideo-table-actions">' + editBtn + channelsBtn + deleteBtn + '</div>';
             }
         };
 

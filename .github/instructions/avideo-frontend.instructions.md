@@ -235,6 +235,8 @@ Any CSS/JS change to shared components (navbar, video card/thumbnail, category r
 
 ## Reusable CSS/JS Classes (Required)
 
+For core and plugin management pages, reuse the shared components in `view/css/main.css` and `view/css/avideoDataTable.css` wherever applicable. Use `content-page-header` with `content-heading` and `content-toolbar`, `content-editor` for a form beside a list, `content-tabs` for Bootstrap tabs and `avideo-table-actions` for row commands. Use `avideoDataTable` with `avideoControls` for standard grids or `dom: window.avideoTableLayout` for native DataTables without custom layouts or native scrolling. Extend the shared pattern before adding a local variant.
+
 Before adding a new class, ID, or inline style, search for an existing equivalent and reuse it:
 
 - Grep the relevant CSS files (`view/css/main.css`, the plugin's own CSS, or the nearest existing view) and `view/js/script.js` for an existing class/selector that already does what you need.
