@@ -288,7 +288,7 @@ class LiveLinksTable extends ObjectYPT {
             return array();
         }
         $sql = "SELECT g.* FROM  livelinks_has_users_groups ll LEFT JOIN users_groups g ON users_groups_id = g.id WHERE livelinks_id = ? ";
-        $sql .= self::getSqlFromPost();
+        // No getSqlFromPost(): the search or page number of the request would hide the groups, and no groups means public.
         $res = sqlDAL::readSql($sql, 'i', array($livelinks_id));
         $fullData = sqlDAL::fetchAllAssoc($res);
         sqlDAL::close($res);
