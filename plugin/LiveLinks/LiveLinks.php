@@ -54,7 +54,7 @@ class LiveLinks extends PluginAbstract {
     }
 
     public function getPluginVersion() {
-        return "4.4";
+        return "4.5";
     }
 
     public function canAddLinks() {

@@ -40,9 +40,9 @@ class LiveLinksTable extends ObjectYPT {
         $id = parent::save();
         if ($id && class_exists('Live')) {
             $this->clearLiveLinkStats();
-            if ($this->status === self::STATUS_ACTIVE) {
+            if ((string) $this->status === self::STATUS_ACTIVE) {
                 Live::notifySocketStats();
-            } elseif ($this->status === self::STATUS_INACTIVE && ($previous['status'] ?? null) === self::STATUS_ACTIVE) {
+            } elseif ((string) ($previous['status'] ?? '') === self::STATUS_ACTIVE) {
                 LiveLinks::notifySocketToRemoveLiveLinks($id);
             }
         }
@@ -52,10 +52,28 @@ class LiveLinksTable extends ObjectYPT {
     private function clearLiveLinkStats() {
         // The plugin list is cached separately within this request.
         unset($GLOBALS['_getLiveApplicationArrayPlugin']);
-        deleteStatsNotifications();
+        try {
+            deleteStatsNotifications();
+        } catch (\Throwable $th) {
+            _error_log('LiveLinks: failed to clear live stats', AVideoLog::$WARNING);
+        }
         // The cached home page files embed the live list too. Not deleteStatsNotifications(true): its
         // clearCache() also runs Live::checkAllFromStats() against unrelated streams.
-        rrmdir(ObjectYPT::getTmpCacheDir() . 'firstPage' . DIRECTORY_SEPARATOR);
+        try {
+            rrmdir(ObjectYPT::getTmpCacheDir() . 'firstPage' . DIRECTORY_SEPARATOR);
+        } catch (\Throwable $th) {
+            _error_log('LiveLinks: failed to clear home page files', AVideoLog::$WARNING);
+        }
+        try {
+            if (AVideoPlugin::loadPluginIfEnabled('Cache') && class_exists(CacheDB::class)) {
+                // It skips a prefix already cleared in the last 10 seconds (e.g. two links deleted in a row): queue that one.
+                if (!CacheDB::deleteCacheStartingWith('firstPage', false)) {
+                    CacheDB::deleteCacheStartingWith('firstPage');
+                }
+            }
+        } catch (\Throwable $th) {
+            _error_log('LiveLinks: failed to clear cached home pages', AVideoLog::$WARNING);
+        }
     }
 
     private function getEditableLink() {

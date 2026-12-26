@@ -17,6 +17,9 @@ class Fixture
     public static $row;
     public static $charsetError;
     public static $auditFails;
+    public static $cacheFails;
+    public static $cacheSkips;
+    public static $failedStep;
     public static $enabled;
     public static $embed;
     public static $events = [];
@@ -34,12 +37,46 @@ class AVideoPlugin
 {
     public static function loadPluginIfEnabled($name)
     {
+        if ($name === 'Cache') {
+            return self::isEnabledByName($name) ? new Cache() : false;
+        }
         // like the Audit plugin, writes its row with sqlDAL on the same connection
         return $name !== 'Audit' || !Fixture::$auditFails ? false : new class {
             public function exec(...$args) { return sqlDAL::writeSql('AUDIT ?', 's', ['row']); }
         };
     }
     public static function isEnabledByName($name) { return in_array($name, Fixture::$enabled, true); }
+}
+class Cache {}
+class CachesInDB
+{
+    public static function _deleteCacheStartingWith($name)
+    {
+        Fixture::$events[] = ['clearDB', $name, false];
+        if (Fixture::$cacheFails) {
+            throw new \mysqli_sql_exception('Cache table unavailable');
+        }
+        return !Fixture::$cacheSkips;
+    }
+}
+class CachesInDBMem
+{
+    public static function _deleteCacheStartingWith($name)
+    {
+        Fixture::$events[] = ['clearMemory', $name];
+        return !Fixture::$cacheSkips;
+    }
+}
+class Cache_schedule_delete
+{
+    public static function insert($name)
+    {
+        Fixture::$events[] = ['clearDB', $name, true];
+        if (Fixture::$failedStep === 'queue') {
+            throw new \mysqli_sql_exception('Queue table unavailable');
+        }
+        return true;
+    }
 }
 class LiveTransmition
 {
@@ -104,8 +141,19 @@ function getRealIpAddr() { return '192.0.2.1'; }
 function log_error($message) {}
 function getSelfURI() { return '/test'; }
 function unlink($path) { Fixture::$events[] = ['unlink', $path]; return true; }
-function deleteStatsNotifications($clearFirstPage = false) { Fixture::$events[] = ['clearStats', $clearFirstPage]; }
-function rrmdir($dir) { Fixture::$events[] = ['clearPages', $dir]; return true; }
+function deleteStatsNotifications($clearFirstPage = false) {
+    Fixture::$events[] = ['clearStats', $clearFirstPage];
+    if (Fixture::$failedStep === 'stats') {
+        throw new \Error('Live cache unavailable');
+    }
+}
+function rrmdir($dir) {
+    Fixture::$events[] = ['clearPages', $dir];
+    if (Fixture::$failedStep === 'files') {
+        throw new \RuntimeException('Cache directory unavailable');
+    }
+    return true;
+}
 function sendSocketMessageToAll($msg, $callback = '') { Fixture::$events[] = ['socket', $callback, $msg]; return true; }
 
 class SocketLiveLinkRemovalTest extends TestCase
@@ -142,6 +190,8 @@ class SocketLiveLinkRemovalTest extends TestCase
             return;
         }
         $table = 'plugin/LiveLinks/Objects/LiveLinksTable.php';
+        $cache = file_get_contents(dirname(__DIR__, 2) . '/plugin/Cache/Objects/CacheDB.php');
+        eval('namespace ' . __NAMESPACE__ . '; ' . substr($cache, strpos($cache, 'class CacheDB')));
         $source = file_get_contents(dirname(__DIR__, 2) . '/' . $table);
         $methods = substr($source, strpos($source, 'class LiveLinksTable extends'));
         // class_exists() takes a global name; point it to the Live test double
@@ -194,6 +244,9 @@ class SocketLiveLinkRemovalTest extends TestCase
         $GLOBALS['global'] = ['systemRootPath' => dirname(__DIR__, 2) . '/', 'mysqli' => new LinkConnection()];
         Fixture::$charsetError = false;
         Fixture::$auditFails = false;
+        Fixture::$cacheFails = false;
+        Fixture::$cacheSkips = false;
+        Fixture::$failedStep = null;
         Fixture::$row = ['users_id' => (string) self::OWNER, 'status' => 'a'];
         Fixture::$usersId = self::OWNER;
         Fixture::$isAdmin = false;
@@ -229,6 +282,88 @@ class SocketLiveLinkRemovalTest extends TestCase
             $this->assertSame('42', $this->link('i')->save());
             $this->assertFalse(isset($GLOBALS['_getLiveApplicationArrayPlugin']));
             $this->assertSame([self::READ, ['UPDATE', ['i', '3', '42']], ['clearStats', false], self::HOME_PAGE, self::REMOVED], Fixture::$events);
+        }
+    }
+
+    public function testAnyNonActiveStatusRemovesOnlyAPreviouslyActiveCard()
+    {
+        foreach ([null, '', 'unexpected'] as $status) {
+            foreach (['a', 'i', null, ''] as $previous) {
+                Fixture::$row['status'] = $previous;
+                Fixture::$events = [];
+                $this->assertSame('42', $this->link($status)->save());
+                $this->assertSame($previous === 'a', in_array(self::REMOVED, Fixture::$events, true));
+                $this->assertNotContains(['stats'], Fixture::$events);
+            }
+        }
+    }
+
+    public function testDatabaseHomePagesAreClearedImmediatelyAndFailureDoesNotBlockRemoval()
+    {
+        Fixture::$enabled = ['Cache'];
+        foreach ([false, true] as $fails) {
+            Fixture::$cacheFails = $fails;
+            foreach (['save', 'delete'] as $method) {
+                Fixture::$events = [];
+                $this->assertSame($method === 'save' ? '42' : true, $this->link('i')->$method());
+                // The real dispatcher catches a backend exception and returns null, which also needs a retry.
+                $expected = [self::HOME_PAGE, ['clearDB', 'firstPage', false]];
+                if ($fails) {
+                    $expected[] = ['clearDB', 'firstPage', true];
+                }
+                $expected[] = self::REMOVED;
+                $this->assertSame($expected, array_slice(Fixture::$events, -count($expected)));
+            }
+        }
+    }
+
+    /** CachesInDB::_deleteCacheStartingWith() returns false for a prefix it already cleared in the last 10 seconds. */
+    public function testSkippedDatabaseCleanupIsQueued()
+    {
+        Fixture::$enabled = ['Cache'];
+        Fixture::$cacheSkips = true;
+        foreach (['save', 'delete'] as $method) {
+            Fixture::$events = [];
+            $this->link('i')->$method();
+            $this->assertSame([['clearDB', 'firstPage', false], ['clearDB', 'firstPage', true], self::REMOVED], array_slice(Fixture::$events, -3));
+        }
+    }
+
+    public function testDisabledCachePluginIsNotTouched()
+    {
+        $this->link('i')->save();
+        $this->link('i')->delete();
+        $this->assertNotContains('clearDB', array_column(Fixture::$events, 0));
+    }
+
+    public function testMemoryBackendUsesTheSameQueueOnFalse()
+    {
+        Fixture::$enabled = ['Cache'];
+        $type = new \ReflectionProperty(CacheDB::class, 'cacheType');
+        $original = $type->getValue();
+        try {
+            $type->setValue(null, CacheDB::$CACHE_ON_MEMORY);
+            Fixture::$cacheSkips = true;
+            $this->assertTrue($this->link()->delete());
+            $this->assertSame([self::HOME_PAGE, ['clearMemory', 'firstPage'], ['clearDB', 'firstPage', true], self::REMOVED],
+                array_slice(Fixture::$events, -4));
+        } finally {
+            $type->setValue(null, $original);
+        }
+    }
+
+    public function testOneCacheFailureDoesNotPreventOtherCleanupOrNotification()
+    {
+        Fixture::$enabled = ['Cache'];
+        Fixture::$cacheSkips = true;
+        foreach (['stats', 'files', 'queue'] as $step) {
+            Fixture::$failedStep = $step;
+            foreach (['save', 'delete'] as $method) {
+                Fixture::$events = [];
+                $this->assertSame($method === 'save' ? '42' : true, $this->link('i')->$method());
+                $this->assertSame([['clearStats', false], self::HOME_PAGE, ['clearDB', 'firstPage', false],
+                    ['clearDB', 'firstPage', true], self::REMOVED], array_slice(Fixture::$events, -5));
+            }
         }
     }
 

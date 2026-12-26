@@ -162,6 +162,21 @@ class SocketRestartOnCodeChangeTest extends TestCase
             'AVideo-Socket 61 and 62 flush before retiring' => [['1789173863680-1', '1789173863680-2'], false, false],
             'Node socket requests omit headers' => [['1-1', '1-2'], false, false, false, 'no-headers'],
             'native pipe drains a queued request' => [['1-1', '1-2', '1-3'], false, false],
+            'protocol 2 retires before reading the queued request' => [['1-1', '1-2', '1-3'], true, false, false, 'retire'],
+            'protocol 2 retires on the native pipe' => [['1-1', '1-2', '1-3'], false, false, false, 'retire'],
+            'last request selects protocol 1 drain' => [['1-1', '1-2', '1-3'], true, false, false, 'drain'],
+            'digit-only ids never retire even with protocol 2' => [['1', '2', '3'], false, false, true, 'digits'],
+            'action TypeError does not stop the worker' => [['1', '2'], false, true, false, 'throwable'],
+            'error inside an output buffer does not hold back replies' => [['1', '2', '3'], false, false, true, 'throwable'],
+            'bootstrap buffer and action state stay isolated' => [['1', '2', '3'], false, false, true, 'bootstrap'],
+            'throwing bootstrap handler does not stop startup' => [['1', '2'], false, false, true, 'bootstrap-handler'],
+            'cleanable locked bootstrap content is discarded' => [['1-1', '1-2', '1-3'], false, false, false, 'bootstrap-locked'],
+            'non-removable buffer cannot delay replies or contaminate templates' => [['1', '2', '3'], false, false, true, 'locked'],
+            'output handler failure does not kill the worker' => [['1', '2'], false, false, true, 'handler'],
+            'retirement is the final line even with shutdown output' => [['1-1', '1-2', '1-3'], false, false, false, 'shutdown'],
+            'exception keeps its message' => [['1', '2'], false, true, false, 'exception'],
+            'plugin API errors are generic' => [['1', '2'], false, true, false, 'api-error'],
+            'plugin API exceptions keep their message' => [['1', '2'], false, true, false, 'api-exception'],
             'native pipe does not block on a partial request' => [['1-1', '1-2'], false, false, false, 'partial'],
             'busy queue cannot prevent retirement' => [['1-1', '1-2', '1-3'], true, false],
             'invalid request during drain' => [['1-1', '1-2', null], true, false],
@@ -202,10 +217,17 @@ function stream_set_blocking($stream, $blocking) {
     $GLOBALS['blocking'] = $blocking;
     return true;
 }
+function fwrite($stream, $line) {
+    // Force short writes for startup, both replies and the final notice.
+    return \fwrite($stream, $line, 7);
+}
 function fgets($stream) {
     static $reads = 0;
     $scenario = $GLOBALS['argv'][1];
     ++$reads;
+    if ($scenario === 'retire' && $reads > 2) {
+        throw new \RuntimeException('Worker read beyond the retirement point');
+    }
     if ($reads === 1 && $scenario === 'interrupted') {
         return false;
     }
@@ -219,14 +241,87 @@ PHP, $worker);
         }
         file_put_contents($plugin . 'worker.php', $worker);
         $this->installFastWatcher($plugin);
+        if (in_array($scenario, ['bootstrap', 'locked'], true)) {
+            // Keep the real output helpers, leaving getSystemAPIs() to the fixture below.
+            $helpers = file_get_contents(APP_ROOT . '/objects/functionsPHP.php');
+            file_put_contents($this->root . 'objects/functionsPHP.php', substr($helpers, 0, strpos($helpers, 'function getSystemAPIs(')));
+            copy(APP_ROOT . '/objects/functionsFile.php', $this->root . 'objects/functionsFile.php');
+            file_put_contents($this->root . 'template.php', 'rendered');
+        }
         file_put_contents($this->root . 'videos/configuration.php', <<<'PHP'
 <?php
 $global['systemRootPath'] = dirname(__DIR__) . '/';
 ini_set('display_errors', '1');
 error_reporting(E_ALL);
-function _error_log($message) {}
+function _error_log($message) { file_put_contents(dirname(__DIR__) . '/worker.log', $message . PHP_EOL, FILE_APPEND); }
+if (in_array($argv[1], ['bootstrap', 'locked'], true)) {
+    require $global['systemRootPath'] . 'objects/functionsPHP.php';
+    require $global['systemRootPath'] . 'objects/functionsFile.php';
+    $advancedCustom = $advancedCustomUser = new stdClass();
+}
+if ($argv[1] === 'bootstrap') {
+    ob_start();
+    ob_start();
+}
+if ($argv[1] === 'bootstrap-handler') {
+    ob_start(function () { throw new TypeError('bootstrap handler failed'); });
+    echo 'unexpected bootstrap output';
+    ob_start();
+}
+if ($argv[1] === 'bootstrap-locked') {
+    ob_start(null, 0, PHP_OUTPUT_HANDLER_CLEANABLE);
+    echo 'unexpected bootstrap output';
+    ob_start();
+}
+if ($argv[1] === 'shutdown') {
+    // PHP flushes every buffer that is still open after the shutdown functions.
+    ob_start();
+    echo 'unexpected bootstrap output';
+    ob_start();
+    register_shutdown_function(function () { ob_end_flush(); });
+    register_shutdown_function(function () { echo 'unexpected shutdown output'; });
+}
+function getDecryptedInfo($token) {
+    if ($token === 'bootstrap') {
+        static $startLevel;
+        $startLevel ??= ob_get_level();
+        if (ob_get_level() !== $startLevel || ob_get_level() < 1 || isset($_REQUEST['APISecret'])) {
+            throw new RuntimeException('Leaked action state');
+        }
+        $html = getIncludeFileContent(dirname(__DIR__) . '/template.php');
+        ob_start();
+        echo 'unused';
+        $_REQUEST['APISecret'] = 'fixture';
+        return $html;
+    }
+    if ($token === 'exception') {
+        throw new RuntimeException('expected detail');
+    }
+    if ($token === 'locked') {
+        ob_start(null, 0, 0);
+    } elseif ($token === 'handler') {
+        ob_start(function () { throw new TypeError('handler failed'); });
+    } else {
+        ob_start();
+    }
+    echo 'partial output';
+    ob_start();
+    throw new TypeError('private detail');
+}
+class AVideoPlugin {
+    static function loadPluginIfEnabled($name) { return new self(); }
+    function run() {
+        if ($GLOBALS['argv'][1] === 'api-exception') {
+            throw new RuntimeException('expected detail');
+        }
+        throw new TypeError('private detail');
+    }
+}
 function getSystemAPIs() {
     file_put_contents(dirname(__DIR__) . '/objects/functions.php', '<?php // updated');
+    if (str_starts_with($GLOBALS['argv'][1], 'api-')) {
+        return ['plugins' => ['test' => ['run' => true]]];
+    }
     return ['plugins' => ['test']];
 }
 PHP);
@@ -235,8 +330,18 @@ PHP);
         ], $pipes);
         $this->assertIsResource($process);
         try {
-            foreach ($ids as $id) {
+            foreach ($ids as $i => $id) {
                 $request = ['id' => $id, 'action' => 'APIList'];
+                if (in_array($scenario, ['retire', 'digits', 'drain', 'shutdown', 'bootstrap-locked'], true)) {
+                    $request['workerProtocol'] = $scenario === 'drain' && $i > 0 ? 1 : 2;
+                }
+                if ($scenario === 'bootstrap' || $scenario === 'locked' || ($i === 0 && in_array($scenario, ['throwable', 'handler', 'exception'], true))) {
+                    $request['action'] = 'getDecryptedInfo';
+                    $request['token'] = $i === 0 ? $scenario : 'bootstrap';
+                }
+                if (str_starts_with($scenario, 'api-') && $i === 0) {
+                    $request = ['id' => $id, 'action' => 'API', 'plugin' => 'test', 'method' => 'run', 'params' => ''];
+                }
                 if ($scenario !== 'no-headers') {
                     $request['headers'] = [];
                 }
@@ -255,6 +360,7 @@ PHP);
                 }
                 usleep(300000);
                 $this->assertTrue(proc_get_status($process)['running'], 'Nothing would replace this worker');
+                $this->assertCount(1 + count($ids), file($this->root . 'stdout'), 'Replies must arrive before EOF');
                 fclose($pipes[0]);
             }
             $deadline = microtime(true) + 3;
@@ -264,12 +370,35 @@ PHP);
             $this->assertFalse($status['running'], 'Worker did not retire');
             $this->assertSame(0, $status['exitcode'], file_get_contents($this->root . 'stderr'));
             $lines = file($this->root . 'stdout', FILE_IGNORE_NEW_LINES);
+            $this->assertSame('{"error":false,"msg":"PHP Worker started","response":null}', $lines[0]);
+            if (in_array($scenario, ['retire', 'shutdown', 'bootstrap-locked'], true)) {
+                $this->assertSame('{"id":null,"error":false,"msg":"Worker retiring","retiring":true,"response":null}', array_pop($lines));
+                array_pop($ids); // Node will retry the unanswered third request.
+            }
             $this->assertCount(1 + count($ids), $lines);
             foreach ($ids as $i => $id) {
                 $reply = json_decode($lines[$i + 1], true, 512, JSON_THROW_ON_ERROR);
                 $this->assertSame($id, $reply['id']);
+                if ($i === 0 && in_array($scenario, ['throwable', 'locked', 'handler', 'exception', 'api-error', 'api-exception'], true)) {
+                    $this->assertTrue($reply['error']);
+                    $this->assertNull($reply['response']);
+                    $this->assertSame(match ($scenario) {
+                        'exception' => 'Internal Server Error: expected detail',
+                        'api-exception' => 'expected detail',
+                        default => 'Internal Server Error',
+                    }, $reply['msg']);
+                    // The reply hides an Error, so the private log is the only place that can explain it.
+                    $this->assertSame(!str_contains($scenario, 'exception'),
+                        str_contains((string) @file_get_contents($this->root . 'worker.log'), 'TypeError: '));
+                    continue;
+                }
                 $this->assertSame($id === null, $reply['error']);
-                $this->assertSame($id === null ? null : ['test'], $reply['response']);
+                $expected = match ($scenario) {
+                    'bootstrap', 'locked' => 'rendered',
+                    'api-error', 'api-exception' => ['test' => ['run' => true]],
+                    default => ['test'],
+                };
+                $this->assertSame($id === null ? null : $expected, $reply['response']);
             }
         } finally {
             if (is_resource($pipes[0])) {

@@ -319,7 +319,9 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `worker.php` loads new PHP code by itself: `YPTSocketCodeWatcher` checks `plugin/YPTSocket/*.php` and
   `objects/functions*.php` at most every 30 seconds and requires two matching changed snapshots; the worker then
   answers the current request and exits, and Node starts a new one on demand. It retires only for a parent that sends
-  `<time>-<sequence>` request ids (AVideo-Socket 61+); older ones and AVideo-NodeAPIBoost never respawn it. The Node
+  `<time>-<sequence>` request ids (AVideo-Socket 61+); older ones and AVideo-NodeAPIBoost never respawn it. When the last request has
+  `workerProtocol` 2 or higher, the worker instead writes one `"retiring":true` line and exits without reading more, and
+  Node sends the unanswered request to the new worker: nothing may run or be answered after that line. The Node
   program itself changes only when it restarts (daily restart, Restart button, plugin update). Do not restart the Node
   listener from cron for PHP changes. See `tests/Unit/SocketRestartOnCodeChangeTest.php`.
 - **HLS / VideoHLS**: HLS packaging, encryption keys, and download protection
