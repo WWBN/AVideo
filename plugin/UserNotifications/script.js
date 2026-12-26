@@ -16,9 +16,10 @@ function getTemplateFromArray(itemsArray) {
             replace = webSiteRootURL + replace;
         } else if (search == 'element_class' && !empty(itemsArray.id)) {
             replace += " UserNotificationsJS_" + itemsArray.id;
-    } else if (search == 'created' && typeof _serverSystemTimezone !== 'undefined' && typeof moment != 'undefined') {
+        } else if (search == 'created' && typeof _serverSystemTimezone !== 'undefined' && typeof moment != 'undefined') {
             try {
-                m = moment.tz(itemsArray.created, _serverSystemTimezone).local();
+                // The page and the AJAX request may have different timezone cookies.
+                var m = itemsArray.created_unix ? moment.unix(itemsArray.created_unix) : moment.tz(itemsArray.created, _serverSystemTimezone).local();
                 replace = m.fromNow();
             } catch (error) {
                 console.warn('m = moment.tz(created, "'+_serverSystemTimezone+'").local()', itemsArray.created, _serverSystemTimezone, error);
@@ -147,9 +148,14 @@ function updateUserNotificationCount() {
             $('#topMenuUserNotifications').removeClass('hasSomethingToShow');
             $('#topMenuUserNotifications > a > span.badge').removeClass('badge-notify');
             $('#topMenuUserNotifications > a > span.badge').text(0);
-        } else if (total != valueNow) {
+        } else {
+            // Always show the list state when there are notifications: the badge may already hold
+            // this total (set by another update), and then the menu kept "There are no notifications".
             $('#topMenuUserNotifications').removeClass('hasNothingToShow');
             $('#topMenuUserNotifications').addClass('hasSomethingToShow');
+            if (total == valueNow) {
+                return;
+            }
             $('#topMenuUserNotifications > a > span.badge').addClass('badge-notify');
             animateChilds('#topMenuUserNotifications .dropdown-menu .list-group .priority', 'animate__bounceInRight', 0.05);
             $('#topMenuUserNotifications > a > span.badge').hide();

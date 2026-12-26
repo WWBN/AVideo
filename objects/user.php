@@ -2534,7 +2534,7 @@ if (typeof gtag !== \"function\") {
         return $user;
     }
 
-    public static function getTotalUsersFromUsergroup($users_groups_id, $ignoreAdmin = false, $status = "")
+    public static function getTotalUsersFromUsergroup($users_groups_id, $ignoreAdmin = false, $status = "", $searchFields = null)
     {
         if (!Permissions::canAdminUsers() && !$ignoreAdmin) {
             return false;
@@ -2575,7 +2575,7 @@ if (typeof gtag !== \"function\") {
                 $sql .= " AND status = 'a' ";
             }
         }
-        $sql .= BootGrid::getSqlSearchFromPost(['name', 'email', 'user']);
+        $sql .= BootGrid::getSqlSearchFromPost($searchFields ?? ['name', 'email', 'user']);
 
         $res = sqlDAL::readSql($sql);
         $result = sqlDal::num_rows($res);
@@ -2749,7 +2749,7 @@ if (typeof gtag !== \"function\") {
         return $user;
     }
 
-    public static function getTotalUsers($ignoreAdmin = false, $status = "", $isAdmin = null, $isCompany = null, $canUpload = null)
+    public static function getTotalUsers($ignoreAdmin = false, $status = "", $isAdmin = null, $isCompany = null, $canUpload = null, $searchFields = null)
     {
         if (!Permissions::canAdminUsers() && !$ignoreAdmin) {
             return false;
@@ -2787,7 +2787,7 @@ if (typeof gtag !== \"function\") {
                 $sql .= " AND (is_company = 0 OR is_company IS NULL) ";
             }
         }
-        $sql .= BootGrid::getSqlSearchFromPost(['name', 'email', 'user']);
+        $sql .= BootGrid::getSqlSearchFromPost($searchFields ?? ['name', 'email', 'user']);
 
         $res = sqlDAL::readSql($sql);
         $row = sqlDAL::fetchAssoc($res);

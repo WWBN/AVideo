@@ -94,6 +94,27 @@ class CategoryListingVisibilityTest extends TestCase
         $this->assertCount(8, Category::getAllCategories(false, true));
     }
 
+    public function testUploadSelectorsIncludeLegacyPublicCategoriesAndKeepTheOwnerException(): void
+    {
+        Fixture::$user = 21;
+        Fixture::$categories[6]['private'] = null;
+        Fixture::$categories[7]['private'] = 1;
+        $this->assertSame(0, (new Category(6))->getPrivate());
+        $this->assertSame(0, (new Category(0))->getPrivate());
+        $this->assertTrue(Category::userCanAddInCategory(6));
+        $this->assertFalse(Category::userCanAddInCategory(7));
+        $this->assertTrue(Category::userCanAddInCategory(7, 50));
+
+        // The catalog fixture records SQL but does not evaluate the privacy condition.
+        Category::getAllCategories(true);
+        Category::getChildCategories(5, true);
+        foreach (['SELECT * FROM categories c WHERE', 'SELECT * FROM categories WHERE parentId=?'] as $prefix) {
+            $selectors = array_filter(Fixture::$queries, fn($sql) => str_starts_with($sql, $prefix) && str_contains($sql, 'private'));
+            $this->assertNotEmpty($selectors);
+            $this->assertStringContainsString("AND (private=0 OR private IS NULL OR users_id = '21')", reset($selectors));
+        }
+    }
+
     public function testUploadSelectorsKeepRestrictedAndEmptyCategories(): void
     {
         Fixture::$layouts['Gallery'] = true;

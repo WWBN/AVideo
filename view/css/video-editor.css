@@ -789,9 +789,18 @@
     transition: border-color 0.3s ease, box-shadow 0.3s ease;
 }
 
+/* The section animation creates a stacking context. Keep the focus fallback independent
+   so browsers without :has() can still lift the dropdown above the next section. */
 .video-editor-section:focus-within {
+    position: relative;
+    z-index: 3;
     border-color: color-mix(in srgb, var(--ve-accent, currentColor) 45%, transparent);
     box-shadow: 0 8px 24px -16px color-mix(in srgb, var(--ve-accent, currentColor) 70%, transparent);
+}
+
+.video-editor-section:has(.select2-container--open) {
+    position: relative;
+    z-index: 3;
 }
 
 /* Plugin fields (getManagerVideosEditField) often start and end with <br>: the card already spaces them. */

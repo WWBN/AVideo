@@ -11,6 +11,9 @@ $global['showChannelNameOnVideoItem'] = 1;
 header('Content-Type: application/json');
 session_write_close();
 $canAdminUsers = canAdminUsers();
+$affiliationFields = null;
+// DataTables sends -1 for "All". Only the users manager may use the filtered total as its page size.
+$showAll = !isset($_REQUEST['rowCount']) && intval($_GET['length'] ?? 0) === -1 && Permissions::canAdminUsers();
 // Normalize before defaulting: getCurrentPage()/getRowCount() already understand both the legacy
 // Bootgrid current/rowCount POST convention and the DataTables start/length GET convention. Forcing
 // $_POST['current']=1 / $_REQUEST['rowCount']=10 here BEFORE that normalization ran meant every
@@ -24,6 +27,8 @@ $_REQUEST['rowCount'] = getRowCount(10);
 if (!canSearchUsers()) {
     $_REQUEST['rowCount'] = min($_REQUEST['rowCount'], 100);
 }
+// The users manager sends the status in the URL; Layout::getUserAutocomplete() posts it.
+$status = $_GET['status'] ?? $_POST['status'] ?? '';
 if (!empty($_REQUEST['users_id'])) {
     //echo __LINE__, PHP_EOL;
     $requestedId = $_REQUEST['users_id'];
@@ -54,36 +59,61 @@ if (!empty($_REQUEST['users_id'])) {
     }
     if (isset($_REQUEST['isCompany'])) {
         $isCompany = intval($_REQUEST['isCompany']);
-        if (!$canAdminUsers) {
+        if (!$canAdminUsers || !empty($_POST['affiliation'])) {
             if (User::isACompany()) {
                 $isCompany = 0;
             } else {
                 $isCompany = 1;
             }
-            // Do NOT set $ignoreAdmin = true here. Doing so allows any unauthenticated
-            // caller to bypass the admin-only guard inside User::getAllUsers() by
-            // simply submitting isCompany=0/1. The $ignoreAdmin flag is already
-            // correctly set by canSearchUsers() above; honour that value.
+            // Do NOT set $ignoreAdmin = true for anonymous callers: that would let them bypass
+            // the admin-only guard inside User::getAllUsers() by submitting isCompany=0/1.
+            // The affiliation lookup (Affiliations tab) is the only exception: a signed-in
+            // account may list the other side when user affiliation is enabled. The rows are
+            // reduced to public profile fields below, only active accounts are listed, and
+            // e-mail/username are not searchable, so the lookup is not an e-mail oracle.
+            $customizeUser = AVideoPlugin::getObjectDataIfEnabled('CustomizeUser');
+            // The tab also requests these filters for users with general search permission.
+            if ((!$ignoreAdmin || !empty($_POST['affiliation'])) && User::isLogged() && !empty($customizeUser) && !empty($customizeUser->enableAffiliation)) {
+                $ignoreAdmin = true;
+                $affiliationFields = ['name', 'channelName'];
+                $status = 'a';
+                $isAdmin = null;
+                // getAllUsers() takes the sort column from the request; a caller-chosen
+                // column (email, password...) would leak its ordering, so force the name.
+                $_POST['sort'] = ['name' => 'ASC'];
+            }
         }
     }
     if (isset($_REQUEST['canUpload'])) {
         $canUpload = intval($_REQUEST['canUpload']);
     }
-    $users = User::getAllUsers($ignoreAdmin, ['name', 'email', 'user', 'channelName', 'about'], @$_GET['status'], $isAdmin, $isCompany);
-    $total = User::getTotalUsers($ignoreAdmin, @$_GET['status'], $isAdmin, $isCompany);
+    // The total must count the same search fields as the rows, or the grid pagination is wrong.
+    $searchFields = $affiliationFields ?? ['name', 'email', 'user', 'channelName', 'about'];
+    $total = User::getTotalUsers($ignoreAdmin, $status, $isAdmin, $isCompany, null, $searchFields);
+    if ($showAll && $affiliationFields === null) {
+        $_REQUEST['rowCount'] = max(1, $total);
+    }
+    $users = User::getAllUsers($ignoreAdmin, $searchFields, $status, $isAdmin, $isCompany);
 } else {
     //echo __LINE__, PHP_EOL;
-    $users = User::getAllUsersFromUsergroup($_REQUEST['user_groups_id'], canSearchUsers() ? true : false, ['name', 'email', 'user', 'channelName', 'about'], @$_GET['status']);
-    $total = User::getTotalUsersFromUsergroup($_REQUEST['user_groups_id'], canSearchUsers() ? true : false, @$_GET['status']);
+    $searchFields = ['name', 'email', 'user', 'channelName', 'about'];
+    $total = User::getTotalUsersFromUsergroup($_REQUEST['user_groups_id'], canSearchUsers() ? true : false, $status, $searchFields);
+    if ($showAll) {
+        $_REQUEST['rowCount'] = max(1, $total);
+    }
+    $users = User::getAllUsersFromUsergroup($_REQUEST['user_groups_id'], canSearchUsers() ? true : false, $searchFields, $status);
 }
 //var_dump($user);exit;
 //echo examineJSONError($users);exit;
 if (empty($users)) {
     $json = '[]';
-    $total = 0;
+    // A reload can keep the current page after its last matching user was edited.
+    if (!is_array($users)) {
+        $total = 0;
+    }
 } else {
     foreach ($users as $key => $value) {
-        if(!$canAdminUsers){
+        if (!$canAdminUsers || $affiliationFields !== null) {
             $u = [];
             $u['id'] = $value['id'];
             //$u['user'] = $user['user'];

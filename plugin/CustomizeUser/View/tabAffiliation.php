@@ -26,9 +26,9 @@
                                     <div class="form-group col-sm-12">
                                         <?php
                                         if (User::isACompany()) {
-                                            $updateUserAutocomplete = Layout::getUserAutocomplete(0, 'users_id_affiliate', array('isCompany' => 0));
+                                            $updateUserAutocomplete = Layout::getUserAutocomplete(0, 'users_id_affiliate', array('isCompany' => 0, 'affiliation' => 1));
                                         } else {
-                                            $updateUserAutocomplete = Layout::getUserAutocomplete(0, 'users_id_company', array('isCompany' => 1));
+                                            $updateUserAutocomplete = Layout::getUserAutocomplete(0, 'users_id_company', array('isCompany' => 1, 'affiliation' => 1));
                                         }
                                         ?>
                                     </div>
@@ -165,8 +165,21 @@ echo 'var sendConfirmationCancelButton = row.company_agree_date && row.affiliate
             $('#panelUsers_affiliationsForm').trigger("reset");
             $('#Users_affiliationsid').val('');
         });
+        var party = $('#panelUsers_affiliationsForm').find('input[name^="users_id_"]');
+        var partyId = party.attr('id');
+        var photo = $('#user-img' + partyId);
+        var placeholder = photo.attr('src');
+        // Only a selection identifies the invitee. Typing or highlighting a suggestion does not.
+        $('#user' + partyId).on('input', function () {
+            party.val(0);
+            photo.attr('src', placeholder);
+        });
         $('#panelUsers_affiliationsForm').on('submit', function (e) {
             e.preventDefault();
+            if (!(Number(party.val()) > 0)) {
+                avideoAlertError(<?php echo json_encode(__('Select one Option')); ?>);
+                return;
+            }
             modal.showPleaseWait();
             $.ajax({
                 url: webSiteRootURL+'plugin/CustomizeUser/View/Users_affiliations/add.json.php',
@@ -177,7 +190,7 @@ echo 'var sendConfirmationCancelButton = row.company_agree_date && row.affiliate
                         avideoAlertError(response.msg);
                     } else {
                         avideoToast("<?php echo __("Your register has been saved!"); ?>");
-                        $("#panelUsers_affiliationsForm").trigger("reset");
+                        clearUsers_affiliationsForm();
                     }
                     Users_affiliationstableVar.ajax.reload();
                     $('#Users_affiliationsid').val('');

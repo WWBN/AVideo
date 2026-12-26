@@ -1158,7 +1158,6 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         $('#inputUserOwner_id').val(row.users_id).trigger('change');
         $('#users_id_company').val(row.users_id_company).trigger('change');
 
-        <?php echo $updateUserAutocomplete; ?>
         $('#views_count').val(row.views_count);
         $('.videoGroups').prop('checked', false);
         $('.categoryGroups').prop('checked', false);
@@ -1611,7 +1610,6 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         $('#inputUserOwner').val('<?php echo User::getUserName(); ?>');
         $('#inputUserOwner_id').val(<?php echo User::getId(); ?>).trigger('change');
         $('#users_id_company').val(0).trigger('change');
-        <?php echo $updateUserAutocomplete; ?>
 
         <?php
         echo AVideoPlugin::getManagerVideosReset();

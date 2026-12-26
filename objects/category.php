@@ -68,7 +68,8 @@ class Category
 
     public function getPrivate()
     {
-        return $this->private;
+        // rows saved without a value (NULL) are public, as the column default says
+        return empty($this->private) ? 0 : 1;
     }
 
     public function setUsers_id($users_id)
@@ -485,7 +486,7 @@ class Category
             }
 
             if ($config->currentVersionGreaterThen('6.1')) {
-                $sql .= " AND (private=0 OR users_id = '{$users_id}') ";
+                $sql .= " AND (private=0 OR private IS NULL OR users_id = '{$users_id}') ";
             }
         }
 
@@ -731,7 +732,7 @@ class Category
             }
 
             if ($config->currentVersionGreaterThen('6.1')) {
-                $sql .= " AND (private=0 OR users_id = '{$users_id}') ";
+                $sql .= " AND (private=0 OR private IS NULL OR users_id = '{$users_id}') ";
             }
         }
 

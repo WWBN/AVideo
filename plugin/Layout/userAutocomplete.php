@@ -25,13 +25,20 @@ if (empty($name)) {
 </div>
 <div class="clearfix"></div>
 <script>
+    var updateUserAutocompleteRequest<?php echo $id; ?> = 0;
+
     function updateUserAutocomplete<?php echo $id; ?>() {
         var data = <?php echo _json_encode((object) $parameters); ?>;
         data.users_id = $('#<?php echo $id; ?>').val();
         var users_id = data.users_id;
+        // Only the newest lookup may fill the field: a form reset and an edit can both start
+        // one, and a late answer for an older id must not replace the selected user.
+        var request = ++updateUserAutocompleteRequest<?php echo $id; ?>;
         console.log('updateUserAutocomplete<?php echo $id; ?>', data.users_id);
-        resetUserAutocomplete<?php echo $id; ?>();
-        if (data.users_id && data.users_id !== '0') {
+        // Clear the visible name while loading, but keep the id: the form may be saved meanwhile.
+        $("#user<?php echo $id; ?>").val('').data('selectedName', '');
+        $("#user-img<?php echo $id; ?>").attr("src", webSiteRootURL + 'view/img/placeholders/user.png');
+        if (users_id && users_id !== '0') {
             if (typeof modal === 'object') {
                 modal.showPleaseWait();
             }
@@ -40,17 +47,23 @@ if (empty($name)) {
                 type: "POST",
                 data: data,
                 success: function(data) {
+                    if (request !== updateUserAutocompleteRequest<?php echo $id; ?> || $('#<?php echo $id; ?>').val() !== users_id) {
+                        return;
+                    }
                     if (data.rows && data.rows[0]) {
-                        $("#user<?php echo $id; ?>").val(data.rows[0].identification);
-                        $("#<?php echo $id; ?>").val(users_id);
+                        $("#user<?php echo $id; ?>").val(data.rows[0].identification).data('selectedName', data.rows[0].identification);
                         var photoURL = data.rows[0].photo
                         $("#user-img<?php echo $id; ?>").attr("src", photoURL);
                     }
+                },
+                complete: function() {
                     if (typeof modal === 'object') {
                         modal.hidePleaseWait();
                     }
                 }
             });
+        } else {
+            $("#<?php echo $id; ?>").val(0);
         }
     }
 
@@ -63,15 +76,18 @@ if (empty($name)) {
 
     $(document).ready(function() {
 
-        $("#<?php echo $id; ?>").change(function() {
+        $("#<?php echo $id; ?>").on("change", function() {
             updateUserAutocomplete<?php echo $id; ?>();
         });
 
-        $("#<?php echo $id; ?>").bind("change", function() {
-            updateUserAutocomplete<?php echo $id; ?>();
+        var input = $("#user<?php echo $id; ?>");
+        input.data('selectedName', input.val()).on('blur', function() {
+            // Leaving a search without selecting must show the user whose id will be saved.
+            if (Number($("#<?php echo $id; ?>").val()) > 0) {
+                input.val(input.data('selectedName'));
+            }
         });
-
-        $("#user<?php echo $id; ?>").autocomplete({
+        input.autocomplete({
             minLength: 0,
             source: function(req, res) {
                 var data = <?php echo _json_encode((object) $parameters); ?>;
@@ -82,15 +98,17 @@ if (empty($name)) {
                     data: data,
                     success: function(data) {
                         res(data.rows);
+                    },
+                    error: function() {
+                        res([]);
                     }
                 });
             },
-            focus: function(event, ui) {
-                $("#user<?php echo $id; ?>").val(ui.item.identification);
+            focus: function() {
                 return false;
             },
             select: function(event, ui) {
-                $("#user<?php echo $id; ?>").val(ui.item.identification);
+                input.val(ui.item.identification).data('selectedName', ui.item.identification);
                 $("#<?php echo $id; ?>").val(ui.item.id);
                 var photoURL = webSiteRootURL + 'view/img/placeholders/user.png'
                 if (ui.item.photo) {

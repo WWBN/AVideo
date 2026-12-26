@@ -136,7 +136,10 @@ class User_notifications extends ObjectYPT {
         if (!static::isTableInstalled()) {
             return false;
         }
-        $sql = "SELECT * FROM  " . static::getTableName() . " WHERE users_id = ? ORDER BY id DESC LIMIT ?";
+        // `created` is written by the database (now()) and stays as stored, for API and app clients.
+        // created_unix is the same instant read in the database session time zone, so the web
+        // menu can show "x minutes ago" without guessing which time zone the text is in.
+        $sql = "SELECT *, UNIX_TIMESTAMP(created) AS created_unix FROM " . static::getTableName() . " WHERE users_id = ? ORDER BY id DESC LIMIT ?";
         $res = sqlDAL::readSql($sql, 'ii', [$users_id, $limit]);
         $fullData = sqlDAL::fetchAllAssoc($res);
         sqlDAL::close($res);
