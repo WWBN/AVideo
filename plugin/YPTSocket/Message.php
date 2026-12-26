@@ -639,10 +639,7 @@ class Message implements MessageComponentInterface {
 }
 
 function _log_message($msg, $type = "") {
-    global $SocketDataObj;
-    if (!empty($SocketDataObj->debugAllUsersSocket) || !empty($SocketDataObj->debugSocket)) {
-        echo date('Y-m-d H:i:s') . ' ' . $msg . PHP_EOL;
-    } else if ($type == \AVideoLog::$ERROR) {
+    if ($type == \AVideoLog::$ERROR) {
         _error_log($msg, \AVideoLog::$SOCKET);
         echo "\e[1;31;40m" . date('Y-m-d H:i:s') . ' ' . $msg . "\e[0m" . PHP_EOL;
     }

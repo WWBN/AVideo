@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const script = fs.readFileSync(path.join(__dirname, '../../plugin/AI/View/companionWidget.js'), 'utf8');
 
-function page() {
+function page(chat) {
     function element(hidden = false) {
         const classes = new Set();
         return {
@@ -43,14 +43,28 @@ function page() {
         sessionStorage: {getItem: () => '1', setItem() {}},
         localStorage: {getItem: () => null}
     };
+    const body = element(), observers = [], variables = {};
+    widget.style.setProperty = (name, value) => { variables[name] = value; };
+    if (chat) {
+        const dock = element();
+        dock.offsetHeight = 56;
+        widget.children['.companion-widget-dock'] = dock;
+        window.innerWidth = 1280;
+        window.innerHeight = 667;
+        window.requestAnimationFrame = fn => fn();
+        window.MutationObserver = class { constructor(fn) { observers.push(fn); } observe() {} };
+        chat.bodyClasses.forEach(name => body.classList.add(name));
+    }
     window.fetch = () => new Promise(resolve => { respond = resolve; });
     vm.runInNewContext(script, {
         window, URL, fetch: window.fetch,
-        document: {getElementById: () => widget, body: element(), addEventListener() {}},
+        document: {getElementById: id => id === 'yptchat2' ? chat : widget, body,
+            documentElement: {clientWidth: 1265}, addEventListener() {}},
         setTimeout(fn) { timers.set(++nextTimer, fn); return nextTimer; },
         clearTimeout(id) { timers.delete(id); }
     });
     return {
+        body, variables, classesChanged: () => observers.forEach(fn => fn()),
         widget, panel, launcher, close, teaser, text, dismiss,
         async config(value, ok = true) {
             respond({ok, json: async () => value});
@@ -99,5 +113,20 @@ function page() {
     unavailable.tick();
     assert.equal(unavailable.text.textContent, 'Default invitation');
     assert.equal(unavailable.teaser.hidden, false);
-    console.log('PASS: invitation before chat, reopening/reloading, saved message updates, dismissal, themes and delayed/unavailable config.');
+    // Desktop: the dock moves beside the open Chat2 panel and returns when it closes.
+    const rail = page({offsetWidth: 310, bodyClasses: ['Chat2StaticRight'], getBoundingClientRect: () => ({top: 0, bottom: 667})});
+    assert.equal(rail.variables['--companion-dock-x'], '310px', 'The dock must not cover an open chat');
+    rail.body.classList.add('chat2Collapsed');
+    rail.classesChanged();
+    assert.equal(rail.variables['--companion-dock-x'], '0px', 'The dock returns to its corner');
+
+    // Phone: the chat is part of the page, so the dock moves vertically only while they overlap.
+    const place = (top, bottom) => page({offsetWidth: 360, bodyClasses: ['Chat2StaticRight', 'Chat2StaticMobile'],
+        getBoundingClientRect: () => ({top, bottom})});
+    assert.equal(place(210, 544).widget.style.bottom, '55px', 'Below the chat when it fits');
+    assert.equal(place(300, 640).widget.style.bottom, '379px', 'Otherwise above the chat');
+    assert.equal(place(-100, 200).widget.style.bottom, '', 'Default corner when nothing overlaps');
+    assert.equal(place(210, 544).variables['--companion-dock-x'], undefined, 'No side offset on phones');
+
+    console.log('PASS: live chat beside the dock on desktop and phones, invitation before chat, reopening/reloading, saved message updates, dismissal, themes and delayed/unavailable config.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

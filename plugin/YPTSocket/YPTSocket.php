@@ -80,27 +80,18 @@ class YPTSocket extends PluginAbstract
     }
 
 
-    public static function getDataObjectDeprecated()
+    public function getDataObject()
     {
-        return array(
-            'forceNonSecure',
-            'uri',
-            'debugSocket',
-            'debugAllUsersSocket',
-            'allow_self_signed',
-            'forceNonSecure',
-        );
+        $obj = parent::getDataObject();
+        // Old installations can still have these keys in saved plugin settings.
+        unset($obj->forceNonSecure, $obj->uri, $obj->debugSocket);
+        unset($obj->debugAllUsersSocket, $obj->allow_self_signed);
+        return $obj;
     }
 
     public static function getDataObjectAdvanced()
     {
         return array(
-            'forceNonSecure',
-            'uri',
-            'debugSocket',
-            'debugAllUsersSocket',
-            'allow_self_signed',
-            'forceNonSecure',
             'showTotalOnlineUsersPerVideo',
             'showTotalOnlineUsersPerLive',
             'showTotalOnlineUsersPerLiveLink',
@@ -117,26 +108,14 @@ class YPTSocket extends PluginAbstract
         $server_crt_file = "/etc/letsencrypt/live/{$host}/fullchain.pem";
         $server_key_file = "/etc/letsencrypt/live/{$host}/privkey.pem";
 
-        $host = parse_url($global['webSiteRootURL'], PHP_URL_HOST);
-
-        $obj->forceNonSecure = false;
-        self::addDataObjectHelper('forceNonSecure', 'Force not to use wss (non secure)', 'This is good if a reverse proxy is giving you a SSL');
         $obj->port = "2053";
         self::addDataObjectHelper('port', 'Server Port', 'You also MUST open this port on the firewall');
-        $obj->uri = "0.0.0.0";
-        self::addDataObjectHelper('uri', 'Server URI', 'You should not change it, only if you know what you are doing');
         $obj->host = $host;
         self::addDataObjectHelper('host', 'Server host', 'If your site is HTTPS make sure this host also handle the SSL connection');
-        $obj->debugSocket = true;
-        self::addDataObjectHelper('debugSocket', 'Show server debugger to admin', 'This will show a panel with some socket informations to the ADMIN user only');
-        $obj->debugAllUsersSocket = false;
-        self::addDataObjectHelper('debugAllUsersSocket', 'Show server debugger to all', 'Same as above but will show the panel to all users');
         $obj->server_crt_file = $server_crt_file;
         self::addDataObjectHelper('server_crt_file', 'SSL Certificate File', 'If your site use HTTPS, you MUST provide one');
         $obj->server_key_file = $server_key_file;
         self::addDataObjectHelper('server_key_file', 'SSL Certificate Key File', 'If your site use HTTPS, you MUST provide one');
-        $obj->allow_self_signed = true;
-        self::addDataObjectHelper('allow_self_signed', 'Allow self signed certs', 'Should be unchecked in production');
 
         $obj->showTotalOnlineUsersPerVideo = true;
         self::addDataObjectHelper('showTotalOnlineUsersPerVideo', 'Show Total Online Users Per Video');

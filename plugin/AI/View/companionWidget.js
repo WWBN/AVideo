@@ -153,10 +153,10 @@
             // Storage blocked (private mode/quota): the layout lasts for this page only.
         }
     }
-    // The whole panel stays inside the viewport and never grows past it. A
+    // The whole panel stays inside the viewport, beside an open Chat2 panel, and never grows past it. A
     // remembered layout from a bigger screen is shrunk/moved to fit this one.
     function fitLayout(layout) {
-        var winW = window.innerWidth, winH = window.innerHeight;
+        var winW = freeWidth(), winH = window.innerHeight;
         var out = {};
         out.width = Math.max(Math.min(LAYOUT_MIN.width, winW), Math.min(layout.width, winW));
         out.height = Math.max(Math.min(LAYOUT_MIN.height, winH), Math.min(layout.height, winH));
@@ -202,7 +202,7 @@
     // maxWidth/maxHeight is not enough: clamp position and size together.
     // jQuery UI applies ui.position/ui.size again after this callback.
     function clampResize(event, ui) {
-        var winW = window.innerWidth, winH = window.innerHeight;
+        var winW = freeWidth(), winH = window.innerHeight;
         if (ui.position.left < 0) { ui.size.width += ui.position.left; ui.position.left = 0; }
         if (ui.position.top < 0) { ui.size.height += ui.position.top; ui.position.top = 0; }
         ui.size.width = Math.min(ui.size.width, winW - ui.position.left);
@@ -227,6 +227,82 @@
         // Re-fit when the window shrinks, and go back to the remembered size
         // when it grows again (fitLayout only shrinks what does not fit).
         window.addEventListener('resize', floatPanel);
+    }
+
+    // --- Share the corner with the live chat (Chat2) ---
+    // Chat2 opens a fixed panel on the right edge of the page, exactly where
+    // this dock lives. The dock keeps working beside it instead of covering
+    // the messages. On phones that chat is part of the page and scrolls, so
+    // the dock steps below or above it only while both would overlap.
+    var DOCK_GAP = 12;
+    var dock = widget.querySelector('.companion-widget-dock');
+    function openChat() {
+        var body = document.body.classList;
+        if (body.contains('chat2Collapsed')) return null;
+        var chat = document.getElementById('yptchat2');
+        return chat && chat.offsetWidth ? chat : null;
+    }
+    // offsetWidth ignores the slide-in transform, so the dock goes straight to its final place.
+    function chatRailWidth() {
+        var body = document.body.classList;
+        if (!body.contains('Chat2StaticRight') || body.contains('Chat2StaticMobile')) return 0;
+        var chat = openChat();
+        return chat ? chat.offsetWidth : 0;
+    }
+    // The chat is aligned to the page area, so a visible scrollbar does not count as free space.
+    function freeWidth() {
+        var rail = chatRailWidth();
+        return rail ? document.documentElement.clientWidth - rail : window.innerWidth;
+    }
+    function dodgeInlineChat() {
+        var chat = document.body.classList.contains('Chat2StaticMobile') ? openChat() : null;
+        widget.style.bottom = '';
+        // An open Companion panel is what the viewer is using: leave its close button where it is.
+        if (!chat || !panel.hidden) return;
+        var base = isMobile() ? 80 : 88;
+        // Includes the invitation bubble, which can be taller than the button.
+        var height = dock.offsetHeight;
+        var rect = chat.getBoundingClientRect();
+        var winH = window.innerHeight;
+        if (rect.top >= winH - base + DOCK_GAP || rect.bottom <= winH - base - height - DOCK_GAP) return;
+        var below = winH - rect.bottom - DOCK_GAP - height;
+        var above = winH - rect.top + DOCK_GAP;
+        if (below >= DOCK_GAP) widget.style.bottom = Math.round(below) + 'px';
+        else if (above + height <= winH) widget.style.bottom = Math.round(above) + 'px';
+    }
+    var railWidth = 0;
+    function shareCorner() {
+        var width = chatRailWidth();
+        if (width !== railWidth) {
+            railWidth = width;
+            widget.style.setProperty('--companion-dock-x', width + 'px');
+            floatPanel();
+        }
+        dodgeInlineChat();
+    }
+    if (window.MutationObserver) {
+        var watchedChat = null;
+        var sizeObserver = window.ResizeObserver ? new window.ResizeObserver(shareCorner) : null;
+        var cornerFrame = 0;
+        if (sizeObserver) sizeObserver.observe(dock);
+        var followChat = function () {
+            var chat = document.getElementById('yptchat2');
+            // Chat2 may print its panel after this script and changes its width with a transition.
+            if (sizeObserver && chat && chat !== watchedChat) {
+                watchedChat = chat;
+                sizeObserver.observe(chat);
+            }
+            shareCorner();
+        };
+        new window.MutationObserver(followChat).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        // The panel's own open/close changes whether the dock should step aside.
+        new window.MutationObserver(shareCorner).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+        window.addEventListener('resize', shareCorner);
+        window.addEventListener('scroll', function () {
+            if (cornerFrame) return;
+            cornerFrame = window.requestAnimationFrame(function () { cornerFrame = 0; dodgeInlineChat(); });
+        }, { passive: true });
+        followChat();
     }
 
     // --- Host player control (see frontend/src/components/EmbedPlayerProvider.tsx) ---

@@ -43,15 +43,13 @@ class CustomizeAdvanced extends PluginAbstract {
         return "1.2";
     }
 
-    public static function getDataObjectDeprecated() {
-        return array(
-            'EnableMinifyJS',
-            'usePreloadLowResolutionImages',
-            'useFFMPEGToGenerateThumbs',
-            'makeVideosInactiveAfterEncode',
-            'makeVideosUnlistedAfterEncode',
-            'embedBackgroundColor',
-            );
+    public function getDataObject()
+    {
+        $obj = parent::getDataObject();
+        // Old installations can still have these keys in saved plugin settings.
+        unset($obj->EnableMinifyJS, $obj->usePreloadLowResolutionImages, $obj->useFFMPEGToGenerateThumbs);
+        unset($obj->makeVideosInactiveAfterEncode, $obj->makeVideosUnlistedAfterEncode, $obj->embedBackgroundColor);
+        return $obj;
     }
 
     public static function getDataObjectExperimental() {
@@ -215,7 +213,6 @@ class CustomizeAdvanced extends PluginAbstract {
         $obj->showLocalEncoder = true;
         self::addDataObjectHelper('showLocalEncoder', 'Show Local Encoder', 'Show the Local Encoder download page in upload screens and recommend it when URL imports fail. The Web Encoder remains required for AVideo media services.');
         $obj->doNotShowEmbedButton = false;
-        $obj->embedBackgroundColor = "white";
         $obj->embedButtonLabel = "";
         $obj->embedCodeTemplate = '<div class="embed-responsive embed-responsive-16by9" style="position: relative;padding-bottom: 56.25% !important;"><iframe width="640" height="360" style="max-width: 100%;max-height: 100%; border:none;position: absolute;top: 0;left: 0;width: 100%; height: 100%;" src="{embedURL}" frameborder="0" '.Video::$iframeAllowAttributes.' scrolling="no" videoLengthInSeconds="{videoLengthInSeconds}">iFrame is not supported!</iframe></div>';
         $obj->embedCodeTemplateObject = '<div class="embed-responsive embed-responsive-16by9"><object width="640" height="360"><param name="movie" value="{embedURL}"></param><param name="allowFullScreen" value="true"></param><param name="allowscriptaccess" value="always"></param><embed src="{embedURL}" allowscriptaccess="always" allowfullscreen="true" width="640" height="360"></embed></object></div>';
@@ -258,8 +255,6 @@ class CustomizeAdvanced extends PluginAbstract {
         $obj->doNotShowLeftMenuAudioAndVideoButtons = false;
         $obj->doNotShowWebsiteOnContactForm = false;
         $obj->doNotUseXsendFile = false;
-        $obj->makeVideosInactiveAfterEncode = false;
-        $obj->makeVideosUnlistedAfterEncode = false;
 
         $o = new stdClass();
         $o->type = array();
@@ -272,13 +267,14 @@ class CustomizeAdvanced extends PluginAbstract {
             $o->type[$statusIndex] = Video::$statusDesc[$statusIndex];
         }
 
+        // Preserve the publication policy of installations predating defaultVideoStatus.
         $dbObject = PluginAbstract::getObjectDataFromDatabase($this->getUUID());
 
         if (!empty($dbObject->makeVideosInactiveAfterEncode)) {
             $o->value = Video::STATUS_INACTIVE;
         } elseif (!empty($dbObject->makeVideosUnlistedAfterEncode)) {
             $o->value = Video::STATUS_UNLISTED;
-        }else{
+        } else {
             $o->value = Video::STATUS_ACTIVE;
         }
         $obj->defaultVideoStatus = $o;
@@ -296,7 +292,6 @@ class CustomizeAdvanced extends PluginAbstract {
         $obj->removeBrowserChannelLinkFromMenu = false;
         $obj->removeBrowserChannelPerGroupLinkFromMenu = true;
         $obj->browserChannelPerGroupLinkFromMenuLabel = 'Channels by Group';
-        $obj->EnableMinifyJS = false;
         $obj->disableShareAndPlaylist = false;
         $obj->disableShareOnly = false;
         $obj->disableEmailSharing = false;
@@ -347,12 +342,10 @@ class CustomizeAdvanced extends PluginAbstract {
         $obj->autoHideNavbar = true;
         $obj->autoHideNavbarInSeconds = 0;
         $obj->videosCDN = "";
-        $obj->useFFMPEGToGenerateThumbs = false;
         $obj->thumbsWidthPortrait = 170;
         $obj->thumbsHeightPortrait = 250;
         $obj->thumbsWidthLandscape = 640;
         $obj->thumbsHeightLandscape = 360;
-        $obj->usePreloadLowResolutionImages = false;
         $obj->showImageDownloadOption = false;
         $obj->doNotDisplayViews = false;
         $obj->doNotDisplayLikes = false;

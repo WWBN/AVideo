@@ -4,8 +4,7 @@ $filter = [
     'doNotShowEncoderResolutionLow' => __('Do not allow encode in Low resolution'),
     'doNotShowEncoderResolutionSD' => __('Do not allow encode in SD resolution'),
     'doNotShowEncoderResolutionHD' => __('Do not allow encode in HD resolution'),
-    'makeVideosInactiveAfterEncode' => __('Maybe you need to approve or check something on your video before make it public'),
-    'makeVideosUnlistedAfterEncode' => __('Maybe you need to approve or check something on your video before make it public'),
+    'defaultVideoStatus' => __('Default video status'),
 ];
 
 createTable("CustomizeAdvanced", $filter);

@@ -33,7 +33,7 @@ _error_log("Starting Socket server at port {$SocketDataObj->port}");
 $scheme = parse_url($global['webSiteRootURL'], PHP_URL_SCHEME);
 echo "Starting AVideo Socket server version {$SocketDataObj->serverVersion} on port {$SocketDataObj->port}" . PHP_EOL;
 
-if (strtolower($scheme) !== 'https' || !empty($SocketDataObj->forceNonSecure)) {
+if (strtolower($scheme) !== 'https') {
     $context = array('tls' => array(
             'local_cert' => $global['systemRootPath'] . 'plugin/YPTSocket/localhost.pem',
             'allow_self_signed' => true, // Allow self signed certs (should be false in production)
@@ -45,7 +45,6 @@ if (strtolower($scheme) !== 'https' || !empty($SocketDataObj->forceNonSecure)) {
     $context = array('tls' => array(
             'local_cert' => $SocketDataObj->server_crt_file,
             'local_pk' => $SocketDataObj->server_key_file,
-            'allow_self_signed' => $SocketDataObj->allow_self_signed, // Allow self signed certs (should be false in production)
             'verify_peer' => false,
             'verify_peer_name' => false,
             'security_level' => 0
@@ -54,7 +53,7 @@ if (strtolower($scheme) !== 'https' || !empty($SocketDataObj->forceNonSecure)) {
 
 $message = new Message2();
 
-$socket = new React\Socket\SocketServer($SocketDataObj->uri . ':' . $SocketDataObj->port, $context);
+$socket = new React\Socket\SocketServer('0.0.0.0:' . $SocketDataObj->port, $context);
 
 $socket = new React\Socket\LimitingServer($socket, null);
 

@@ -78,8 +78,10 @@ $videoEditorPlaceholder = ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHol
                                 <?php include $global['systemRootPath'] . 'plugin/CustomizeAdvanced/localEncoderPromo.php'; ?>
                                 <form id="upload" method="post" action="<?php echo $global['webSiteRootURL'] . "view/mini-upload-form/upload.php"; ?>" enctype="multipart/form-data">
                                     <div id="drop">
-                                        <a><?php echo __("Browse files"); ?></a>
-                                        <input type="file" name="upl" />
+                                        <i class="fas fa-cloud-upload-alt" aria-hidden="true"></i>
+                                        <span class="uploadDropText"><?php echo __("Drop Here"); ?></span>
+                                        <span class="uploadBrowse btn btn-primary" aria-hidden="true"><?php echo __("Browse files"); ?></span>
+                                        <input type="file" name="upl" aria-label="<?php echo htmlspecialchars(__("Browse files"), ENT_QUOTES, 'UTF-8'); ?>" />
                                         <input type="hidden" name="videos_id" id="fileUploadVideos_id" />
                                     </div>
                                     <ul>

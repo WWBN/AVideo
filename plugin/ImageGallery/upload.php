@@ -38,8 +38,10 @@ $_page = new Page(array('Edit Gallery'));
 
             <form id="upload" method="post" action="<?php echo $global['webSiteRootURL']; ?>plugin/ImageGallery/upload.json.php?videos_id=<?php echo $videos_id; ?>" enctype="multipart/form-data">
                 <div id="drop">
-                    <a><?php echo __("Browse files"); ?></a>
-                    <input type="file" name="upl" />
+                    <i class="fas fa-cloud-upload-alt" aria-hidden="true"></i>
+                    <span class="uploadDropText"><?php echo __("Drop Here"); ?></span>
+                    <span class="uploadBrowse btn btn-primary" aria-hidden="true"><?php echo __("Browse files"); ?></span>
+                    <input type="file" name="upl" aria-label="<?php echo htmlspecialchars(__("Browse files"), ENT_QUOTES, 'UTF-8'); ?>" />
                 </div>
 
                 <ul>
@@ -54,13 +56,11 @@ $_page = new Page(array('Edit Gallery'));
         <!-- Images will be loaded here -->
     </div>
 </div>
-<!-- JavaScript Includes -->
-<script src="<?php echo getURL('view/mini-upload-form/assets/js/jquery.knob.js'); ?>"></script>
-
 <!-- jQuery File Upload Dependencies -->
 <script src="<?php echo getURL('view/mini-upload-form/assets/js/jquery.ui.widget.js'); ?>"></script>
 <script src="<?php echo getURL('view/mini-upload-form/assets/js/jquery.iframe-transport.js'); ?>"></script>
 <script src="<?php echo getURL('view/mini-upload-form/assets/js/jquery.fileupload.js'); ?>"></script>
+<script src="<?php echo getURL('view/mini-upload-form/assets/js/upload-box.js'); ?>"></script>
 <script>
     var galleryList = <?php echo json_encode($list); ?>;
 
@@ -135,77 +135,34 @@ $_page = new Page(array('Edit Gallery'));
 
 
     $(document).ready(function() {
-        var ul = $('#upload ul');
-        $('#drop a').click(function() {
-            // Simulate a click on the file input button
-            // to show the file browser dialog
-            $(this).parent().find('input').click();
-        });
-        // Initialize the jQuery File Upload plugin
         $('#upload').fileupload({
-            dropZone: null,
+            dropZone: $('#drop'),
             pasteZone: null,
-            // This function is called when a file is added to the queue;
-            // either via the browse button, or via drag/drop:
+            // One file at a time, also when several are dropped
+            drop: function(e, data) {
+                data.files = data.files.slice(0, 1);
+            },
             add: function(e, data) {
-                var tpl = $('<li class="working"><input type="text" value="0" data-width="48" data-height="48"' +
-                    ' data-fgColor="#0788a5" data-readOnly="1" data-bgColor="#3e4043" /><p style="color:#AAA;" class="action">Uploading...</p><p class="filename"></p><span></span></li>');
-                // Append the file name and file size
-                tpl.find('p.filename').text(data.files[0].name)
-                    .append('<i>' + humanFileSize(data.files[0].size) + '</i>');
-                // Add the HTML to the UL element
-                data.context = tpl.appendTo(ul);
-                // Initialize the knob plugin
-                tpl.find('input').knob();
-                // Listen for clicks on the cancel icon
-                tpl.find('span').click(function() {
-
-                    if (tpl.hasClass('working')) {
-                        jqXHR.abort();
-                    }
-
-                    tpl.fadeOut(function() {
-                        tpl.remove();
-                    });
+                avideoUploadBox.add(data, function() {
+                    return data.submit();
                 });
-                // Automatically upload the file once it is added to the queue
-                var jqXHR = data.submit();
-                videoUploaded = true;
             },
             progress: function(e, data) {
-
-                // Calculate the completion percentage of the upload
-                var progress = parseInt(data.loaded / data.total * 100, 10);
-                // Update the hidden input field and trigger a change
-                // so that the jQuery knob plugin knows to update the dial
-                data.context.find('input').val(progress).change();
-                if (progress == 100) {
-                    data.context.removeClass('working');
-                }
+                avideoUploadBox.progress(data);
             },
             fail: function(e, data) {
-                // Something has gone wrong!
-                data.context.addClass('error');
+                avideoUploadBox.fail(data);
             },
             done: function(e, data) {
-                console.log('done', data);
                 avideoResponse(data.result);
                 if (data.result.error) {
-                    data.context.addClass('error');
-                    data.context.find('p.action').text("Error");
+                    avideoUploadBox.error(data, data.result.msg);
                 } else {
-                    data.context.find('p.action').html("Upload done");
-                    data.context.addClass('working');
+                    avideoUploadBox.done(data);
                     galleryList = data.result.list;
                     displayImages();
-                    //$("#grid").bootgrid("reload");
                 }
             }
-
-        });
-        // Prevent the default action when a file is dropped on the window
-        $(document).on('drop dragover', function(e) {
-            e.preventDefault();
         });
         // Initially display images
         displayImages();

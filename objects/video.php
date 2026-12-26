@@ -4823,7 +4823,7 @@ if (!class_exists('Video')) {
 
             //self::_moveSourceFilesToDir($filename);
             $paths = self::getPaths($filename);
-            if ($type == '_thumbsSmallV2.jpg' && empty($advancedCustom->usePreloadLowResolutionImages)) {
+            if ($type == '_thumbsSmallV2.jpg') {
                 $result = ['path' => ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHolders::$RETURN_PATH), 'url' => ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHolders::$RETURN_URL)];
                 if (!$includePath) {
                     unset($result['path']);
@@ -6215,13 +6215,6 @@ if (!class_exists('Video')) {
                 $obj->thumbsJpg = $thumbsSource['url'];
                 convertImageIfNotExists($jpegSource['path'], $thumbsSource['path'], $advancedCustom->thumbsWidthLandscape, $advancedCustom->thumbsHeightLandscape, true);
                 //_error_log("convertImageIfNotExists {$jpegSource['path']}, {$thumbsSource['path']}");
-                TimeLogEnd($timeLog1, __LINE__, $timeLog1Limit);
-                // Without usePreloadLowResolutionImages, getSourceFile() answers the placeholder file itself, which
-                // convertImageIfNotExists() would delete when the configured thumbnail is larger than it
-                if (!empty($advancedCustom->usePreloadLowResolutionImages)) {
-                    convertImageIfNotExists($jpegSource['path'], $thumbsSmallSource['path'], $advancedCustom->thumbsWidthLandscape / 2, $advancedCustom->thumbsHeightLandscape / 2, true);
-                }
-                //_error_log("convertImageIfNotExists {$jpegSource['path']}, {$thumbsSmallSource['path']}");
                 TimeLogEnd($timeLog1, __LINE__, $timeLog1Limit);
             } else {
                 if ($type == Video::$videoTypeArticle) {

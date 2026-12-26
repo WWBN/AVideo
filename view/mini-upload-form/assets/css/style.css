@@ -1,133 +1,341 @@
-
-
-/*----------------------------
-    The file upload form
------------------------------*/
-
-
-#upload{
-    font-family:'PT Sans Narrow', sans-serif;
-    background-color:#373a3d;
-
-    background-image:-webkit-linear-gradient(top, #373a3d, #313437);
-    background-image:-moz-linear-gradient(top, #373a3d, #313437);
-    background-image:linear-gradient(top, #373a3d, #313437);
-
-    padding:30px;
-    border-radius:3px;
-
-    box-shadow: 0 0 10px rgba(0, 0, 0, 0.3);
+/*
+ * File upload box: #upload (form) > #drop (drop zone) + ul (file list).
+ * Used by /upload, the video manager, list-images, ImageGallery and the Chat2 and Backup plugins.
+ * Colors come from the active theme: text uses currentColor, and upload-box.js copies the theme's
+ * .btn-primary color into --upload-accent.
+ */
+#upload {
+    --upload-accent-color: var(--upload-accent, #337ab7);
+    --upload-line: color-mix(in srgb, currentColor 16%, transparent);
+    --upload-surface: color-mix(in srgb, currentColor 5%, transparent);
+    margin: 0 0 15px;
 }
 
-#drop{
-    background-color: #2E3134;
-    padding: 40px 50px;
-    margin-bottom: 30px;
-    border: 20px solid rgba(0, 0, 0, 0);
-    border-radius: 3px;
-    border-image: url('../img/border-image.png') 25 repeat;
-    text-align: center;
-    text-transform: uppercase;
-
-    font-size:16px;
-    font-weight:bold;
-    color:#7f858a;
-}
-
-#drop a{
-    background-color:#007a96;
-    padding:12px 26px;
-    color:#fff;
-    font-size:14px;
-    border-radius:2px;
-    cursor:pointer;
-    display:inline-block;
-    margin-top:12px;
-    line-height:1;
-}
-
-#drop a:hover{
-    background-color:#0986a3;
-}
-
-#drop input{
-    display:none;
-}
-
-#upload ul{
-    list-style:none;
-    margin:0 -30px;
-    border-top:1px solid #2b2e31;
-    border-bottom:1px solid #3d4043;
-}
-
-#upload ul li{
-
-    background-color:#333639;
-
-    background-image:-webkit-linear-gradient(top, #333639, #303335);
-    background-image:-moz-linear-gradient(top, #333639, #303335);
-    background-image:linear-gradient(top, #333639, #303335);
-
-    border-top:1px solid #3d4043;
-    border-bottom:1px solid #2b2e31;
-    padding:15px;
-    height: 70px;
-
+/* Drop zone. The transparent file input covers it all: a tap, a click or the keyboard opens the file picker. */
+#drop {
     position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 210px;
+    padding: 28px 20px;
+    border: 2px dashed color-mix(in srgb, currentColor 30%, transparent);
+    border-radius: 16px;
+    background: var(--upload-surface);
+    text-align: center;
+    font-size: 16px;
+    transition: border-color .2s ease, background-color .2s ease, box-shadow .2s ease;
 }
 
-#upload ul li input{
+#drop > br {
     display: none;
 }
-#upload ul li p.action{
-    top: 10px;
+
+#drop > i,
+#drop:not(:has(> i))::before {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--upload-accent-color) 16%, transparent);
+    color: color-mix(in srgb, var(--upload-accent-color) 65%, currentColor);
+    font-size: 26px;
+    line-height: 1;
+    transition: transform .25s cubic-bezier(.2, .8, .2, 1);
 }
-#upload ul li p{
+
+/* Pages that print no icon (older plugin versions) */
+#drop:not(:has(> i))::before {
+    content: "\f0ee";
+    font-family: "Font Awesome 7 Free", "Font Awesome 6 Free", "Font Awesome 5 Free";
+    font-weight: 900;
+}
+
+#drop > a,
+#drop > .uploadBrowse {
+    display: inline-block;
+    min-height: 44px;
+    padding: 11px 26px;
+    border-radius: 22px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+    text-decoration: none;
+}
+
+#drop > a:not(.btn) {
+    background: var(--upload-accent-color);
+    color: #fff;
+}
+
+#drop input[type="file"] {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
     width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    font-size: 0;
+}
+
+#drop:hover,
+#drop:focus-within,
+#drop.uploadDragOver {
+    border-color: var(--upload-accent-color);
+    background: color-mix(in srgb, var(--upload-accent-color) 8%, transparent);
+}
+
+#drop:has(input:focus-visible),
+#drop.uploadDragOver {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--upload-accent-color) 30%, transparent);
+}
+
+#drop:hover > i,
+#drop:hover::before {
+    transform: translateY(-3px);
+}
+
+#drop.uploadDragOver > i,
+#drop.uploadDragOver::before {
+    transform: translateY(-6px) scale(1.12);
+}
+
+/* File list */
+#upload ul {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+#upload ul:not(:has(li)) {
+    display: none;
+}
+
+#upload ul li {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 12px;
+    align-items: center;
+    padding: 10px 6px 10px 12px;
+    border: 1px solid var(--upload-line);
+    border-radius: 12px;
+    background: var(--upload-surface);
+    animation: uploadItemIn .3s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+#upload ul li.error {
+    border-color: color-mix(in srgb, #e5484d 60%, transparent);
+}
+
+#upload .uploadItemIcon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--upload-accent-color) 16%, transparent);
+    color: color-mix(in srgb, var(--upload-accent-color) 65%, currentColor);
+    font-size: 18px;
+}
+
+#upload .uploadItem.done .uploadItemIcon {
+    background: color-mix(in srgb, #30a46c 20%, transparent);
+    color: color-mix(in srgb, #30a46c 70%, currentColor);
+}
+
+#upload .uploadItem.error .uploadItemIcon {
+    background: color-mix(in srgb, #e5484d 20%, transparent);
+    color: color-mix(in srgb, #e5484d 70%, currentColor);
+}
+
+#upload .uploadItemName {
     overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
     white-space: nowrap;
-    color: #EEE;
+}
+
+#upload .uploadItemMeta {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 10px;
+    font-size: 13px;
+}
+
+#upload .uploadItemStatus {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#upload .uploadItemSize,
+#upload .uploadItemPercent {
+    opacity: .75;
+    font-variant-numeric: tabular-nums;
+}
+
+#upload .uploadItemPercent {
+    margin-left: auto;
+}
+
+#upload .uploadItem .progress {
+    height: 6px;
+    margin: 7px 0 2px;
+    border-radius: 3px;
+    background: var(--upload-line);
+    box-shadow: none;
+}
+
+#upload .uploadItem.done .progress,
+#upload .uploadItem.error .progress,
+#upload .uploadItem.done .uploadItemPercent,
+#upload .uploadItem.error .uploadItemPercent {
+    display: none;
+}
+
+#upload .uploadItemRemove {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
     font-size: 16px;
-    font-weight: bold;
-    position: absolute;
-    top: 27px;
-    left: 100px;
+    opacity: .7;
 }
 
-#upload ul li i{
+#upload .uploadItemRemove:hover,
+#upload .uploadItemRemove:focus-visible {
+    background: var(--upload-line);
+    opacity: 1;
+}
+
+/* Rows printed by plugins with their own script: jquery.knob ring + p.filename + p.action + span (remove) */
+#upload ul li:not(.uploadItem) > input {
+    display: none;
+}
+
+#upload ul li:not(.uploadItem) > div {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+}
+
+#upload ul li:not(.uploadItem) p {
+    grid-column: 2;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#upload ul li:not(.uploadItem) p.filename {
+    grid-row: 1;
+    font-weight: 600;
+}
+
+#upload ul li:not(.uploadItem) p.action {
+    grid-row: 2;
+    color: inherit !important; /* the rows carry an inline gray that only suits a dark box */
+    font-size: 13px;
+    opacity: .8;
+}
+
+#upload ul li:not(.uploadItem) p.filename i {
+    margin-left: 8px;
+    font-size: 13px;
+    font-style: normal;
     font-weight: normal;
-    font-style:normal;
-    color:#7f7f7f;
-    display:block;
+    opacity: .75;
 }
 
-#upload ul li canvas{
-    top: 15px;
-    left: 32px;
-    position: absolute;
+#upload ul li:not(.uploadItem).error p.action {
+    color: color-mix(in srgb, #e5484d 70%, currentColor) !important;
+    opacity: 1;
 }
 
-#upload ul li span{
-    width: 15px;
-    height: 12px;
-    background: url('../img/icons.png') no-repeat;
-    position: absolute;
-    top: 34px;
-    right: 33px;
-    cursor:pointer;
+#upload ul li:not(.uploadItem) > span {
+    display: flex;
+    grid-row: 1 / span 2;
+    grid-column: 3;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    cursor: pointer;
+    opacity: .7;
 }
 
-#upload ul li.working span{
-    height: 16px;
-    background-position: 0 -12px;
+#upload ul li:not(.uploadItem) > span::before {
+    content: "\00d7";
+    font-size: 26px;
+    line-height: 1;
 }
 
-#upload ul li.error p{
-    color:red;
+#upload ul li:not(.uploadItem) > span:hover {
+    background: var(--upload-line);
+    opacity: 1;
 }
 
-#upload ul li.error span{
-    height: 16px;
-    background-position: 0 -12px;
+/* Notes below the box on /upload */
+.uploadPage {
+    max-width: 820px;
+    margin: 20px auto;
+}
+
+.uploadNotes {
+    margin: 0;
+    font-size: 13px;
+}
+
+.uploadNotes li + li {
+    margin-top: 8px;
+}
+
+/* Touch screens cannot drag files into the page */
+@media (hover: none) and (pointer: coarse) {
+    #drop > .uploadDropText {
+        display: none;
+    }
+}
+
+@media (max-width: 767px) {
+    #drop {
+        min-height: 170px;
+        padding: 22px 14px;
+    }
+}
+
+@keyframes uploadItemIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #drop,
+    #drop > i,
+    #drop::before {
+        transition: none;
+    }
+
+    #upload ul li,
+    #upload .progress-bar {
+        animation: none;
+        transition: none;
+    }
 }

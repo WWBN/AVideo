@@ -316,7 +316,7 @@ class Plugin extends ObjectYPT
      */
     public static $corePluginDirs = [
         'AD_Overlay', 'AD_Server', 'AD_Server_Location', 'AdBlockerDetector', 'ADs', 'AdsForJesus', 'AI', 'API',
-        'Articles', 'Audit', 'AuthorizeNet', 'AutoPostOnSocialMedia', 'BitLy', 'BlockonomicsYPT', 'Bookmark',
+        'Articles', 'Audit', 'AuthorizeNet', 'AutoPostOnSocialMedia', 'BitLy', 'Bookmark',
         'BTCPayments', 'BulkEmbed', 'Cache', 'CDN', 'CloneSite', 'CookieAlert', 'CustomizeAdvanced', 'CustomizeUser',
         'DiscordNotify', 'FirstPageChannelList', 'FloatVideo', 'Gallery', 'Hotkeys', 'ImageGallery', 'JustWatch',
         'Layout', 'Live', 'LiveLinks', 'LoginApple', 'LoginControl', 'LoginFacebook', 'LoginGoogle', 'LoginLinkedin',
@@ -351,7 +351,6 @@ class Plugin extends ObjectYPT
         'Backup' => 'Backup-Plugin',
         'BitLy' => 'BitLy-Plugin',
         'Blackblaze_B2' => 'BackBlaze-B2-plugin',
-        'BlockonomicsYPT' => 'BlockonomicsYPT-Plugin-(Deprecated)',
         'Bookmark' => 'Bookmark-Plugin',
         'BTCPayments' => 'BTCPayments-Plugin',
         'BulkEmbed' => 'BulkEmbed-Plugin',

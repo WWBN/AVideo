@@ -811,13 +811,11 @@ if (empty($advancedCustom)) {
 
 <script src="<?php echo getURL('view/js/bootstrap-datetimepicker/js/bootstrap-datetimepicker.min.js'); ?>" type="text/javascript"></script>
 
-<!-- JavaScript Includes -->
-<script src="<?php echo getURL('view/mini-upload-form/assets/js/jquery.knob.js'); ?>"></script>
-
 <!-- jQuery File Upload Dependencies -->
 <script src="<?php echo getURL('view/mini-upload-form/assets/js/jquery.ui.widget.js'); ?>"></script>
 <script src="<?php echo getURL('view/mini-upload-form/assets/js/jquery.iframe-transport.js'); ?>"></script>
 <script src="<?php echo getURL('view/mini-upload-form/assets/js/jquery.fileupload.js'); ?>"></script>
+<script src="<?php echo getURL('view/mini-upload-form/assets/js/upload-box.js'); ?>"></script>
 <?php
 echo AVideoPlugin::getManagerVideosJavaScripts();
 if (empty($advancedCustom->disableHTMLDescription)) {
@@ -1795,112 +1793,44 @@ if (empty($advancedCustom->disableHTMLDescription)) {
         $('#videoFormModal').on('shown.bs.modal', function() {
             $(document).off('focusin.modal');
         });
-        var ul = $('#upload ul');
-        $('#drop a').click(function() {
-            // Simulate a click on the file input button
-            // to show the file browser dialog
-            $(this).parent().find('input').click();
-        });
-        // Initialize the jQuery File Upload plugin
         $('#upload').fileupload({
-            dropZone: null,
+            dropZone: $('#drop'),
             pasteZone: null,
-            // This function is called when a file is added to the queue;
-            // either via the browse button, or via drag/drop:
+            // One file at a time, also when several are dropped
+            drop: function(e, data) {
+                data.files = data.files.slice(0, 1);
+            },
             add: function(e, data) {
-                var tpl = $('<li class="working"><input type="text" value="0" data-width="48" data-height="48"' +
-                    ' data-fgColor="#0788a5" data-readOnly="1" data-bgColor="#3e4043" /><p style="color:#AAA;" class="action">Uploading...</p><p class="filename"></p><span></span></li>');
-                // Append the file name and file size
-                tpl.find('p.filename').text(data.files[0].name)
-                    .append('<i>' + formatFileSize(data.files[0].size) + '</i>');
-                // Add the HTML to the UL element
-                data.context = tpl.appendTo(ul);
-                // Initialize the knob plugin
-                tpl.find('input').knob();
-                // Listen for clicks on the cancel icon
-                tpl.find('span').click(function() {
-                    if (tpl.hasClass('working')) {
-                        jqXHR.abort();
-                    }
-                    tpl.fadeOut(function() {
-                        tpl.remove();
+                avideoUploadBox.add(data, function() {
+                    // Use the filename without extension as the title
+                    data.formData = {
+                        title: data.files[0].name.replace(/\.[^/.]+$/, ""),
+                        videos_id: videos_id
+                    };
+                    return videoEditorQueueUpload(data, videoReservationRequest, function() {
+                        return $('#inputVideoId').val();
+                    }, function() {
+                        avideoUploadBox.error(data, <?php echo json_encode(__('The video could not be prepared. Reopen Direct upload and try again.')); ?>);
                     });
-                });
-                // Extract the filename without extension
-                var filenameWithoutExt = data.files[0].name.replace(/\.[^/.]+$/, "");
-                // Add the filename without extension as a title parameter
-                data.formData = {
-                    title: filenameWithoutExt,
-                    videos_id: videos_id
-                };
-                // Automatically upload the file once it is added to the queue
-                var jqXHR = videoEditorQueueUpload(data, videoReservationRequest, function() {
-                    return $('#inputVideoId').val();
-                }, function() {
-                    data.context.removeClass('working').addClass('error');
-                    data.context.find('p.action').text(__('Error'));
-                    avideoAlertError(<?php echo json_encode(__('The video could not be prepared. Reopen Direct upload and try again.')); ?>);
                 });
                 videoUploaded = true;
             },
             progress: function(e, data) {
-                // Calculate the completion percentage of the upload
-                var progress = parseInt(data.loaded / data.total * 100, 10);
-                // Update the hidden input field and trigger a change
-                // so that the jQuery knob plugin knows to update the dial
-                data.context.find('input').val(progress).change();
-                if (progress == 100) {
-                    data.context.removeClass('working');
-                }
+                avideoUploadBox.progress(data);
             },
             fail: function(e, data) {
-                // Something has gone wrong!
-                data.context.addClass('error');
+                avideoUploadBox.fail(data);
             },
             done: function(e, data) {
-                if (data.result.error && data.result.msg) {
-                    avideoAlertError(data.result.ms);
-                    data.context.addClass('error');
-                    data.context.find('p.action').text("Error");
-                } else if (data.result.status === "error") {
-                    if (typeof data.result.msg === 'string') {
-                        msg = data.result.msg;
-                    } else {
-                        msg = data.result.msg[data.result.msg.length - 1];
-                    }
-                    avideoAlertError(msg);
-                    data.context.addClass('error');
-                    data.context.find('p.action').text("Error");
+                if (data.result.error || data.result.status === "error") {
+                    avideoUploadBox.error(data, data.result.msg);
                 } else {
-                    console.log('upload done', data.result);
                     videos_id = data.result.videos_id;
-                    data.context.find('p.action').html("Upload done");
-                    data.context.addClass('working');
+                    avideoUploadBox.done(data);
                     $("#grid").bootgrid("reload");
                 }
             }
         });
-
-        // Prevent the default action when a file is dropped on the window
-        $(document).on('drop dragover', function(e) {
-            e.preventDefault();
-        });
-        // Helper function that formats the file sizes
-        function formatFileSize(bytes) {
-            if (typeof bytes !== 'number') {
-                return '';
-            }
-
-            if (bytes >= 1000000000) {
-                return (bytes / 1000000000).toFixed(2) + ' GB';
-            }
-
-            if (bytes >= 1000000) {
-                return (bytes / 1000000).toFixed(2) + ' MB';
-            }
-
-            return (bytes / 1000).toFixed(2) + ' KB';
-        }
         if (!empty(_editVideo)) {
             waitToSubmit = true;
             editVideo(_editVideo);
@@ -2470,7 +2400,7 @@ if (empty($advancedCustom->disableHTMLDescription)) {
                         '<span class="content-chip-badge">#' + parseInt(row.id, 10) + '</span></summary><div class="content-disclosure-panel tagsContainer">' + tags + '</div></details>';
                 },
                 "filesize": function(column, row) {
-                    return formatFileSize(row.filesize);
+                    return humanFileSize(row.filesize);
                 },
                 "sites_id": function(column, row) {
                     if (row.sites_id) {

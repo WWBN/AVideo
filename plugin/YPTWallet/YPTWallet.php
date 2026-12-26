@@ -97,12 +97,12 @@ class YPTWallet extends PluginAbstract
         );
     }
 
-    public static function getDataObjectDeprecated()
+    public function getDataObject()
     {
-        return array(
-            'RedirectURL',
-            'CancelURL',
-        );
+        $obj = parent::getDataObject();
+        // Old installations can still have these keys in saved plugin settings.
+        unset($obj->RedirectURL, $obj->CancelURL, $obj->enablePlugin_YPTWalletBlockonomics);
+        return $obj;
     }
 
 
@@ -110,7 +110,6 @@ class YPTWallet extends PluginAbstract
     {
         return array(
             'enablePlugin_YPTWalletRazorPay',
-            'enablePlugin_YPTWalletBlockonomics'
         );
     }
 

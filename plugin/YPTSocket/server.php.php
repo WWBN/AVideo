@@ -137,7 +137,7 @@ if (!isCertificateValid($SocketDataObj->server_crt_file)) {
 
 $sslFound = file_exists($SocketDataObj->server_crt_file) && is_readable($SocketDataObj->server_crt_file) && file_exists($SocketDataObj->server_key_file) && is_readable($SocketDataObj->server_key_file);
 
-if ((strtolower($scheme) !== 'https' || !empty($SocketDataObj->forceNonSecure)) && !$sslFound) {
+if (strtolower($scheme) !== 'https' && !$sslFound) {
     echo "Your socket server does NOT use a secure connection" . PHP_EOL;
     $server = IoServer::factory(
         new HttpServer(
@@ -161,7 +161,6 @@ if ((strtolower($scheme) !== 'https' || !empty($SocketDataObj->forceNonSecure)) 
     $parameters = [
         'local_cert' => $SocketDataObj->server_crt_file,
         'local_pk' => $SocketDataObj->server_key_file,
-        'allow_self_signed' => $SocketDataObj->allow_self_signed, // Allow self signed certs (should be false in production)
         'verify_peer' => false,
         'verify_peer_name' => false,
         'security_level' => 0
@@ -170,11 +169,11 @@ if ((strtolower($scheme) !== 'https' || !empty($SocketDataObj->forceNonSecure)) 
     foreach ($parameters as $key => $value) {
         echo "Parameter [{$key}]: $value " . PHP_EOL;
     }
-    echo "Starting ... {$SocketDataObj->uri}:{$SocketDataObj->port}" . PHP_EOL;
+    echo "Starting ... 0.0.0.0:{$SocketDataObj->port}" . PHP_EOL;
     echo "DO NOT CLOSE THIS TERMINAL " . PHP_EOL;
 
     // Create WebSocket Server
-    $webSock = new ReactServer($SocketDataObj->uri . ':' . $SocketDataObj->port, $loop);
+    $webSock = new ReactServer('0.0.0.0:' . $SocketDataObj->port, $loop);
     $webSock = new SecureServer($webSock, $loop, $parameters);
 
     // Handle HTTP requests using guzzlehttp/psr7 and add CORS headers

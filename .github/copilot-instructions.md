@@ -495,7 +495,7 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   request: `startSpriteWorker()` (at most every 10 min per video) starts `createSprite.php`, which polls with
   the same video URL (the Encoder keys the job on it) and saves only a valid image (`isValidSpriteContent()`).
 - **Manual testing required**: changes to FFmpeg/encoding, HLS packaging, live streaming
-  (RTMP/on_publish flows), CDN/storage backends, payments (PayPal/Stripe/AuthorizeNet/Blockonomics),
+  (RTMP/on_publish flows), CDN/storage backends, payments (PayPal/Stripe/AuthorizeNet/BTCPayments),
   or third-party auth/social-login providers cannot be fully verified by automated tests in this
   repo. Explicitly call out in your summary that these changes need manual verification against a
   real encoder/live server/storage provider/payment sandbox before merging.

@@ -9,8 +9,7 @@ if (isBot()) {
     return false;
 }
 $refl = new ReflectionClass('SocketMessageType');
-$obj = AVideoPlugin::getDataObjectIfEnabled('YPTSocket');
-if (!empty($obj->debugAllUsersSocket) || (User::isAdmin() && !empty($obj->debugSocket))) {
+if (User::isAdmin()) {
 ?>
     <link rel="stylesheet" href="<?php echo getURL('plugin/YPTSocket/socketInfo.css'); ?>">
     <aside id="socket_info_container" class="socket_info socketMinimized socket-inspector hidden" aria-label="<?php echo __('Socket'); ?>">
@@ -57,16 +56,14 @@ if (!empty($obj->debugAllUsersSocket) || (User::isAdmin() && !empty($obj->debugS
                 <div class="socket-inspector-actions socket-info-disconnected">
                     <button type="button" class="btn btn-default btn-sm" id="socketInfoRetry"><?php echo __('Reconnect'); ?></button>
                 </div>
-                <?php if (User::isAdmin()) { ?>
-                    <details class="socket-inspector-details">
-                        <summary><?php echo __('Server administration'); ?></summary>
-                        <p class="small text-muted"><?php echo __('Restarting disconnects everyone briefly.'); ?></p>
-                        <div class="socket-inspector-actions">
-                            <button type="button" class="btn btn-default btn-sm" id="socketInfoCopyCommand" data-command="<?php echo htmlspecialchars('sudo ' . YPTSocket::getStartServerCommand(), ENT_QUOTES, 'UTF-8'); ?>"><?php echo __('Copy start command'); ?></button>
-                            <button type="button" class="btn btn-danger btn-sm" id="socketInfoRestart" data-confirm="<?php echo __('Restart the socket server? All connected users will reconnect.'); ?>"><i class="fas fa-power-off" aria-hidden="true"></i> <?php echo __('Restart server'); ?></button>
-                        </div>
-                    </details>
-                <?php } ?>
+                <details class="socket-inspector-details">
+                    <summary><?php echo __('Server administration'); ?></summary>
+                    <p class="small text-muted"><?php echo __('Restarting disconnects everyone briefly.'); ?></p>
+                    <div class="socket-inspector-actions">
+                        <button type="button" class="btn btn-default btn-sm" id="socketInfoCopyCommand" data-command="<?php echo htmlspecialchars('sudo ' . YPTSocket::getStartServerCommand(), ENT_QUOTES, 'UTF-8'); ?>"><?php echo __('Copy start command'); ?></button>
+                        <button type="button" class="btn btn-danger btn-sm" id="socketInfoRestart" data-confirm="<?php echo __('Restart the socket server? All connected users will reconnect.'); ?>"><i class="fas fa-power-off" aria-hidden="true"></i> <?php echo __('Restart server'); ?></button>
+                    </div>
+                </details>
             </div>
         </section>
         <button type="button" id="socketInfoToggle" class="socket-inspector-toggle btn btn-default" aria-expanded="false" aria-controls="socketInfoPanel" title="<?php echo __('Chat and notification connection. Click for details or drag to move.'); ?>">

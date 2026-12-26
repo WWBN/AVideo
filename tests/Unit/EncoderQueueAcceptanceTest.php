@@ -168,7 +168,7 @@ class EncoderQueueAcceptanceTest extends TestCase
 
     public function testEncoderRejectsFailedInsertBeforeDispatchingWorker()
     {
-        $source = file_get_contents(dirname(__DIR__, 2) . '/.compose/encoder/view/queue.php');
+        $source = str_replace("\r\n", "\n", file_get_contents(dirname(__DIR__, 2) . '/.compose/encoder/view/queue.php'));
         $start = strpos($source, "if (empty(\$id)) {\n    _error_log('queue: could not save");
         $this->assertNotFalse($start);
         $code = '$id = false; function _error_log($message) {} '

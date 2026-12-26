@@ -1,4 +1,5 @@
-.companion-widget { --companion-surface:#fff; --companion-text:#252529; --companion-muted:#66666f; --companion-border:#e4e4e9; --companion-hover:#f7f7f9; position:fixed; right:40px; bottom:88px; z-index:1600; font-family:inherit; }
+.companion-widget { --companion-surface:#fff; --companion-text:#252529; --companion-muted:#66666f; --companion-border:#e4e4e9; --companion-hover:#f7f7f9; position:fixed; right:calc(40px + var(--companion-dock-x, 0px)); bottom:88px; z-index:1600; font-family:inherit; transition:right .35s ease, bottom .25s ease; }
+/* --companion-dock-x is the width of the open Chat2 side panel, set by companionWidget.js. */
 /* Match the light/dark chat palette configured for this Site in Companion. */
 .companion-widget[data-theme="dark"] { --companion-surface:#202024; --companion-text:#f0f0f3; --companion-muted:#b0b0bc; --companion-border:#38383f; --companion-hover:#303036; color-scheme:dark; }
 .companion-widget-dock { display:flex; align-items:center; justify-content:flex-end; gap:12px; }
@@ -27,7 +28,7 @@
 .companion-widget-teaser-dismiss { flex:none; width:28px; height:28px; padding:0; border:0; border-radius:50%; background:none; color:var(--companion-muted); font-size:13px; cursor:pointer; }
 .companion-widget-teaser-dismiss:hover { background:var(--companion-hover); color:var(--companion-text); }
 @keyframes companion-teaser-in { from { opacity:0; transform:translateX(8px); } to { opacity:1; transform:none; } }
-@media (prefers-reduced-motion: reduce) { .companion-widget-teaser { animation:none; } .companion-widget-launcher { transition:none; } }
+@media (prefers-reduced-motion: reduce) { .companion-widget-teaser { animation:none; } .companion-widget, .companion-widget-launcher { transition:none; } }
 .companion-widget-panel { position:absolute; right:0; bottom:72px; width:min(420px, calc(100vw - 32px)); height:min(680px, calc(100dvh - 180px)); margin:0; display:flex; flex-direction:column; overflow:hidden; border-radius:20px; box-shadow:0 16px 64px rgb(0 0 0 / 28%); }
 .companion-widget-panel[hidden] { display:none; }
 .companion-widget-panel.panel { background:var(--companion-surface); color:var(--companion-text); border-color:var(--companion-border); }

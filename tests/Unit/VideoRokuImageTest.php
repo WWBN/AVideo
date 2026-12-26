@@ -197,7 +197,7 @@ class VideoRokuImageTest extends TestCase
         $global['systemRootPath'] = $this->root;
         $global['webSiteRootURL'] = 'https://site.example.test/';
         $global['avideo_resolutions'] = [240, 360, 480, 540, 720, 1080, 1440, 2160];
-        $advancedCustom = (object) ['videosCDN' => '', 'usePreloadLowResolutionImages' => 1];
+        $advancedCustom = (object) ['videosCDN' => ''];
         $this->resetCaches();
         State::$conversions = [];
         State::$convertWrites = true;

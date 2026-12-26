@@ -90,7 +90,7 @@ switch ($obj->command) {
         break;
     case "is_recording":
         //http://server.com/control/drop/publisher|subscriber|client?srv=SRV&app=APP&name=NAME&addr=ADDR&clientid=CLIENTID
-        $obj->commandURL = Live::getIsRecording($obj->key);
+        $obj->commandURL = Live::getIsRecording($obj->key, $obj->live_servers_id);
         break;
     default:
         $obj->msg = "Command is invalid ($obj->command)";
@@ -100,7 +100,7 @@ switch ($obj->command) {
 
 //$obj->commandURL = Live::getDropURL($l->getKey(), $obj->live_servers_id);
 error_log("control.json.php [{$obj->command}]: $obj->commandURL");
-$obj->response = _json_decode(url_get_contents($obj->commandURL, '', 0, false, false, false));
+$obj->response = Live::decodeControlResponse(url_get_contents($obj->commandURL, '', 0, false, false, false), $obj->command);
 error_log("control.json.php [{$obj->command}] response: " . json_encode($obj->response));
 
 if (!empty($obj->response)) {

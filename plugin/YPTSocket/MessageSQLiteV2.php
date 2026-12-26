@@ -811,13 +811,9 @@ class Message implements MessageComponentInterface
 
 function _log_message($msg, $type = "")
 {
-    global $SocketDataObj;
-    if (!empty($SocketDataObj->debugAllUsersSocket) || !empty($SocketDataObj->debugSocket)) {
-        //_error_log($msg, \AVideoLog::$SOCKET);
-        Message::$mem_usage = memory_get_usage();
-        Message::$mem = humanFileSize(Message::$mem_usage);
-        echo date('Y-m-d H:i:s') . " Using: " . Message::$mem . " RAM " . $msg . PHP_EOL;
-    } else if ($type == \AVideoLog::$ERROR) {
+    Message::$mem_usage = memory_get_usage();
+    Message::$mem = humanFileSize(Message::$mem_usage);
+    if ($type == \AVideoLog::$ERROR) {
         _error_log($msg, \AVideoLog::$SOCKET);
         echo "\e[1;31;40m" . date('Y-m-d H:i:s') . ' ' . $msg . "\e[0m" . PHP_EOL;
     }

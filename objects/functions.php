@@ -1883,7 +1883,7 @@ function fontAwesomeClassName($filename)
 
 function combineFiles($filesArray, $extension = "js")
 {
-    global $global, $advancedCustom;
+    global $global;
 
     if ($extension == 'js' && isBot()) {
         return getCDN() . 'view/js/empty.js';
@@ -1896,13 +1896,6 @@ function combineFiles($filesArray, $extension = "js")
     foreach ($filesArray as $value) {
         $fileName .= $value . filectime($global['systemRootPath'] . $value) . filemtime($global['systemRootPath'] . $value);
     }
-    if ($advancedCustom !== false) {
-        $minifyEnabled = $advancedCustom->EnableMinifyJS;
-    } else {
-        $minifyEnabled = false;
-    }
-    // temporary disable minify
-    $minifyEnabled = false;
 
     $md5FileName = md5($fileName) . ".{$extension}";
     if (!file_exists($cacheDir . $md5FileName)) {
@@ -1929,11 +1922,6 @@ function combineFiles($filesArray, $extension = "js")
                 }
                 $str .= "\n/*{$value} created via web with own url ({$allowed}) */\n" . $content;
             }
-        }
-        //if ((($extension == "js" || $extension == "css") && ($minifyEnabled))) {
-        if ($extension == "css" && ($minifyEnabled)) {
-            require_once $global['systemRootPath'] . 'objects/jshrink.php';
-            $str = \JShrink\Minifier::minify($str, ['flaggedComments' => false]);
         }
         if (!is_dir($cacheDir)) {
             make_path($cacheDir);

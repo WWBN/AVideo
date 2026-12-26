@@ -19,7 +19,6 @@ $_SERVER["HTTP_USER_AGENT"] = $AVideoStreamer_UA;
 $socketobj = AVideoPlugin::getDataObject("YPTSocket");
 $address = $socketobj->host;
 $port = $socketobj->port;
-$socketobj->forceNonSecure = false;
 
 if (!isPortOpen('127.0.0.1', $port)) {
     _log("Port {$port} is not open on localhost");
@@ -51,26 +50,20 @@ _log("Testing Socket connection");
 $url = "://localhost:{$port}";
 $SocketURL = 'ws' . $url;
 _test_send($SocketURL, 'ws');
-if (empty($socketobj->forceNonSecure)) {
-    $SocketURL = 'wss' . $url;
-    _test_send($SocketURL, 'wss');
-}
+$SocketURL = 'wss' . $url;
+_test_send($SocketURL, 'wss');
 
 $url = "://127.0.0.1:{$port}";
 $SocketURL = 'ws' . $url;
 _test_send($SocketURL, 'ws');
-if (empty($socketobj->forceNonSecure)) {
-    $SocketURL = 'wss' . $url;
-    _test_send($SocketURL, 'wss');
-}
+$SocketURL = 'wss' . $url;
+_test_send($SocketURL, 'wss');
 
 $url = "://{$address}:{$port}";
 $SocketURL = 'ws' . $url;
 _test_send($SocketURL, 'ws');
-if (empty($socketobj->forceNonSecure)) {
-    $SocketURL = 'wss' . $url;
-    _test_send($SocketURL, 'wss');
-}
+$SocketURL = 'wss' . $url;
+_test_send($SocketURL, 'wss');
 
 function isPortOpen($host, $port) {
     $output = [];

@@ -106,12 +106,14 @@ class ReflectionClass
 class YPTSocket
 {
     public static function getServerVersion() { return '1'; }
+    public static function getStartServerCommand() { return 'fixture-command'; }
 }
 class Configuration
 {
     public static function getOGImage() { return 'https://site.example.test/og.png'; }
     public static function getOGImagePath() { return ''; }
 }
+function __($label) { return $label; }
 function isConfirmationPage() { return false; }
 function isBot() { return false; }
 function isCommandLineInterface() { return false; }
@@ -594,6 +596,18 @@ class LiveOpenGraphSourceTest extends TestCase
         $this->assertSame($live, isLive());
         $this->assertPageKeepsTheKey(self::renderPage(), $live);
         $this->assertSame(0, Fixture::$groupChecks);
+    }
+
+    public function testSocketInspectorIsOnlyRenderedForAdmins()
+    {
+        foreach ([false, true] as $admin) {
+            $this->viewer(self::MEMBER, $admin);
+            $this->request(['u' => 'owner']);
+            $page = self::renderPage();
+            self::assertSame($admin, str_contains($page, 'id="socketInfoPanel"'));
+            self::assertSame($admin, str_contains($page, 'fixture-command'));
+            self::assertStringContainsString('var webSocketTypes', $page);
+        }
     }
 
     public function testLiveLinkPagesKeepTodayValue()

@@ -26,13 +26,15 @@ $_page = new Page(array('List Categories'));
     }
 </style>
 
-<div class="container-fluid" style="padding: 10px">
+<div class="container-fluid" style="padding: 10px 15px">
     <div class="row">
         <div class="col-lg-2 col-md-3">
             <form id="upload" method="post" action="<?php echo $global['webSiteRootURL']; ?>view/list-images.upload.json.php" enctype="multipart/form-data">
                 <div id="drop">
-                    <a><?php echo __("Browse files"); ?></a>
-                    <input type="file" name="upl" id="fileInput" multiple accept="image/*" />
+                    <i class="fas fa-cloud-upload-alt" aria-hidden="true"></i>
+                    <span class="uploadDropText"><?php echo __("Drop Here"); ?></span>
+                    <span class="uploadBrowse btn btn-primary" aria-hidden="true"><?php echo __("Browse files"); ?></span>
+                    <input type="file" name="upl" id="fileInput" multiple accept="image/*" aria-label="<?php echo htmlspecialchars(__("Browse files"), ENT_QUOTES, 'UTF-8'); ?>" />
                     <input type="hidden" name="videos_id" value="<?php echo $videos_id; ?>" />
                 </div>
                 <ul>
@@ -46,10 +48,10 @@ $_page = new Page(array('List Categories'));
     </div>
 </div>
 <!-- jQuery File Upload Dependencies (se ainda não estão inclusos acima) -->
-<script src="<?php echo getURL('view/mini-upload-form/assets/js/jquery.knob.js'); ?>"></script>
 <script src="<?php echo getURL('view/mini-upload-form/assets/js/jquery.ui.widget.js'); ?>"></script>
 <script src="<?php echo getURL('view/mini-upload-form/assets/js/jquery.iframe-transport.js'); ?>"></script>
 <script src="<?php echo getURL('view/mini-upload-form/assets/js/jquery.fileupload.js'); ?>"></script>
+<script src="<?php echo getURL('view/mini-upload-form/assets/js/upload-box.js'); ?>"></script>
 
 <script>
     var videos_id = <?php echo json_encode($videos_id ?: null); ?>;
@@ -105,52 +107,26 @@ $_page = new Page(array('List Categories'));
 
 
     $(document).ready(function() {
-        $('#drop a').click(function() {
-            $(this).parent().find('input').click();
-        });
-
         $('#upload').fileupload({
-            dropZone: $('#drop2'),
+            dropZone: $('#drop'),
             pasteZone: null,
             add: function(e, data) {
-                var tpl = $('<li class="working"><input type="text" value="0" data-width="48" data-height="48"' +
-                    ' data-fgColor="#0788a5" data-readOnly="1" data-bgColor="#3e4043" /><p class="action">Uploading...</p><p class="filename"></p><span></span></li>');
-
-                tpl.find('p.filename').text(data.files[0].name)
-                    .append('<i>' + humanFileSize(data.files[0].size) + '</i>');
-
-                data.context = tpl.appendTo($('#upload ul'));
-                tpl.find('input').knob();
-
-                tpl.find('span').click(function() {
-                    if (tpl.hasClass('working')) {
-                        jqXHR.abort();
-                    }
-                    tpl.fadeOut(function() {
-                        tpl.remove();
-                    });
+                avideoUploadBox.add(data, function() {
+                    return data.submit();
                 });
-
-                var jqXHR = data.submit();
             },
             progress: function(e, data) {
-                var progress = parseInt(data.loaded / data.total * 100, 10);
-                data.context.find('input').val(progress).change();
-                if (progress == 100) {
-                    data.context.removeClass('working');
-                }
+                avideoUploadBox.progress(data);
             },
             fail: function(e, data) {
-                data.context.addClass('error');
+                avideoUploadBox.fail(data);
             },
             done: function(e, data) {
                 avideoResponse(data.result);
                 if (data.result.error) {
-                    data.context.addClass('error');
-                    data.context.find('p.action').text("Error");
+                    avideoUploadBox.error(data, data.result.msg);
                 } else {
-                    data.context.find('p.action').text("Done");
-                    data.context.addClass('working');
+                    avideoUploadBox.done(data);
                     // reload gallery
                     loadImages();
                 }
