@@ -2271,9 +2271,9 @@ function countTo(selector, total) {
     current += step;
     $(selector).text(current);
     var timeout = (500 / rest);
-    setTimeout(function () {
+    $(selector).data('countToTimeout', setTimeout(function () {
         countTo(selector, total);
-    }, timeout);
+    }, timeout));
 }
 
 function countToReverse(selector, total) {
@@ -2296,9 +2296,9 @@ function countToReverse(selector, total) {
     current -= step;
     $(selector).text(current);
     var timeout = (500 / rest);
-    setTimeout(function () {
+    $(selector).data('countToTimeout', setTimeout(function () {
         countToReverse(selector, total);
-    }, timeout);
+    }, timeout));
 }
 
 if (typeof showPleaseWaitTimeOut == 'undefined') {

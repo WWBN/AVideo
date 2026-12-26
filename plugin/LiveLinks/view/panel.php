@@ -312,7 +312,12 @@ $obj = AVideoPlugin::getDataObject("LiveLinks");
 
         // Convert form data to JSON object
         $.each(formDataArray, function(_, field) {
-            data[field.name] = field.value;
+            if (/\[\]$/.test(field.name)) {
+                // userGroups[]: one entry per checked group
+                (data[field.name] = data[field.name] || []).push(field.value);
+            } else {
+                data[field.name] = field.value;
+            }
         });
 
         // Add the image data to the JSON object
@@ -329,14 +334,10 @@ $obj = AVideoPlugin::getDataObject("LiveLinks");
                 } else {
                     avideoToastSuccess(__("Your link has been saved!"));
                     $("#liveLinksForm").trigger("reset");
-                    <?php
-                    if (!empty($updateUserAutocomplete)) {
-                        echo $updateUserAutocomplete;
-                    }
-                    ?>
+                    $('#linkId').val('');
+                    $('#users_id').val(<?php echo intval(User::getId()); ?>).trigger('change');
                 }
                 tableLinks.ajax.reload();
-                $('#linkId').val('');
                 modal.hidePleaseWait();
             }
         });

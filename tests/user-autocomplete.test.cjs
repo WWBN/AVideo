@@ -130,7 +130,7 @@ test('a matching notification badge still dismisses the empty menu message', () 
     const $ = selector => ({
         ready() {},
         text: () => '1',
-        each() {},
+        data() {}, each() {},
         empty() {},
         length: selector === '#topMenuUserNotifications > ul .list-group a' ? 1 : 0,
         addClass(name) { classes.add(name); },
@@ -292,7 +292,7 @@ test('notification controls follow replacement and removal even when the badge i
     const classes = new Set(['hasNothingToShow', 'hasNothingToDelete']);
     let total = 2, deletable = 1, filters = 0, animations = 0;
     const $ = selector => ({
-        ready() {}, text: () => '2',
+        ready() {}, text: () => '2', data() {},
         attr() { return this; }, append() { return this; }, each() {},
         empty() { if (selector === '#userNotificationsFilterButtons') filters++; },
         length: String(selector).endsWith('.canDelete') ? deletable : total,
@@ -440,6 +440,64 @@ test('a card removed and added back with the same id still follows a filter that
     menu.toggle('fas fa-video', true);
     assert.equal(cards[1].classes.has('userNotificationsFilteredOut'), false);
     assert.equal(cards[1].hidden, false);
+});
+
+test('a disabled filter survives losing its last card and the filter toolbar', () => {
+    const item = type => ({id: type, type, icon: 'fas fa-user-friends', hidden: false, classes: new Set()});
+    const cards = [item('warning'), item('success'), item('info')];
+    const menu = notificationFilterMenu(cards);
+    menu.context.createFilterButtons();
+    menu.toggle(cards[0].icon, false);
+    cards.shift();
+    menu.context.createFilterButtons();
+    cards.pop();
+    menu.context.createFilterButtons();
+    assert.equal(menu.filters().length, 0);
+    cards.push(item('warning'));
+    menu.context.createFilterButtons();
+    assert.deepEqual(menu.filters().map(box => box.checked), [true, false]);
+    assert.deepEqual(cards.map(card => card.hidden), [false, true]);
+});
+
+function liveLinkEditor() {
+    const source = read('plugin/LiveLinks/view/panel.php').split('function submitLiveLinks(')[1].split('</script>')[0]
+        .replace('<?php echo intval(User::getId()); ?>', '1')
+        .replace(/<\?php[\s\S]*?\?>/g, '');
+    const fields = {linkId: '9', users_id: '42'}, changes = [], requests = [];
+    const $ = selector => ({
+        serializeArray: () => Object.entries(fields).map(([name, value]) => ({name, value}))
+            .concat(['3', '8'].map(value => ({name: 'userGroups[]', value}))),
+        val(value) { fields[selector.slice(1)] = String(value); return this; },
+        trigger(event) {
+            // A native reset leaves hidden fields unchanged.
+            if (selector === '#users_id' && event === 'change') changes.push(fields.users_id);
+        }
+    });
+    $.each = (list, fn) => list.forEach((value, i) => fn(i, value));
+    $.ajax = request => requests.push(request);
+    const context = {$, webSiteRootURL: '/', modal: {showPleaseWait() {}, hidePleaseWait() {}},
+        tableLinks: {ajax: {reload() {}}}, avideoAlertError() {}, avideoToastSuccess() {}, __: text => text};
+    vm.runInNewContext('function submitLiveLinks(' + source, context);
+    return {changes, save() { context.submitLiveLinks('poster'); return requests.at(-1); }};
+}
+
+test('retrying a rejected Live Link edit submits the original id and owner', () => {
+    const editor = liveLinkEditor();
+    editor.save().success({error: true});
+    const retry = editor.save();
+    assert.equal(retry.data.linkId, '9');
+    assert.equal(retry.data.users_id, '42');
+    assert.deepEqual([...retry.data['userGroups[]']], ['3', '8'], 'every checked group is submitted');
+    assert.deepEqual(editor.changes, []);
+});
+
+test('a successful Live Link save resets both the submitted owner and the visible autocomplete', () => {
+    const editor = liveLinkEditor();
+    editor.save().success({error: false});
+    const next = editor.save();
+    assert.equal(next.data.linkId, '');
+    assert.equal(next.data.users_id, '1');
+    assert.deepEqual(editor.changes, ['1']);
 });
 
 test('a new live link belongs to the current user after editing a link of another user', () => {

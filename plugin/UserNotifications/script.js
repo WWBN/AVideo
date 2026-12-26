@@ -140,6 +140,8 @@ var _updateUserNotificationCountTimeout;
 function updateUserNotificationCount() {
     clearTimeout(_updateUserNotificationCountTimeout);
     _updateUserNotificationCountTimeout = setTimeout(function () {
+        // The current text may be a step toward an obsolete total, even when it matches.
+        clearTimeout($('#topMenuUserNotifications > a > span.badge').data('countToTimeout'));
         var valueNow = parseInt($('#topMenuUserNotifications  a > span.badge-notify').text());
         var total = $('#topMenuUserNotifications > ul .list-group a').length;
         // Live cards can replace saved notifications without changing the badge total.
@@ -257,8 +259,6 @@ function createFilterButtons() {
     }
     lastNotificationIcons = signature;
     var buttons = $('<div class="btn-group btn-group-justified">');
-    var turnedOff = hiddenNotificationFilters;
-    hiddenNotificationFilters = Object.create(null);
 
     var count = 0;
     for (var i in icons) {
@@ -269,10 +269,7 @@ function createFilterButtons() {
         count++;
         var id = 'uNotfFilter_' + count;
         // A filter the user turned off stays off when the list is rebuilt.
-        var checked = turnedOff[i] ? '' : ' checked';
-        if (!checked) {
-            hiddenNotificationFilters[i] = true;
-        }
+        var checked = hiddenNotificationFilters[i] ? '' : ' checked';
         // DOM attributes have already decoded character references; do not parse them as HTML again.
         buttons.append($('<input type="checkbox" class="hidden check-with-label"' + checked + '>')
             .attr('value', icon[0][2]).attr('data-filter', i).attr('id', id));
@@ -287,8 +284,7 @@ function createFilterButtons() {
         $('#userNotificationsFilterButtons').append(buttons);
         setCheckboxOnChange();
     } else {
-        // Without filter buttons nothing could show the cards a filter hid.
-        hiddenNotificationFilters = Object.create(null);
+        // Show all cards without buttons, but remember the choices for returning types.
         filterNotificationsByCheckedButtons();
     }
 }

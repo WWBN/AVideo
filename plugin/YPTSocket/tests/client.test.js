@@ -393,6 +393,39 @@ function notificationBrowser() {
     return t;
 }
 
+for (const [start, target, latest] of [[0, 10, 7], [11, 1, 4], [0, 10, 0]]) {
+    test(`notification badge stops counting from ${start} toward ${target} when the total becomes ${latest}`, () => {
+        const { c, advance } = notificationBrowser();
+        const globals = fs.readFileSync(path.join(__dirname, '../../../view/js/script.js'), 'utf8');
+        vm.runInContext(globals.slice(globals.indexOf('function countToOrRevesrse('), globals.indexOf('if (typeof showPleaseWaitTimeOut')), c);
+
+        let text = String(start), total = target;
+        const data = new Map(), jq = c.$;
+        const badge = {
+            text(value) { if (value === undefined) return text; text = String(value); },
+            data(key, value) { if (value === undefined) return data.get(key); data.set(key, value); },
+            addClass() {}, removeClass() {}, hide() {}, show() {}
+        };
+        c.$ = selector => {
+            if (selector === '#topMenuUserNotifications > ul .list-group a') return { length: total };
+            if (selector.includes('span.badge')) return badge;
+            return jq(selector);
+        };
+        c.animateChilds = () => {};
+        c.createFilterButtons = () => {};
+        c.updateUserNotificationCount();
+        advance(501);
+        assert.equal(text, String(start < target ? start + 1 : start - 1));
+        total = latest;
+        c.updateUserNotificationCount();
+        // After the debounce the old animation is at 7 or 4, with another step still queued.
+        advance(500);
+        assert.equal(text, String(latest));
+        advance(5000);
+        assert.equal(text, String(latest), 'the old animation must not overwrite the latest count');
+    });
+}
+
 test('socket callback string sanitizers escape nested values and quotes (GHSA-xmc9-vj2h-rhhm)', () => {
     const { c } = browser();
     const markup = '<img src="x" onerror="alert(1)">';
@@ -448,6 +481,46 @@ test('notification fields use exact placeholder names and never expand inserted 
     assert.match(html, /<p>Keep \{created\} and \$&amp; literally<\/p>/);
     assert.match(html, /\{icon\}\s*<\/strong>/);
     assert.match(html, /deleteUserNotification\(9, this\)/);
+});
+
+test('a disabled notification filter returns unchecked while other filters remain available', () => {
+    const { c } = notificationBrowser();
+    const jq = c.$, checked = new Map();
+    let change;
+    c.$ = selector => {
+        if (selector === '.check-with-label') return { on(event, fn) { change = fn; } };
+        if (typeof selector !== 'string') return selector;
+        if (selector.startsWith('<input')) return {
+            attr(name, value) {
+                if (name === 'data-filter') checked.set(value, selector.includes(' checked'));
+                return this;
+            }
+        };
+        return jq(selector);
+    };
+    const icons = { video: [['n1', 'info', 'fa-video']], comment: [['n2', 'success', 'fa-comment']] };
+    const bell = [['n3', 'warning', 'fa-bell']];
+    c.getCountNotificationIcons = () => icons;
+    function rebuild() {
+        checked.clear();
+        c.createFilterButtons();
+    }
+    icons.bell = bell;
+    rebuild();
+    change.call({ is: () => false, attr: () => 'bell' });
+    delete icons.bell;
+    rebuild();
+    assert.equal(checked.size, 2);
+    icons.bell = bell;
+    rebuild();
+    assert.equal(checked.get('bell'), false);
+    assert.equal(checked.get('video'), true);
+    change.call({ is: () => true, attr: () => 'bell' });
+    delete icons.bell;
+    rebuild();
+    icons.bell = bell;
+    rebuild();
+    assert.equal(checked.get('bell'), true, 'explicitly re-enabling the filter also persists');
 });
 
 test('notification filters keep DOM attribute values out of parsed markup', () => {
