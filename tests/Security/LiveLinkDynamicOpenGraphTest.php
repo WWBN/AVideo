@@ -144,6 +144,8 @@ class LiveLinkDynamicOpenGraphTest extends TestCase
         if (self::$stubRoot !== '' && strpos(self::$stubRoot, sys_get_temp_dir()) === 0) {
             @unlink(self::$stubRoot . 'objects' . DIRECTORY_SEPARATOR . 'functionsOpenGraph.php');
             @rmdir(self::$stubRoot . 'objects');
+            @unlink(self::$stubRoot . 'videos' . DIRECTORY_SEPARATOR . 'logoOverlay.png');
+            @rmdir(self::$stubRoot . 'videos');
             @rmdir(self::$stubRoot);
         }
     }
@@ -255,10 +257,36 @@ class LiveLinkDynamicOpenGraphTest extends TestCase
     {
         $this->runLivePageSelection(['hash' => 'encrypted']);
         $GLOBALS['isLiveLink'] = '6abcdef0123456';
-        (new VideoLogoOverlay())->getFooterCode();
-        $this->assertStringContainsString('src="https://example.test/videos/logoOverlay.png?cache=not_found"', PlayerSkins::$js);
+        $logo = $this->createSiteLogo();
+        try {
+            (new VideoLogoOverlay())->getFooterCode();
+        } finally {
+            @unlink($logo);
+        }
+        $this->assertIsString(PlayerSkins::$js);
+        $this->assertMatchesRegularExpression('~src="https://example\.test/videos/logoOverlay\.png\?cache=\d+_\d+"~', PlayerSkins::$js);
         $this->assertStringNotContainsString('VideoLogoOverlay-User', PlayerSkins::$js);
         $this->assertSame([], Fixture::$loads);
+    }
+
+    public function testDynamicOverlayWithoutASiteLogoAddsNothingAndLoadsNoStoredLink()
+    {
+        $this->runLivePageSelection(['hash' => 'encrypted']);
+        $GLOBALS['isLiveLink'] = '6abcdef0123456';
+        $this->assertSame('', (new VideoLogoOverlay())->getFooterCode());
+        $this->assertNull(PlayerSkins::$js);
+        $this->assertSame([], Fixture::$loads);
+    }
+
+    private function createSiteLogo()
+    {
+        $dir = self::$stubRoot . 'videos' . DIRECTORY_SEPARATOR;
+        if (!is_dir($dir)) {
+            mkdir($dir, 0777, true);
+        }
+        $file = $dir . 'logoOverlay.png';
+        file_put_contents($file, 'png');
+        return $file;
     }
 
     public function testStoredOverlayStillUsesItsOwnersChannelImage()
