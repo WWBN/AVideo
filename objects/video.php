@@ -1029,13 +1029,24 @@ if (!class_exists('Video')) {
                     _error_log("Video::setStatus({$status}) NOT found " . json_encode(debug_backtrace()), AVideoLog::$WARNING);
                     return false;
                 }
+            }
 
-                if ($this->status == Video::STATUS_UNPUBLISHED) {
-                    if (!User::isAdmin() && !Permissions::canModerateVideos()) {
-                        _error_log("Video::setStatus({$status}) Only modetrators can publish videos ", AVideoLog::$WARNING);
-                        return false;
-                    }
+            $onlyModerators = !empty($this->id) && $this->status == Video::STATUS_UNPUBLISHED;
+            // A metadata-only Encoder request can set encoding after a failure, even before the first save.
+            // Keep failures under moderation while allowing a successful retry to return to unpublished.
+            if ($this->status == Video::STATUS_ENCODING_ERROR && !in_array($status, [Video::STATUS_UNPUBLISHED, Video::STATUS_ENCODING_ERROR], true)) {
+                global $advancedCustom;
+                if (empty($advancedCustom)) {
+                    $advancedCustom = AVideoPlugin::getDataObject('CustomizeAdvanced');
                 }
+                $onlyModerators = !empty($advancedCustom->enableVideoModeration);
+            }
+            if ($onlyModerators && !User::isAdmin() && !Permissions::canModerateVideos()) {
+                _error_log("Video::setStatus({$status}) Only moderators can publish videos ", AVideoLog::$WARNING);
+                return false;
+            }
+
+            if (!empty($this->id)) {
                 /**
                  *
                  * @var array $global
