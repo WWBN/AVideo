@@ -156,6 +156,11 @@ class Users_affiliations extends ObjectYPT {
         return $countRow;
     }
 
+    private static function isBlankAgreementDate($date) {
+        // The editor uses text inputs and ObjectYPT saves any case of "NULL" as SQL NULL.
+        return empty($date) || (is_string($date) && (in_array(strtoupper(trim($date)), ['', 'NULL'], true) || strpos(trim($date), '0000-00-00') === 0));
+    }
+
     public function save() {
         global $global;
         if (empty($this->id) && !empty($this->users_id_company) && !empty($this->users_id_affiliate)) {
@@ -164,6 +169,10 @@ class Users_affiliations extends ObjectYPT {
             if (!empty($row)) {
                 foreach ($row as $value) {
                     if (!empty($value['id'])) {
+                        // A matching pair identifies an update, but only an explicit ID can request removal.
+                        if (self::isBlankAgreementDate($this->company_agree_date) && self::isBlankAgreementDate($this->affiliate_agree_date)) {
+                            return $value['id'];
+                        }
                         $this->id = $value['id'];
                         break;
                     }
@@ -171,10 +180,10 @@ class Users_affiliations extends ObjectYPT {
             }
         }
 
-        if (empty($this->company_agree_date) || $this->company_agree_date == '0000-00-00 00:00:00' || $this->company_agree_date == 'NULL') {
+        if (self::isBlankAgreementDate($this->company_agree_date)) {
             $this->company_agree_date = null;
         }
-        if (empty($this->affiliate_agree_date) || $this->affiliate_agree_date == '0000-00-00 00:00:00' || $this->affiliate_agree_date == 'NULL') {
+        if (self::isBlankAgreementDate($this->affiliate_agree_date)) {
             $this->affiliate_agree_date = null;
         }
         $icon = 'fas fa-user-friends';

@@ -7619,31 +7619,91 @@ function getImageTransparent1pxURL()
     return getURL("view/img/transparent1px.png");
 }
 
-function fixTimezone($timezone)
+// PHP accepts zone IDs case-insensitively, but date_default_timezone_set() cannot take fixed offsets.
+function getTimezoneIdentifier($timezone)
 {
-    $known_abbreviations = [
-        'PDT' => 'America/Los_Angeles',
-        'PST' => 'America/Los_Angeles',
-        'EDT' => 'America/New_York',
-        'EST' => 'America/New_York',
-        'CDT' => 'America/Chicago',
-        'CST' => 'America/Chicago',
-        'CEST' => 'Europe/Madrid',
-        'Etc/UTC' => 'America/Los_Angeles',
-        //'UTC' => 'America/Los_Angeles'
-    ];
+    if (!is_string($timezone) || $timezone === '') {
+        return null;
+    }
+    static $identifiers;
+    if (!isset($identifiers)) {
+        foreach (timezone_identifiers_list(\DateTimeZone::ALL_WITH_BC) as $identifier) {
+            $identifiers[strtolower($identifier)] = $identifier;
+        }
+        // Browsers still report these old names, but Ubuntu 24.04+ PHP lacks them without the tzdata-legacy package.
+        $renamed = [
+            'Africa/Asmera' => 'Africa/Asmara',
+            'America/Buenos_Aires' => 'America/Argentina/Buenos_Aires',
+            'America/Catamarca' => 'America/Argentina/Catamarca',
+            'America/Cordoba' => 'America/Argentina/Cordoba',
+            'America/Godthab' => 'America/Nuuk',
+            'America/Indianapolis' => 'America/Indiana/Indianapolis',
+            'America/Jujuy' => 'America/Argentina/Jujuy',
+            'America/Louisville' => 'America/Kentucky/Louisville',
+            'America/Mendoza' => 'America/Argentina/Mendoza',
+            'Asia/Calcutta' => 'Asia/Kolkata',
+            'Asia/Katmandu' => 'Asia/Kathmandu',
+            'Asia/Rangoon' => 'Asia/Yangon',
+            'Asia/Saigon' => 'Asia/Ho_Chi_Minh',
+            'Atlantic/Faeroe' => 'Atlantic/Faroe',
+            'Europe/Kiev' => 'Europe/Kyiv',
+            'Pacific/Enderbury' => 'Pacific/Kanton',
+            'Pacific/Ponape' => 'Pacific/Pohnpei',
+            'Pacific/Truk' => 'Pacific/Chuuk',
+        ];
+        foreach ($renamed as $old => $new) {
+            if (!isset($identifiers[strtolower($old)]) && isset($identifiers[strtolower($new)])) {
+                $identifiers[strtolower($old)] = $new;
+            }
+        }
+    }
+    return $identifiers[strtolower($timezone)] ?? null;
+}
 
-    // If the timezone is a known abbreviation, replace it
-    if (array_key_exists($timezone, $known_abbreviations)) {
-        $timezone = $known_abbreviations[$timezone];
+// $offset (seconds from UTC now) tells apart abbreviations shared by several regions, such as IST and CST.
+function fixTimezone($timezone, $offset = null)
+{
+    $timezone = is_string($timezone) ? trim($timezone) : '';
+    // A database started in winter can still report GMT when the clock has moved forward.
+    if (strtoupper($timezone) === 'UTC' || (strtoupper($timezone) === 'GMT' && !$offset)) {
+        return 'UTC';
     }
 
-    // If the timezone is not a valid identifier, default to 'UTC'
-    if (!in_array($timezone, timezone_identifiers_list())) {
-        $timezone = 'America/Los_Angeles';
+    // Keep a fixed offset fixed, even when a matching region observes daylight saving time.
+    // With $offset the clock wins: MySQL keeps a system zone like -03 from its start after the clock changes.
+    if (!is_numeric($offset) && preg_match('/^(?:GMT)?([+-])(\d{1,2})(?::?([0-5]\d))?$/i', $timezone, $matches)) {
+        $minutes = $matches[3] ?? 0;
+        if ($matches[2] * 60 + $minutes > 14 * 60) {
+            return 'UTC';
+        }
+        // Preserve the GMT+0 and GMT-0 aliases.
+        return getTimezoneIdentifier($timezone) ?? sprintf('%s%02d:%02d', $matches[1], $matches[2], $minutes);
     }
 
-    return $timezone;
+    // PHP maps WET/WEST to Europe/Paris, which is one hour ahead.
+    $known = ['CEST' => 'Europe/Madrid', 'WET' => 'Europe/Lisbon', 'WEST' => 'Europe/Lisbon'];
+    $name = $known[strtoupper($timezone)] ?? timezone_name_from_abbr($timezone);
+    if ($name === false) {
+        $identifier = getTimezoneIdentifier($timezone);
+        if ($identifier !== null) {
+            return $identifier;
+        }
+    }
+    if (!is_numeric($offset)) {
+        return getTimezoneIdentifier($name) ?? 'UTC';
+    }
+    $offset = (int) $offset;
+    if ($name !== false) {
+        foreach ([$name, timezone_name_from_abbr($timezone, $offset)] as $candidate) {
+            // PHP can return a name that its own timezone database does not have.
+            $candidate = getTimezoneIdentifier($candidate);
+            if ($candidate !== null && (new \DateTime('now', new \DateTimeZone($candidate)))->getOffset() === $offset) {
+                return $candidate;
+            }
+        }
+    }
+    // No region matches both the name and the clock: keep the real offset.
+    return fixTimezone(sprintf('%s%02d:%02d', $offset < 0 ? '-' : '+', intdiv(abs($offset), 3600), intdiv(abs($offset) % 3600, 60)));
 }
 
 function getSystemTimezone()
@@ -7653,9 +7713,8 @@ function getSystemTimezone()
         return $_getSystemTimezoneName;
     }
 
-    $_getDatabaseTimezoneName = fixTimezone(date('e'));
-
-    return $_getDatabaseTimezoneName;
+    // PHP already has a zone identifier. Reinterpreting EST as an abbreviation would add DST.
+    return date_default_timezone_get();
 }
 
 function get_js_availableLangs()
@@ -8284,14 +8343,25 @@ function convertDateFromToTimezone($date, $fromTimezone, $toTimezone)
     }
     //_error_log("convertDateFromToTimezone($date, $fromTimezone, $toTimezone)");
     $currentTimezone = date_default_timezone_get();
-    date_default_timezone_set($fromTimezone);
-    $time = strtotime($date);
-    date_default_timezone_set($toTimezone);
-
-    $newDate = date('Y-m-d H:i:s', $time);
-
-    date_default_timezone_set($currentTimezone);
-    return $newDate;
+    $resolveZone = static function ($name) {
+        // PHP's default zone preserves DST for identifiers like CET that the constructor treats as fixed.
+        $identifier = getTimezoneIdentifier($name);
+        if ($identifier !== null) {
+            date_default_timezone_set($identifier);
+            return (new \DateTimeImmutable())->getTimezone();
+        }
+        // Only the constructor accepts fixed offsets.
+        return new \DateTimeZone(fixTimezone($name));
+    };
+    try {
+        $time = new \DateTimeImmutable($date, $resolveZone($fromTimezone));
+        return $time->setTimezone($resolveZone($toTimezone))->format('Y-m-d H:i:s');
+    } catch (\Throwable $th) {
+        _error_log('convertDateFromToTimezone: invalid date or timezone');
+        return $date;
+    } finally {
+        date_default_timezone_set($currentTimezone);
+    }
 }
 
 function getTimestampFromTimezone($date, $fromTimezone)

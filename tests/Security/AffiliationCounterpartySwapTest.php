@@ -328,6 +328,32 @@ class AffiliationCounterpartySwapTest extends TestCase
         ];
     }
 
+    /** @dataProvider blankAffiliationForms */
+    public function testBlankDatesWithoutAnIdLeaveTheExistingAffiliationUnchanged($form)
+    {
+        State::$admin = true;
+        State::$usersId = 1;
+        $before = State::$rows;
+        $response = AffiliationAddRunner::run($form + ['users_id_company' => '5', 'users_id_affiliate' => '6']);
+        $this->assertFalse(json_decode($response)->error);
+        $this->assertSame([], State::$deleted);
+        $this->assertSame([], State::$saved);
+        $this->assertSame($before, State::$rows);
+    }
+
+    public static function blankAffiliationForms()
+    {
+        return [
+            [['id' => '', 'company_agree_date' => '', 'affiliate_agree_date' => '']],
+            [['company_agree_date' => 'NULL', 'affiliate_agree_date' => '0000-00-00 00:00:00']],
+            [['company_agree_date' => '   ', 'affiliate_agree_date' => '']],
+            [['company_agree_date' => 'null', 'affiliate_agree_date' => 'Null']],
+            [['company_agree_date' => '0000-00-00 00:00', 'affiliate_agree_date' => '']],
+            [['company_agree_date' => '0000-00-00', 'affiliate_agree_date' => '']],
+            [[]],
+        ];
+    }
+
     public function testAdminCanRetryWithBothPartiesAndClearBothDatesToDeleteTheEditedRow()
     {
         State::$admin = true;
@@ -339,6 +365,24 @@ class AffiliationCounterpartySwapTest extends TestCase
         $this->assertFalse(json_decode(AffiliationAddRunner::run($form))->error);
         $this->assertSame([3], State::$deleted);
         $this->assertArrayNotHasKey(3, State::$rows);
+    }
+
+    /** @dataProvider blankAgreementDates */
+    public function testEveryBlankDateFormMeansNoConsentWhenEditingById($blank)
+    {
+        State::$admin = true;
+        State::$usersId = 1;
+        $form = ['id' => '3', 'users_id_company' => '5', 'users_id_affiliate' => '6', 'affiliate_agree_date' => $blank];
+        AffiliationAddRunner::run($form + ['company_agree_date' => '2026-11-27 10:00']);
+        $this->assertSame([['id' => 3, 'company' => 5, 'affiliate' => 6, 'active' => false]], State::$saved);
+        $this->assertNull(State::$rows[3][3]);
+        AffiliationAddRunner::run($form + ['company_agree_date' => $blank]);
+        $this->assertSame([3], State::$deleted);
+    }
+
+    public static function blankAgreementDates()
+    {
+        return [[''], ['NULL'], ['null'], ['   '], ['0000-00-00'], ['0000-00-00 00:00'], ['0000-00-00 00:00:00']];
     }
 
     public function testAdminEditorCanCreateAConfirmedPair()

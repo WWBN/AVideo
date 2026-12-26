@@ -66,9 +66,9 @@ abstract class ObjectYPT implements ObjectInterface
         if (!isset($timezoneOriginal)) {
             $timezoneOriginal = date_default_timezone_get();
         }
-        if (!empty($_COOKIE['timezone']) && $_COOKIE['timezone'] !== 'undefined') {
-            $timezone = $_COOKIE['timezone'];
-        } else {
+        // The browser may report a zone PHP does not accept (Etc/Unknown, +05:30): use the site timezone then.
+        $timezone = getTimezoneIdentifier($_COOKIE['timezone'] ?? null);
+        if ($timezone === null) {
             $timeZOnesOptions = object_to_array($advancedCustom->timeZone->type);
             $timezone = $timeZOnesOptions[$advancedCustom->timeZone->value];
         }

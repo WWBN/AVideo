@@ -58,28 +58,35 @@ function mysqlCommit()
 }
 
 
-function getDatabaseTimezoneName()
+// Fetch both values together so the page header needs only one database clock query.
+function getDatabaseClock()
 {
-    global $global, $_getDatabaseTimezoneName;
-    if (isset($_getDatabaseTimezoneName)) {
-        return $_getDatabaseTimezoneName;
+    global $_getDatabaseClock;
+    if (!isset($_getDatabaseClock)) {
+        $sql = "SELECT CURRENT_TIMESTAMP, @@session.time_zone AS session_zone, @@system_time_zone AS time_zone,
+                       TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) AS time_offset";
+        $res = sqlDAL::readSql($sql);
+        $_getDatabaseClock = sqlDAL::fetchAssoc($res) ?: [];
+        sqlDAL::close($res);
     }
-    $sql = "SELECT @@system_time_zone as time_zone";
-    $res = sqlDAL::readSql($sql);
-    $data = sqlDAL::fetchAssoc($res);
-    sqlDAL::close($res);
-    if ($res) {
-        $_getDatabaseTimezoneName = $data['time_zone'];
-    } else {
-        $_getDatabaseTimezoneName = false;
-    }
-
-    $_getDatabaseTimezoneName = fixTimezone($_getDatabaseTimezoneName);
-
-    return $_getDatabaseTimezoneName;
+    return $_getDatabaseClock;
 }
 
-
+function getDatabaseTimezoneName()
+{
+    global $_getDatabaseTimezoneName;
+    if (!isset($_getDatabaseTimezoneName)) {
+        $data = getDatabaseClock();
+        $zone = $data['session_zone'] ?? 'SYSTEM';
+        // An explicit session ID such as EST stays fixed even when New York observes DST.
+        $identifier = getTimezoneIdentifier($zone);
+        if ($zone === 'SYSTEM') {
+            $zone = $data['time_zone'] ?? null;
+        }
+        $_getDatabaseTimezoneName = $identifier ?? fixTimezone($zone, $data['time_offset'] ?? null);
+    }
+    return $_getDatabaseTimezoneName;
+}
 
 function getDatabaseTime()
 {
@@ -87,16 +94,8 @@ function getDatabaseTime()
     if (isset($_getDatabaseTime)) {
         return $_getDatabaseTime;
     }
-    $sql = "SELECT CURRENT_TIMESTAMP";
-    $res = sqlDAL::readSql($sql);
-    $data = sqlDAL::fetchAssoc($res);
-    sqlDAL::close($res);
-    if ($res) {
-        $row = $data;
-    } else {
-        $row = false;
-    }
-    $_getDatabaseTime = strtotime($row['CURRENT_TIMESTAMP']);
+    $row = getDatabaseClock();
+    $_getDatabaseTime = strtotime($row['CURRENT_TIMESTAMP'] ?? '');
     return $_getDatabaseTime;
 }
 

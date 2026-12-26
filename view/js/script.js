@@ -2531,24 +2531,37 @@ function clearServerTime() {
     _serverDBTimeString = null;
 }
 
+// moment.tz() only knows zone names, so a fixed offset (-03:00) goes in the date itself.
+function momentFromTimezone(dateString, timezone) {
+    if (/^GMT[+-]/i.test(timezone)) {
+        timezone = timezone.slice(3);
+    }
+    if (/^[+-]/.test(timezone)) {
+        var offset = /^([+-])(\d{1,2})(?::?([0-5]\d))?$/.exec(timezone);
+        if (!offset || Number(offset[2]) * 60 + Number(offset[3] || 0) > 14 * 60) {
+            return moment.utc(dateString).local();
+        }
+        return moment.parseZone(dateString + offset[1] + offset[2].padStart(2, '0') + ':' + (offset[3] || '00')).local();
+    }
+    // PHP and Moment can ship different timezone data (for example, the legacy Factory ID).
+    if (!timezone || !moment.tz.zone(timezone)) {
+        return moment.utc(dateString).local();
+    }
+    return moment.tz(dateString, timezone).local();
+}
+
 function convertDBDateToLocal(dbDateString) {
     if (!/[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}/.test(dbDateString)) {
         //console.log('convertDBDateToLocal format does not match', dbDateString);
         return dbDateString;
     }
     checkMoment();
-    dbDateString = $.trim(dbDateString.replace(/[^ 0-9:-]/g, ''));
-    var m;
+    dbDateString = dbDateString.replace(/[^ 0-9:-]/g, '').trim();
     if (!_serverDBTimezone) {
         getServerTime();
-        //console.log('convertDBDateToLocal _serverDBTimezone is empty', dbDateString);
-        m = moment.tz(dbDateString);
-    } else {
-        _serverDBTimezone = $.trim(_serverDBTimezone);
-        //m = moment(dbDateString).tz(_serverDBTimezone);
-        //m = moment.tz(dbDateString, _serverDBTimezone);
-        m = moment.tz(dbDateString, _serverDBTimezone).local();
+        return dbDateString;
     }
+    var m = momentFromTimezone(dbDateString, _serverDBTimezone.trim());
     var fromNow = m.fromNow();
     consolelog('convertDBDateToLocal', dbDateString, _serverDBTimezone, fromNow);
     return fromNow;
@@ -2560,9 +2573,10 @@ function convertDateFromTimezoneToLocal(dbDateString, timezone) {
         return dbDateString;
     }
     checkMoment();
-    dbDateString = $.trim(dbDateString.replace(/[^ 0-9:-]/g, ''));
-    timezone = $.trim(timezone);
-    var m = moment.tz(dbDateString, timezone).local();
+    // jQuery 4 has no $.trim
+    dbDateString = dbDateString.replace(/[^ 0-9:-]/g, '').trim();
+    timezone = String(timezone || '').trim();
+    var m = momentFromTimezone(dbDateString, timezone);
     return m.format("YYYY-MM-DD HH:mm:ss");
 }
 

@@ -192,6 +192,7 @@ if (isRTL()) {
     var _serverTimeString = "<?php echo date('Y-m-d H:i:s'); ?>";
     var _serverDBTimeString = "<?php echo date('Y-m-d H:i:s', getDatabaseTime()); ?>";
     var _serverTimezone = "<?php echo (date_default_timezone_get()); ?>";
+    var _serverDBTimezone = <?php echo json_encode(getDatabaseTimezoneName()); ?>;
     var _serverSystemTimezone = "<?php echo (getSystemTimezone()); ?>";
 <?php // SECURITY REVIEW (2026-09-28): rendering globalToken to anonymous visitors was reported as a CSRF-token bypass — NOT a vulnerability, see the note above verifyToken() in objects/functions.php. ?>
     var globalToken = "<?php echo getToken(300); ?>";
