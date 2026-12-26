@@ -2970,16 +2970,16 @@
         },
         {
             "name": "phpseclib/phpseclib",
-            "version": "3.0.57",
+            "version": "3.0.60",
             "source": {
                 "type": "git",
                 "url": "https://github.com/phpseclib/phpseclib.git",
-                "reference": "d17e0ddaeaf6f22f7e007cbb437d78792fe2a0e4"
+                "reference": "569e9eb99acf2dc7240bfbabdae237ea8e60d5b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/d17e0ddaeaf6f22f7e007cbb437d78792fe2a0e4",
-                "reference": "d17e0ddaeaf6f22f7e007cbb437d78792fe2a0e4",
+                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/569e9eb99acf2dc7240bfbabdae237ea8e60d5b5",
+                "reference": "569e9eb99acf2dc7240bfbabdae237ea8e60d5b5",
                 "shasum": ""
             },
             "require": {
@@ -2988,6 +2988,7 @@
                 "php": ">=5.6.1"
             },
             "require-dev": {
+                "brianium/paratest": "*",
                 "phpunit/phpunit": "*"
             },
             "suggest": {
@@ -3060,7 +3061,7 @@
             ],
             "support": {
                 "issues": "https://github.com/phpseclib/phpseclib/issues",
-                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.57"
+                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.60"
             },
             "funding": [
                 {
@@ -3076,7 +3077,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-08-26T12:13:21+00:00"
+            "time": "2026-12-21T05:12:34+00:00",
+            "published-time": "2026-12-21T05:20:24+00:00"
         },
         {
             "name": "phpstan/phpdoc-parser",
@@ -4308,16 +4310,16 @@
         },
         {
             "name": "symfony/http-client",
-            "version": "v5.4.57",
+            "version": "v5.4.59",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/http-client.git",
-                "reference": "13a5d39dddc844bfdf7b23836492c0ba93e08cc0"
+                "reference": "2b19d387721365515ab6184ff7e12bcc46ea84a6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/http-client/zipball/13a5d39dddc844bfdf7b23836492c0ba93e08cc0",
-                "reference": "13a5d39dddc844bfdf7b23836492c0ba93e08cc0",
+                "url": "https://api.github.com/repos/symfony/http-client/zipball/2b19d387721365515ab6184ff7e12bcc46ea84a6",
+                "reference": "2b19d387721365515ab6184ff7e12bcc46ea84a6",
                 "shasum": ""
             },
             "require": {
@@ -4341,6 +4343,7 @@
                 "amphp/http-tunnel": "^1.0",
                 "amphp/socket": "^1.1",
                 "guzzlehttp/promises": "^1.4|^2.0",
+                "kelunik/certificate": "^1.1.3",
                 "nyholm/psr7": "^1.0",
                 "php-http/httplug": "^1.0|^2.0",
                 "php-http/message-factory": "^1.0",
@@ -4380,7 +4383,7 @@
                 "http"
             ],
             "support": {
-                "source": "https://github.com/symfony/http-client/tree/v5.4.57"
+                "source": "https://github.com/symfony/http-client/tree/v5.4.59"
             },
             "funding": [
                 {
@@ -4400,7 +4403,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-25T07:23:58+00:00"
+            "time": "2026-12-16T06:35:29+00:00",
+            "published-time": "2026-12-16T08:12:51+00:00"
         },
         {
             "name": "symfony/http-client-contracts",
@@ -7601,5 +7605,5 @@
     "platform-overrides": {
         "php": "8.2"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
