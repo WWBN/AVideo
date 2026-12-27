@@ -5,6 +5,7 @@ require_once $global['systemRootPath'] . 'plugin/Plugin.abstract.php';
 
 class WebRTC extends PluginAbstract
 {
+    private const CERTIFICATE_DIRECTORY = '/etc/letsencrypt/live';
 
     public function getTags()
     {
@@ -104,19 +105,39 @@ class WebRTC extends PluginAbstract
     }
 
     /**
-     * Expiration of the certificate WebRTC2RTMP loads: /etc/letsencrypt/live/{domain}/fullchain.pem
+     * WebRTC2RTMP uses the first directory with both files, in name order.
+     * Certbot may have stored the pair under a numbered name such as example.org-0001.
      */
     static function getCertificateFileValidTo($domain)
     {
-        if (!preg_match('/^[a-z0-9.-]+$/i', $domain)) {
+        if (!is_string($domain) || !preg_match('/^[a-z0-9][a-z0-9.-]*$/iD', $domain)) {
             return false;
         }
-        $file = "/etc/letsencrypt/live/{$domain}/fullchain.pem";
-        if (!is_readable($file)) {
-            return false;
+        $base = self::CERTIFICATE_DIRECTORY . '/' . $domain;
+        $directories = glob($base . '*', GLOB_ONLYDIR | GLOB_NOSORT) ?: [];
+        sort($directories, SORT_STRING);
+        foreach ($directories as $dir) {
+            $file = $dir . '/fullchain.pem';
+            $key = $dir . '/privkey.pem';
+            if (is_link($dir) || !is_file($file) || !is_file($key)) {
+                continue;
+            }
+            // The binary also matches unrelated names sharing a prefix. Never use
+            // one of those or a later pair that the binary would not load.
+            if ($dir !== $base && !preg_match('/^-[0-9]{4}$/D', substr($dir, strlen($base)))) {
+                return false;
+            }
+            if (!is_readable($file) || !is_readable($key)) {
+                return false;
+            }
+            $pem = file_get_contents($file);
+            if (empty($pem)) {
+                return false;
+            }
+            $cert = openssl_x509_parse($pem);
+            return empty($cert['validTo_time_t']) ? false : intval($cert['validTo_time_t']);
         }
-        $cert = openssl_x509_parse(file_get_contents($file));
-        return empty($cert['validTo_time_t']) ? false : intval($cert['validTo_time_t']);
+        return false;
     }
 
     /**
