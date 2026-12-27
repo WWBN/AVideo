@@ -215,6 +215,9 @@ class PlayListsTvBodyShowOnTVTest extends TestCase
         $this->assertSame(['0', '1', '2', '3', '4', '5', '0', '0'], $this->attributes($xpath, '//div/@tabindexcol'));
         $clearfix = $xpath->query('//div[@class="clearfix"]');
         $this->assertSame(1, $clearfix->length);
+        // tv.php refreshes the content of this element, so every row must be inside it and the HTML balanced
+        $this->assertSame(2, $xpath->query('//div[@id="tvChannels"]/div[@class="row"]')->length);
+        $this->assertSame(substr_count($html, '<div'), substr_count($html, '</div>'));
         $this->assertSame(6, $xpath->query('preceding-sibling::div[contains(@class, "videoLinkCol")]', $clearfix->item(0))->length);
     }
 }

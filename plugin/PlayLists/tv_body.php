@@ -8,6 +8,9 @@ if (!isset($global['systemRootPath'])) {
 $PlayListChannels = PlayLists::getSiteEPGs();
 $tabindex = 1;
 $itemsPerRow = 6; // also used by tv.php, so it must exist even when no channel is printed
+?>
+<div id="tvChannels">
+<?php
 foreach ($PlayListChannels as $users_id => $PlayListChannel) {
     if ($users_id === 'generated') {
         continue;

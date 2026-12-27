@@ -32,6 +32,7 @@ require_once $global['systemRootPath'] . 'objects/configuration.php';
         <link href="<?php echo getCDN(); ?>view/css/font-awesome-animation.min.css" rel="stylesheet" type="text/css"/>
         <script src="<?php echo getURL('node_modules/jquery/dist/jquery.min.js'); ?>"></script>
         <script>
+            var webSiteRootURL = <?php echo json_encode($global['webSiteRootURL'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
             var loopBGHLS = '<?php echo getCDN(); ?>plugin/Live/view/loopBGHLS/index.m3u8';
         </script>
         <style>
@@ -166,7 +167,7 @@ require_once $global['systemRootPath'] . 'objects/configuration.php';
 
                 totalItems = $('.videoLink').length;
                 nabBarTotalItems = $('#leftNav li').length;
-                $('.videoLink').click(function (e) {
+                $('#tvChannels').on('click', '.videoLink', function (e) {
                     e.preventDefault();
                     tabindex = parseInt($(this).parent().attr('tabindex'));
                     loadLiveVideo($(this).attr('href'));
@@ -489,10 +490,14 @@ require_once $global['systemRootPath'] . 'objects/configuration.php';
                     }
                 } else {
                     console.log('triggerChannelClick', 'click');
+                    var videoLink = $('div[tabindex="' + tabindex + '"]').find('.videoLink');
+                    if (!videoLink.length) {
+                        return;
+                    }
                     if (isIframe) {
-                        loadLiveVideoIframe($('div[tabindex="' + tabindex + '"]').find('.videoLink').attr('href'));
+                        loadLiveVideoIframe(videoLink.attr('href'));
                     } else {
-                        loadLiveVideo($('div[tabindex="' + tabindex + '"]').find('.videoLink').attr('source'))
+                        loadLiveVideo(videoLink.attr('source'))
                     }
                 }
             }
@@ -502,11 +507,47 @@ require_once $global['systemRootPath'] . 'objects/configuration.php';
                 $('div[tabindex="' + tabindex + '"]').addClass('focus').focus();
             }
 
+            function getChannelLinks(container) {
+                return container.find('.videoLink').map(function () {
+                    return $(this).attr('href');
+                }).get();
+            }
+
+            function replaceChannels(newChannels) {
+                var channels = $('#tvChannels');
+                var selectedHref = $('div[tabindex="' + tabindex + '"]').find('.videoLink').attr('href');
+                var hadFocus = channels.find(document.activeElement).length > 0;
+                channels.html(newChannels.html());
+                totalItems = $('.videoLink').length;
+                // 0 = nothing selected, as when the page opens
+                tabindex = getChannelLinks(channels).indexOf(selectedHref) + 1;
+                if (tabindex === 0) {
+                    // Video.js controls also use tabindex="0".
+                    return;
+                }
+                if (hadFocus) {
+                    tabFocus(tabindex);
+                } else {
+                    // do not take the focus from the player
+                    $('div[tabindex="' + tabindex + '"]').addClass('focus');
+                }
+            }
+
             function loadBody() {
                 $.ajax({
                     url: webSiteRootURL+'plugin/PlayLists/tv_body.php',
                     success: function (response) {
-                        $(response).find('.videoLinkDiv').each(function (index) {
+                        var newChannels = $($.parseHTML(response)).filter('#tvChannels');
+                        var newLinks = getChannelLinks(newChannels);
+                        if (!newLinks.length) {
+                            // the Encoder may not have answered, keep the current channels
+                            return;
+                        }
+                        if (JSON.stringify(newLinks) !== JSON.stringify(getChannelLinks($('#tvChannels')))) {
+                            replaceChannels(newChannels);
+                            return;
+                        }
+                        newChannels.find('.videoLinkDiv').each(function (index) {
                             var bodyTabindex = parseInt($(this).attr('tabindex'));
                             if (bodyTabindex != tabindex) {
                                 if ($('div[tabindex="' + bodyTabindex + '"]').find('a').hasClass('playListIsLive') !== $(this).find('a').hasClass('playListIsLive')) {
