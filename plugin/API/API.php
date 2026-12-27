@@ -2305,6 +2305,8 @@ class API extends PluginAbstract
     - Other: `rrating`, `created`
 
     **Note:** Admin or valid APISecret is required to update the creation date.
+
+    When `status` is sent, the response also has `statusChanged`: `false` means the other fields were processed but the status change was refused (for example by the video moderation rules).
     DESC,
         tags: ["Videos"],
         security: [ ['APISecret' => []] ],
@@ -2328,7 +2330,15 @@ class API extends PluginAbstract
         responses: [
             new OA\Response(
                 response: 200,
-                content: new OA\JsonContent(ref: "#/components/schemas/ApiObject"),
+                content: new OA\JsonContent(allOf: [
+                    new OA\Schema(ref: "#/components/schemas/ApiObject"),
+                    new OA\Schema(
+                        type: "object",
+                        properties: [
+                            new OA\Property(property: "statusChanged", type: "boolean", example: true, description: "Only present when `status` is sent. False when the status change was refused")
+                        ]
+                    )
+                ]),
                 description: "Successful operation"
             )
         ]
@@ -2413,10 +2423,15 @@ class API extends PluginAbstract
         }
         $id = $obj->save(false, true);
         // set status must be after save videos parameters
+        $statusChanged = null;
         if (!empty($parameters['status'])) {
-            $obj->setStatus($parameters['status']);
+            $statusChanged = $obj->setStatus($parameters['status']) !== false;
         }
-        return new ApiObject("", false, $id);
+        $response = new ApiObject("", false, $id);
+        if ($statusChanged !== null) {
+            $response->statusChanged = $statusChanged;
+        }
+        return $response;
     }
 
     /**
@@ -6766,6 +6781,7 @@ class API extends PluginAbstract
         new OA\Property(property: "execution_time", type: "number", example: 0.123)
     ]
 )]
+#[\AllowDynamicProperties]
 class ApiObject
 {
     public $error;

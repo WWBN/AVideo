@@ -291,7 +291,7 @@ if (Permissions::canAdminVideos()) {
 
 TimeLogEnd(__FILE__, __LINE__);
 $resp = $obj->save(true);
-
+$statusChanged = empty($_POST['videoStatus']) ? null : false;
 if (!empty($resp)) {
     if (!empty($_POST['videoStatus'])) {
         $found = false;
@@ -302,7 +302,7 @@ if (!empty($resp)) {
         }
         if ($found) {
             $obj = new Video('', '', @$_POST['id'], true);
-            $obj->setStatus(@$_POST['videoStatus']);
+            $statusChanged = $obj->setStatus(@$_POST['videoStatus']) !== false && !empty($obj->getId());
         }
     }
 }else{
@@ -355,6 +355,9 @@ if ($obj->video['status'] == Video::STATUS_ACTIVE) {
 $obj->clearCache = Video::clearCache($obj->videos_id, false, false, false);
 $rowsPath[] = array('line' => __LINE__, 'ElapsedTime' => getElapsedTime());
 $obj->rowsPath = $rowsPath;
+if ($statusChanged !== null) {
+    $obj->statusChanged = $statusChanged;
+}
 TimeLogEnd(__FILE__, __LINE__);
 _error_log('video add new done end');
 echo json_encode($obj);

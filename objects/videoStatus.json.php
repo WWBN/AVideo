@@ -29,6 +29,8 @@ foreach ($_POST['id'] as $value) {
     $obj2->videos_id = $value;
     $obj2->status = $_POST['status'];
     $obj2->msg = '';
+    // false when the video keeps its old status, e.g. Video::setStatus() refused it because of the moderation rules
+    $obj2->statusChanged = false;
 
     $v = new Video("", "", $value);
     if (empty($v)) {
@@ -41,7 +43,7 @@ foreach ($_POST['id'] as $value) {
         $obj->status[] = $obj2;
         continue;
     }
-    $v->setStatus($_POST['status']);
+    $obj2->statusChanged = $v->setStatus($_POST['status']) !== false && !empty($v->getId());
     $obj2->error = false;
     $obj->status[] = $obj2;
 }
