@@ -1034,7 +1034,14 @@ if (!class_exists('Video')) {
             $onlyModerators = !empty($this->id) && $this->status == Video::STATUS_UNPUBLISHED;
             // A metadata-only Encoder request can set encoding after a failure, even before the first save.
             // Keep failures under moderation while allowing a successful retry to return to unpublished.
-            if ($this->status == Video::STATUS_ENCODING_ERROR && !in_array($status, [Video::STATUS_UNPUBLISHED, Video::STATUS_ENCODING_ERROR], true)) {
+            $notReviewedCanMoveTo = [];
+            if ($this->status == Video::STATUS_ENCODING_ERROR) {
+                $notReviewedCanMoveTo = [Video::STATUS_UNPUBLISHED, Video::STATUS_ENCODING_ERROR];
+            } else if (!empty($this->id) && $this->status == Video::STATUS_ENCODING) {
+                // Every new upload waits here, also a record that never gets media.
+                $notReviewedCanMoveTo = [Video::STATUS_UNPUBLISHED, Video::STATUS_ENCODING_ERROR, Video::STATUS_ENCODING];
+            }
+            if (!empty($notReviewedCanMoveTo) && !in_array($status, $notReviewedCanMoveTo, true)) {
                 global $advancedCustom;
                 if (empty($advancedCustom)) {
                     $advancedCustom = AVideoPlugin::getDataObject('CustomizeAdvanced');

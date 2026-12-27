@@ -105,6 +105,20 @@ function extractBlock($source, $signature, $open = '{', $close = '}')
     throw new \RuntimeException($signature . ' has no closing ' . $close);
 }
 
+// Runs the lines of plugin/MobileManager/upload.php that choose the status of an uploaded image.
+function setMobileImageStatus($video)
+{
+    global $advancedCustom;
+    $source = file_get_contents(dirname(__DIR__, 2) . '/plugin/MobileManager/upload.php');
+    $start = strpos($source, 'if ($type == "image") {');
+    $end = strpos($source, 'make_path(', (int) $start);
+    if ($start === false || $end === false) {
+        throw new \RuntimeException('Image branch of the mobile upload not found');
+    }
+    $type = 'image';
+    eval('namespace ' . __NAMESPACE__ . '; ' . substr($source, $start, $end - $start) . '}');
+}
+
 // The real status constants and methods from objects/video.php run against an in-memory row.
 (static function () {
     $source = file_get_contents(dirname(__DIR__, 2) . '/objects/video.php');
@@ -144,10 +158,12 @@ namespace Tests\Security;
 use PHPUnit\Framework\TestCase;
 use Tests\Security\VideoModerationEncodingErrorFixtures\State;
 use Tests\Security\VideoModerationEncodingErrorFixtures\Video;
+use function Tests\Security\VideoModerationEncodingErrorFixtures\setMobileImageStatus;
 
 /**
  * GHSA-4r39-59q8-7mff: with CustomizeAdvanced enableVideoModeration on, a video in "encoding error" was not reviewed
- * yet, but setStatus() let its owner move it to a public status.
+ * yet, but setStatus() let its owner move it to a public status. The same applies to a saved video in "encoding" and
+ * to an image posted through plugin/MobileManager/upload.php.
  */
 class VideoModerationEncodingErrorStatusTest extends TestCase
 {
@@ -314,5 +330,92 @@ class VideoModerationEncodingErrorStatusTest extends TestCase
         $this->assertAllowed(Video::STATUS_ENCODING, Video::STATUS_ENCODING_ERROR);
         $this->assertAllowed(Video::STATUS_ENCODING, Video::STATUS_UNPUBLISHED);
         $this->assertRefused(Video::STATUS_UNPUBLISHED, Video::STATUS_ACTIVE);
+    }
+
+    public function testNonModeratorCannotPublishVideoThatIsStillEncoding()
+    {
+        $allowed = [Video::STATUS_UNPUBLISHED, Video::STATUS_ENCODING_ERROR, Video::STATUS_ENCODING];
+        foreach (array_keys(Video::$statusDesc) as $status) {
+            if (in_array($status, $allowed, true)) {
+                $this->assertAllowed(Video::STATUS_ENCODING, $status);
+            } else {
+                $this->assertRefused(Video::STATUS_ENCODING, $status);
+            }
+        }
+        // setStatus() turns an empty status into active.
+        $this->assertRefused(Video::STATUS_ENCODING, '');
+    }
+
+    public function testStaffKeepEveryStatusForEncodingVideo()
+    {
+        foreach (['isModerator', 'isVideoAdmin', 'isAdmin'] as $role) {
+            State::$isModerator = $role === 'isModerator';
+            State::$isVideoAdmin = $role === 'isVideoAdmin';
+            State::$isAdmin = $role === 'isAdmin';
+            foreach (array_keys(Video::$statusDesc) as $status) {
+                $this->assertAllowed(Video::STATUS_ENCODING, $status);
+            }
+        }
+    }
+
+    public function testEncodingVideoIsUnchangedWithoutModeration()
+    {
+        $this->setModeration(false);
+        foreach (array_keys(Video::$statusDesc) as $status) {
+            $this->assertAllowed(Video::STATUS_ENCODING, $status);
+        }
+    }
+
+    public function testEncoderCallbacksStillFinishOrFailAnEncodingVideo()
+    {
+        $video = Video::withStatus(Video::STATUS_ENCODING);
+        $this->assertSame(Video::STATUS_UNPUBLISHED, $video->setAutoStatus(Video::STATUS_ACTIVE));
+
+        $_POST['fail'] = 1;
+        $video = Video::withStatus(Video::STATUS_ENCODING);
+        $this->assertSame(Video::STATUS_ENCODING_ERROR, $video->setAutoStatus());
+        $this->assertSame([Video::STATUS_UNPUBLISHED, Video::STATUS_ENCODING_ERROR], State::$writes);
+    }
+
+    public function testFirstMetadataOnlyEncoderRequestStillStartsEncoding()
+    {
+        $video = new Video();
+        $this->assertSame(Video::STATUS_UNPUBLISHED, $video->setAutoStatus());
+        $this->assertSame(Video::STATUS_ENCODING, $video->setStatus(Video::STATUS_ENCODING));
+    }
+
+    public function testWebUploadIntoBookedVideoStillEndsUnpublished()
+    {
+        // Same calls as view/mini-upload-form/upload.php.
+        $video = Video::withStatus(Video::STATUS_ENCODING);
+        $this->assertFalse($video->setStatus(Video::STATUS_INACTIVE));
+        $this->assertSame(Video::STATUS_UNPUBLISHED, $video->setAutoStatus(Video::STATUS_INACTIVE));
+        $this->assertSame([Video::STATUS_UNPUBLISHED], State::$writes);
+    }
+
+    public function testRecordingTransferringAndDownloadingAreNotPartOfThisRule()
+    {
+        $this->assertAllowed(Video::STATUS_RECORDING, Video::STATUS_ENCODING);
+        $this->assertAllowed(Video::STATUS_TRANFERING, Video::STATUS_ACTIVE);
+        $this->assertAllowed(Video::STATUS_DOWNLOADING, Video::STATUS_ACTIVE);
+    }
+
+    public function testMobileImageUploadWaitsForReviewOnlyWithModeration()
+    {
+        global $advancedCustom;
+        $video = new Video();
+        setMobileImageStatus($video);
+        $this->assertSame(Video::STATUS_UNPUBLISHED, $video->getStatus());
+
+        $this->setModeration(false);
+        $video = new Video();
+        setMobileImageStatus($video);
+        $this->assertSame(Video::STATUS_ACTIVE, $video->getStatus());
+
+        // The settings already loaded by the bootstrap are used first.
+        $advancedCustom = (object) ['enableVideoModeration' => true];
+        $video = new Video();
+        setMobileImageStatus($video);
+        $this->assertSame(Video::STATUS_UNPUBLISHED, $video->getStatus());
     }
 }

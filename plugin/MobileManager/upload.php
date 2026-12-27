@@ -106,7 +106,11 @@ if (isset($_FILES['upl']) && $_FILES['upl']['error'] == 0) {
         $video->setVideo_password($_REQUEST['video_password']);
     }
     if ($type == "image") {
-        $video->setStatus(Video::STATUS_ACTIVE);
+        if (empty($advancedCustom)) {
+            $advancedCustom = AVideoPlugin::getDataObject('CustomizeAdvanced');
+        }
+        // A new video has no current status, so setStatus() cannot apply the moderation rule here.
+        $video->setStatus(!empty($advancedCustom->enableVideoModeration) ? Video::STATUS_UNPUBLISHED : Video::STATUS_ACTIVE);
         make_path($paths['path']);
         $file = "{$paths['path']}{$paths['filename']}.{$extension}";
         if (!move_uploaded_file($_FILES['upl']['tmp_name'], $file)) {
