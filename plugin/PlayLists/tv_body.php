@@ -7,8 +7,19 @@ if (!isset($global['systemRootPath'])) {
 
 $PlayListChannels = PlayLists::getSiteEPGs();
 $tabindex = 1;
+$itemsPerRow = 6; // also used by tv.php, so it must exist even when no channel is printed
 foreach ($PlayListChannels as $users_id => $PlayListChannel) {
     if ($users_id === 'generated') {
+        continue;
+    }
+    // same showOnTV() filter as iptv.php/epg.json.php: the source URL below contains the live key
+    $playlistsOnTV = array();
+    foreach ($PlayListChannel["playlists"] as $key_playlists_id => $playlist) {
+        if (PlayLists::showOnTV($key_playlists_id)) {
+            $playlistsOnTV[$key_playlists_id] = $playlist;
+        }
+    }
+    if (empty($playlistsOnTV)) {
         continue;
     }
     ?>
@@ -21,10 +32,9 @@ foreach ($PlayListChannels as $users_id => $PlayListChannel) {
             </h3>
         </div>
         <?php
-        $itemsPerRow = 6;
         $count = 0;
         $tabindexCol = 0;
-        foreach ($PlayListChannel["playlists"] as $key_playlists_id => $playlist) {
+        foreach ($playlistsOnTV as $key_playlists_id => $playlist) {
             $count++;
             ?>
             <div class="col-sm-<?php echo 12 / $itemsPerRow; ?> videoLinkCol">
