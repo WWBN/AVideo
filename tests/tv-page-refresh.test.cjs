@@ -107,8 +107,27 @@ test('a refresh with the same list changes only the items whose live state chang
         now[1].click();
         return {kept: links.map((link, index) => link === now[index]), live: $('.playListIsLive').length, opened, tabindex};
     });
-    // the click handler calls loadLiveVideo() with the href and then with the source
-    assert.deepEqual(result, { kept: [true, false, true], live: 0, opened: ['https://site.test/b', 'b.m3u8'], tabindex: 2 });
+    assert.deepEqual(result, { kept: [true, false, true], live: 0, opened: ['b.m3u8'], tabindex: 2 });
+});
+
+test('a click never plays the embed page as HLS when the key is missing', { skip }, () => {
+    const result = run([['a']], () => {
+        $('.videoLink').attr('source', '')[0].click();
+        return opened.filter(Boolean);
+    });
+    assert.deepEqual(result, []);
+});
+
+test('refresh updates a selected source when only the key disappears or returns', { skip }, () => {
+    const result = run([['a*']], () => {
+        press('ArrowRight');
+        refresh(body(['a*']).replace('a.m3u8', ''));
+        const missing = $('.videoLink').attr('source');
+        refresh(body(['a*']).replace('a.m3u8', 'new.m3u8'));
+        press('Enter');
+        return {missing, opened, selected: selected()};
+    });
+    assert.deepEqual(result, {missing: '', opened: ['new.m3u8'], selected: 'a'});
 });
 
 test('a changed list replaces the grid, keeps the selection and still works', { skip }, () => {
@@ -133,7 +152,7 @@ test('a changed list replaces the grid, keeps the selection and still works', { 
     });
     assert.deepEqual(result, {
         names: 'new,a,x,c,d', selected: 'c', focused: 'c', tabindex: 4, totalItems: 5, wrappers: 1,
-        right: 'd', up: 5, down: 'c', opened: ['c.m3u8', 'https://site.test/a', 'a.m3u8'],
+        right: 'd', up: 5, down: 'c', opened: ['c.m3u8', 'a.m3u8'],
     });
 });
 

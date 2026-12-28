@@ -35,7 +35,7 @@ if (empty($playlistPlugin)) {
 
 $api = AVideoPlugin::getObjectDataIfEnabled('API');
 
-if (empty($obj)) {
+if (trim((string) ($api->APISecret ?? '')) === '') {
     $obj->msg = __("API plugin not enabled");
     _error_log("playProgramsLive:: {$obj->msg}");
     die(json_encode($obj));

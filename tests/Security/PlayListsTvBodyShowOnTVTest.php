@@ -26,6 +26,11 @@ class PlayList
     public function getUsers_id() { return TvState::$owners[$this->id]; }
 }
 
+class LiveTransmitionHistory
+{
+    public static function getLatestFromUser($id) { return ['key' => 'unrelatedLive', 'live_servers_id' => 1]; }
+}
+
 class PlayListsDependencies
 {
     public static function getSiteEPGs() { return TvState::$channels; }
@@ -164,6 +169,23 @@ class PlayListsTvBodyShowOnTVTest extends TestCase
         $this->assertSame(1, $xpath->query('//a[contains(@class, "playListIsLive")]')->length);
         $this->assertStringContainsString('Program 102.', $html);
         $this->assertStringContainsString('Channel 1.', $html);
+    }
+
+    public function testMissingKeyDoesNotLookUpAnotherOwnersLastLive()
+    {
+        $this->addChannel(1, [101 => 1]);
+        unset(TvState::$channels[1]['playlists'][101]['key']);
+        // The local owner changed since the Encoder wrote the schedule.
+        TvState::$owners[101] = 2;
+        $previousGlobal = $GLOBALS['global'] ?? null;
+        try {
+            $GLOBALS['global'] = ['webSiteRootURL' => 'https://site.test/'];
+            list($html) = renderTvBody();
+        } finally {
+            $GLOBALS['global'] = $previousGlobal;
+        }
+        $this->assertSame([''], $this->attributes($this->xpath($html), '//a/@source'));
+        $this->assertSame([], TvState::$sources);
     }
 
     public function testChannelWithoutPlaylistsOnTVHasNoHeader()

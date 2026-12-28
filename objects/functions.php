@@ -2180,7 +2180,7 @@ function getLocalTLSCertificateFile($url)
     return '';
 }
 
-function url_get_contents($url, $ctx = "", $timeout = 0, $debug = false, $mantainSession = false, $requireSSRFSafe = true, $verifyTLS = false, $failOnError = false, $maxRedirects = 5, $maxBytes = 0, $sendSessionCookie = true)
+function url_get_contents($url, $ctx = "", $timeout = 0, $debug = false, $mantainSession = false, $requireSSRFSafe = true, $verifyTLS = false, $failOnError = false, $maxRedirects = 5, $maxBytes = 0, $sendSessionCookie = true, $restrictPostRedirects = false)
 {
     global $global, $mysqlHost, $mysqlUser, $mysqlPass, $mysqlDatabase, $mysqlPort;
     if ($verifyTLS || $failOnError) {
@@ -2343,6 +2343,27 @@ function url_get_contents($url, $ctx = "", $timeout = 0, $debug = false, $mantai
                     if (!isSSRFSafeURL($redirectTarget, $redirectHopIP)) {
                         _error_log(($verifyTLS || $failOnError) ? 'Verified remote request: unsafe redirect' : "url_get_contents: blocked unsafe redirect from {$currentUrl} to {$redirectTarget}");
                         return false;
+                    }
+                    // A public redirect target need not belong to the configured service. Keep a
+                    // credentialed POST only on the same endpoint, including a normal HTTPS upgrade.
+                    if ($restrictPostRedirects && !empty($ctx)) {
+                        $fromURL = $redirectCount === 0 ? $requestedURL : $currentUrl;
+                        $from = parse_url($fromURL);
+                        $to = parse_url($redirectTarget);
+                        $scheme = strtolower($from['scheme']);
+                        $nextScheme = strtolower($to['scheme']);
+                        $port = $from['port'] ?? ($scheme === 'https' ? 443 : 80);
+                        $nextPort = $to['port'] ?? ($nextScheme === 'https' ? 443 : 80);
+                        $upgrade = $scheme === 'http' && $port === 80 && $nextScheme === 'https' && $nextPort === 443;
+                        if (!isSameDomain($fromURL, $redirectTarget) || ($from['path'] ?? '/') !== ($to['path'] ?? '/')
+                            || (!$upgrade && ($scheme !== $nextScheme || $port !== $nextPort))) {
+                            $ctx = '';
+                            unset($session_cookie);
+                            $context = stream_context_create([
+                                'http' => ['method' => 'GET', 'follow_location' => 0, 'header' => "User-Agent: {$agent}\r\n"],
+                                'ssl' => stream_context_get_options($context)['ssl'] ?? [],
+                            ]);
+                        }
                     }
                     // When cURL is available, switch to a DNS-pinned cURL call for this
                     // hop instead of re-using file_get_contents(), which would re-resolve

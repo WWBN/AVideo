@@ -499,6 +499,14 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   files are named `avideoTmpFile_<job>_streamers_id_<streamer>_*`, and "Renew site access" logs in
   with the stored username, so a job whose site account was renamed cannot be renewed. Covered by
   `.compose/encoder/tests/encoder-monitor-regression.php` and `tests/Unit/EncoderAlertTest.php`.
+- **Playlist-to-live EPG keys (TV/IPTV)**: the Encoder `view/videosListEPG.php` is public and lists every site it serves. It
+  returns `key`/`liveDir` only for the site whose `webSiteRootURL` + `APISecret` (POST body) that site itself confirms
+  (`APIName=isAPISecretValid`, `Streamer::isSiteAPISecretValid()`, cached 5 min per site). `epg/` folders are named only by
+  host, so the owner is read from the entry's `link` (sites on other ports/paths share the folder), and the Encoder `.htaccess`
+  denies the raw JSON files. On the Streamer always read it with `PlayList::getEncoderEPGContent()` and accept a missing key
+  (old Streamer, API plugin off): no link, never the user's latest live key. Covered by
+  `tests/Security/PlayListsEpgStreamKeyCredentialTest.php` and
+  `.compose/encoder/tests/videos-list-epg-stream-key-regression.php`.
 - **Seek bar thumbnails (`plugin/VideoThumbnails/`, own GitLab repo, shipped encrypted)**: the sprite
   `<filename>_thumbsSprit.jpg` comes from the Encoder `getSpiritsFromVideo/<base64 url>/...`, which answers
   the "creating images" placeholder (147137 bytes, same 1500x840 as a real sprite, so only its size tells it

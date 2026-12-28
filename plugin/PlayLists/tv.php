@@ -170,7 +170,6 @@ require_once $global['systemRootPath'] . 'objects/configuration.php';
                 $('#tvChannels').on('click', '.videoLink', function (e) {
                     e.preventDefault();
                     tabindex = parseInt($(this).parent().attr('tabindex'));
-                    loadLiveVideo($(this).attr('href'));
                     if (isIframe) {
                         loadLiveVideoIframe($(this).attr('href'));
                     } else {
@@ -549,6 +548,9 @@ require_once $global['systemRootPath'] . 'objects/configuration.php';
                         }
                         newChannels.find('.videoLinkDiv').each(function (index) {
                             var bodyTabindex = parseInt($(this).attr('tabindex'));
+                            // A refresh can add or remove a key without changing the channel or its live status.
+                            var currentLink = $('#tvChannels .videoLinkDiv[tabindex="' + bodyTabindex + '"] .videoLink');
+                            currentLink.attr('source', $(this).find('.videoLink').attr('source') || '');
                             if (bodyTabindex != tabindex) {
                                 if ($('div[tabindex="' + bodyTabindex + '"]').find('a').hasClass('playListIsLive') !== $(this).find('a').hasClass('playListIsLive')) {
                                     $('div[tabindex="' + bodyTabindex + '"]').html($(this).html());

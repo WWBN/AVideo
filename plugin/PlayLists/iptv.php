@@ -20,7 +20,10 @@ foreach ($json->sites as $key => $value) {
                     continue;
                 }
                 $pl = new PlayList($playlist->playlists_id);
-                $link = PlayLists::getLinkToM3U8($playlist->playlists_id, $playlist->key, $playlist->live_servers_id);
+                $link = PlayLists::getLinkToM3U8($playlist->playlists_id, $playlist->key ?? '', $playlist->live_servers_id);
+                if (empty($link)) {
+                    continue;
+                }
                 $u = new User($pl->getId());
                 $groupTitle = str_replace('"', "", $u->getChannelName());
                 $title = str_replace('"', "", PlayLists::getNameOrSerieTitle($playlist->playlists_id));

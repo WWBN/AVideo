@@ -664,6 +664,10 @@ class PlayLists extends PluginAbstract
     static function getLinkToM3U8($playlists_id, $key, $live_servers_id)
     {
         global $global;
+        // The Encoder did not send the stream key (see PlayList::getEncoderEPGContent())
+        if (empty($key)) {
+            return '';
+        }
         $_REQUEST['playlists_id_live'] = $playlists_id;
         $_REQUEST['live_servers_id'] = $live_servers_id;
         return Live::getM3U8File($key);
@@ -738,7 +742,7 @@ class PlayLists extends PluginAbstract
                     $pl = new PlayList($value2['playlist_id']);
                     $epg[$siteDomain]["channels"][$key]['playlists'][$key2]['title'] = $pl->getName();
                     $epg[$siteDomain]["channels"][$key]['playlists'][$key2]['image'] = PlayLists::getImage($value2['playlist_id']);
-                    $epg[$siteDomain]["channels"][$key]['playlists'][$key2]['m3u8'] = PlayLists::getLinkToM3U8($value2['playlist_id'], $value2['key'], $value2['live_servers_id']);
+                    $epg[$siteDomain]["channels"][$key]['playlists'][$key2]['m3u8'] = PlayLists::getLinkToM3U8($value2['playlist_id'], $value2['key'] ?? '', $value2['live_servers_id']);
                 }
             }
         }
@@ -754,7 +758,7 @@ class PlayLists extends PluginAbstract
         }
         $encoder = $config->_getEncoderURL();
         $url = "{$encoder}view/videosListEPG.php";
-        $content = url_get_contents($url, '', 0, false, false, false);
+        $content = PlayList::getEncoderEPGContent($url);
         $name = "getALLEPGs_" . md5($url);
         //$cache = ObjectYPT::getCache($name, 15);
         //if (!empty($cache)) {
@@ -999,14 +1003,15 @@ class PlayLists extends PluginAbstract
             $users_id = ($pl->getUsers_id());
         }
         $last = LiveTransmitionHistory::getLatestFromUser($users_id);
-        return $last['live_servers_id'];
+        return $last['live_servers_id'] ?? 0;
     }
 
     static function getPlaylistLiveKey($playlists_id, $users_id = 0)
     {
         $json = self::getPlayListEPG($playlists_id, $users_id);
-        if (!empty($json['key'])) {
-            return $json['key'];
+        if (!empty($json)) {
+            // Without a key do not use the latest live of the user: it can be another, private live
+            return $json['key'] ?? '';
         }
 
         if (empty($users_id)) {
@@ -1014,7 +1019,7 @@ class PlayLists extends PluginAbstract
             $users_id = ($pl->getUsers_id());
         }
         $last = LiveTransmitionHistory::getLatestFromUser($users_id);
-        return $last['key'];
+        return $last['key'] ?? '';
     }
 
     public static function getLivePosterImage($playlists_id)

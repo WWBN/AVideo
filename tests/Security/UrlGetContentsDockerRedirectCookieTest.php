@@ -79,6 +79,19 @@ class UrlGetContentsDockerRedirectCookieTest extends TestCase
         file_put_contents(self::$scratchDir . DIRECTORY_SEPARATOR . 'router.php', <<<'PHP'
 <?php
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if ($path === '/view/videosListEPG.php' || $path === '/another/view/videosListEPG.php') {
+    if (isset($_GET['redirect'])) {
+        if (empty($_POST['APISecret'])) {
+            exit('missing initial POST');
+        }
+        $target = ['same' => '127.0.0.1', 'other' => 'other.example.test',
+            'path' => '127.0.0.1/another', 'port' => 'other.example.test:8080'][$_GET['redirect']];
+        header('Location: http://' . $target . $path, true, 302);
+        exit;
+    }
+    echo $_SERVER['REQUEST_METHOD'] . (file_get_contents('php://input') === '' ? ' empty' : ' body');
+    exit;
+}
 if ($path !== '/landing' && ($_SERVER['HTTP_HOST'] !== 'localhost' || ($_COOKIE['PHPSESSID'] ?? '') !== 'fixture-session')) {
     echo 'unexpected first request';
     exit;
@@ -151,6 +164,19 @@ PHP
             $this->markTestSkipped('The stream path requires allow_url_fopen.');
         }
         $this->assertSame('other.example.test cookie=none', url_get_contents('http://127.0.0.1/to-other-host', '', 5, false, true));
+    }
+
+    public function testEncoderPostRedirectKeepsCredentialsOnlyForTheSameEndpoint()
+    {
+        $context = stream_context_create(['http' => ['method' => 'POST', 'follow_location' => 0,
+            'header' => "Content-Type: application/x-www-form-urlencoded\r\n", 'content' => 'APISecret=fixture']]);
+        $url = 'http://127.0.0.1/view/videosListEPG.php?redirect=';
+        $fetch = static fn($target) => url_get_contents($target, $context, 5, requireSSRFSafe: false,
+            sendSessionCookie: false, restrictPostRedirects: true);
+        $this->assertSame('POST body', $fetch($url . 'same'));
+        $this->assertSame('GET empty', $fetch($url . 'other'));
+        $this->assertSame('GET empty', $fetch($url . 'path'));
+        $this->assertSame('GET empty', $fetch(str_replace('127.0.0.1', 'other.example.test', $url) . 'port'));
     }
 
     public function testCurlOnlyDockerRedirectKeepsSessionOnlyOnTheSite()

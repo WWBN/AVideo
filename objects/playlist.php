@@ -1241,8 +1241,44 @@ class PlayList extends ObjectYPT
         $encoder = $config->_getEncoderURL();
         $url = "{$encoder}view/videosListEPG.php?date_default_timezone=" . urlencode(date_default_timezone_get());
 
-        $content = url_get_contents($url, '', 0, false, false, false);
+        $content = self::getEncoderEPGContent($url);
         return _json_decode($content);
+    }
+
+    /**
+     * Reads view/videosListEPG.php of the Encoder. One Encoder serves many sites, so it returns the stream keys
+     * (key/liveDir) only of the site that proves who it is with its API plugin secret. The secret goes in the POST
+     * body, never in the URL. Without the API plugin the schedule still comes, but without the keys.
+     * An Encoder that does not know these fields ignores them.
+     */
+    public static function getEncoderEPGContent($url)
+    {
+        global $global;
+        $api = AVideoPlugin::getObjectDataIfEnabled('API');
+        $APISecret = trim((string) ($api->APISecret ?? ''));
+        if ($APISecret !== '') {
+            // Off by default (self-signed Encoders); see shouldVerifySSLCertificates().
+            $verifyTLS = shouldVerifySSLCertificates();
+            $ssl = ['verify_peer' => $verifyTLS, 'verify_peer_name' => $verifyTLS, 'allow_self_signed' => !$verifyTLS];
+            if ($verifyTLS && ($localCertificatePath = getLocalTLSCertificateFile($url)) !== '') {
+                $ssl['cafile'] = $localCertificatePath;
+            }
+            $context = stream_context_create([
+                'http' => [
+                    'method' => 'POST',
+                    'header' => 'User-Agent: ' . getSelfUserAgent() . "\r\nContent-Type: application/x-www-form-urlencoded\r\n",
+                    'content' => http_build_query(['webSiteRootURL' => $global['webSiteRootURL'], 'APISecret' => $APISecret]),
+                    'follow_location' => 0, // url_get_contents() checks and follows each redirect
+                ],
+                'ssl' => $ssl,
+            ]);
+            $content = url_get_contents($url, $context, 0, false, false, false, $verifyTLS, sendSessionCookie: false, restrictPostRedirects: true);
+            // A certificate that fails the check must not hide the schedule, which is public
+            if (!empty($content) || !$verifyTLS) {
+                return $content;
+            }
+        }
+        return url_get_contents($url, '', 0, false, false, false);
     }
 
     public function getShowOnTV()

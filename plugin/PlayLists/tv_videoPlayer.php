@@ -59,6 +59,9 @@ include $global['systemRootPath'] . 'view/include/video.min.js.php';
 <script>
     var isIframe = false;
     function loadLiveVideo(sourceLink) {
+        if (!sourceLink) { // the Encoder did not send the stream key
+            return;
+        }
         showChannelTop();
         if (isVideoOpened()) {
             console.log('loadLiveVideo::isVideoOpened', sourceLink);
