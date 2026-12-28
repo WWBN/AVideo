@@ -337,7 +337,7 @@ jobs:
     steps:
       - name: Checkout (PR head for this repo's branches, base branch for forks)
         if: matrix.mode == 'review'
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ matrix.checkout }}
           persist-credentials: false
