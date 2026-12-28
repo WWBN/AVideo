@@ -610,6 +610,10 @@ $(function () {
         }
     }
     syncLayout();
+    // Lets the menu follow the auto-hiding bar without animating the first layout.
+    $(navbar).one('hide.autoHidingNavbar', function () {
+        $('body').addClass('navbarAutoHides');
+    });
     $(window).on('resize.sidebarLayout load.sidebarLayout', syncLayout);
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncLayout).observe(navbar);
 
