@@ -100,14 +100,14 @@ if (!(!empty($_REQUEST['user']) && !empty($_REQUEST['recoverpass']))) {
                         <div class="col-md-8 inputGroupContainer">
                             <div class="input-group">
                                 <span class="input-group-addon"><i class="fa-solid fa-user"></i></span>
-                                <input name="user" class="form-control" type="text" value="<?php echo $user->getUser(); ?>" readonly>
+                                <input name="user" class="form-control" type="text" value="<?php echo htmlspecialchars($user->getUser(), ENT_QUOTES, 'UTF-8'); ?>" readonly>
                             </div>
                         </div>
                         <label class="col-md-4 control-label"><?php echo __("Recover Password"); ?></label>
                         <div class="col-md-8 inputGroupContainer">
                             <div class="input-group">
                                 <span class="input-group-addon"><i class="glyphicon glyphicon-lock"></i></span>
-                                <input name="recoverPassword" class="form-control" type="text" value="<?php echo $recoverPass; ?>" <?php echo $readonly; ?>>
+                                <input name="recoverPassword" class="form-control" type="text" value="<?php echo htmlspecialchars($recoverPass, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $readonly; ?>>
                             </div>
                         </div>
 
