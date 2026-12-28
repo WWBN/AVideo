@@ -1,0 +1,161 @@
+/*
+ * Search filter bar below the navbar (plugin/Layout/searchOptions.php).
+ * Colors come from the theme: chips are .btn-default, or .btn-primary while their filter is in use.
+ * The option lists inside the panels reuse the .searchFilterPanel rules of view/css/navbar.css.
+ */
+.searchOptionsBar {
+    position: relative;
+    z-index: 1029;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+}
+
+.searchOptionsBar::before,
+.searchOptionsBar::after {
+    display: none;
+}
+
+.searchOptionsChips {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.searchOptionsChips > .dropdown {
+    flex: 0 0 auto;
+}
+
+.searchOptionsBar .searchOptionsChip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease, border-color .18s ease;
+}
+
+.searchOptionsBar .searchOptionsChip:hover,
+.searchOptionsBar .open > .searchOptionsChip {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .5);
+}
+
+.searchOptionsBar .searchOptionsChip:active {
+    transform: scale(.97);
+}
+
+.searchOptionsBar .searchOptionsChip:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+}
+
+.searchOptionsBar .searchOptionLabel {
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.searchOptionsBar .searchOptionsChip .badge {
+    position: static;
+}
+
+.searchOptionsChevron {
+    font-size: .75em;
+    opacity: .7;
+    transition: transform .2s ease;
+}
+
+.open > .searchOptionsChip .searchOptionsChevron {
+    transform: rotate(180deg);
+}
+
+.searchOptionsBar .searchOptionsAction {
+    flex: 0 0 auto;
+    width: 40px;
+    padding: 6px;
+}
+
+.searchOptionsBar .searchOptionsChip .badge[hidden],
+.searchOptionsBar .searchOptionsAction[hidden] {
+    display: none;
+}
+
+.searchOptionsBar .searchOptionsPanel {
+    width: 440px;
+    margin-top: 8px;
+    padding: 12px;
+    border-radius: 14px;
+    white-space: normal;
+}
+
+.searchOptionsBar .open > .searchOptionsPanel {
+    animation: searchOptionsPanelIn .18s cubic-bezier(.2, .8, .2, 1);
+}
+
+.searchOptionsPanel .searchHTML > .panel-heading .form-control {
+    width: 100%;
+    border-radius: 8px;
+}
+
+.searchOptionsPanel .searchHTML > .panel-body {
+    max-height: min(420px, 55vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+@keyframes searchOptionsPanelIn {
+    from {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+}
+
+/* The chips scroll sideways. Their panels are placed against the bar, so the scroll area does not clip them. */
+@media (max-width: 991px) {
+    .searchOptionsChips {
+        flex: 0 1 auto;
+        overflow-x: auto;
+        padding: 4px 2px;
+        scrollbar-width: none;
+    }
+
+    .searchOptionsChips::-webkit-scrollbar {
+        display: none;
+    }
+
+    .searchOptionsChips > .dropdown {
+        position: static;
+    }
+
+    .searchOptionsBar .searchOptionsPanel {
+        top: 100%;
+        right: 8px;
+        left: 8px;
+        width: auto;
+        max-width: 560px;
+        margin: 0 auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .searchOptionsBar .searchOptionsChip,
+    .searchOptionsBar .searchOptionsPanel,
+    .searchOptionsChevron {
+        animation: none !important;
+        transition: none;
+    }
+
+    .searchOptionsBar .searchOptionsChip:hover,
+    .searchOptionsBar .searchOptionsChip:active,
+    .searchOptionsBar .open > .searchOptionsChip {
+        transform: none;
+    }
+}

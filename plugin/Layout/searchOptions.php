@@ -2,220 +2,116 @@
 if (!class_exists('TagsHasVideos')) {
     return;
 }
-$global['doNotSearch'] = 1;
 $timeLogName = TimeLogStart("SearchOptions");
+$global['doNotSearch'] = 1;
 $tags = TagsHasVideos::getAllWithVideo();
 $global['doNotSearch'] = 0;
+
+// The label is replaced by the selected value while the filter is in use, see setSearchFilterIcon()
+$searchOptionsFilters = array(
+    array('id' => 'searchFieldsNamesBelowNavbar-dropdown', 'icon' => 'fas fa-sliders-h', 'label' => __('Search in'), 'method' => 'getSearchOptionHTML'),
+    array('id' => 'catNameBelowNavbar-dropdown', 'icon' => 'fas fa-list', 'label' => __('All Categories'), 'method' => 'getSearchCategoriesHTML'),
+);
+if (!empty($tags)) {
+    $searchOptionsFilters[] = array('id' => 'tagNameBelowNavbar-dropdown', 'icon' => 'fas fa-tags', 'label' => __('Tags'), 'method' => 'getSearchTagsHTML');
+}
+$searchOptionsFilters[] = array('id' => 'dateBelowNavbar-dropdown', 'icon' => 'far fa-calendar-alt', 'label' => __('Date within'), 'method' => 'getSearchDateHTML', 'right' => true);
+$searchOptionsFilters[] = array('id' => 'viewsBelowNavbar-dropdown', 'icon' => 'fas fa-eye', 'label' => __('Views'), 'method' => 'getSearchViewsHTML', 'right' => true);
 ?>
-<style>
-    #searchOptionsMenu .btn-group-justified {
-        width: auto;
-    }
-
-    #searchOptionsMenu {
-        position: relative;
-        height: 50px;
-        display: flex;
-        align-items: center;
-        z-index: 1029;
-    }
-
-    #searchOptionsMenu>div {
-        position: absolute;
-        left: 50%;
-        transform: translateX(-50%);
-    }
-
-    #searchFieldsNamesBelowNavbar-dropdown,
-    #catNameBelowNavbar-dropdown,
-    #tagNameBelowNavbar-dropdown,
-    #dateBelowNavbar-dropdown,
-    #viewsBelowNavbar-dropdown {
-        min-width: 150px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-
-    #searchFieldsNamesBelowNavbar-dropdown {
-        border-right-width: 0;
-        border-top-right-radius: 0;
-        border-bottom-right-radius: 0;
-    }
-
-    #catNameBelowNavbar-dropdown,
-    #tagNameBelowNavbar-dropdown,
-    #dateBelowNavbar-dropdown,
-    #viewsBelowNavbar-dropdown {
-        border-left-width: 0;
-        border-top-left-radius: 0;
-        border-bottom-left-radius: 0;
-        border-right-width: 0;
-        border-top-right-radius: 0;
-        border-bottom-right-radius: 0;
-    }
-
-    #searchOptionsButton {
-        border-left-width: 0;
-        border-top-left-radius: 0;
-        border-bottom-left-radius: 0;
-    }
-
-    #searchOptionsMenu .panel {
-        margin: 0;
-    }
-
-    #searchOptionsMenu .panel-body {
-        max-height: 60vh;
-        overflow: auto;
-    }
-
-    #searchOptionsMenu .form-check {
-        white-space: nowrap;
-    }
-
-    #searchOptionsMenu .form-check-input {
-        margin-right: 5px;
-    }
-
-    #searchOptionsMenu .form-check-label {
-        display: inline-block;
-        margin-bottom: 0;
-        vertical-align: middle;
-    }
-
-    #searchOptionsMenu .dropdown-menu-right {
-        right: 0;
-        left: auto;
-    }
-
-    @media (max-width: 767px) {
-
-        #searchFieldsNamesBelowNavbar-dropdown,
-        #catNameBelowNavbar-dropdown,
-        #tagNameBelowNavbar-dropdown,
-        #dateBelowNavbar-dropdown,
-        #viewsBelowNavbar-dropdown {
-            min-width: auto;
+<link href="<?php echo getURL('plugin/Layout/searchOptions.css'); ?>" rel="stylesheet" type="text/css" />
+<div class="container searchOptionsBar" id="searchOptionsMenu" role="group" aria-label="<?php echo __('Filters'); ?>">
+    <div class="searchOptionsChips">
+        <?php
+        foreach ($searchOptionsFilters as $searchOptionsFilter) {
+        ?>
+            <div class="dropdown">
+                <button class="btn btn-default searchOptionsChip" type="button" data-toggle="dropdown" aria-expanded="false" id="<?php echo $searchOptionsFilter['id']; ?>">
+                    <i class="<?php echo $searchOptionsFilter['icon']; ?>" aria-hidden="true"></i>
+                    <span class="searchOptionLabel" data-default-label="<?php echo htmlspecialchars($searchOptionsFilter['label'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo $searchOptionsFilter['label']; ?></span>
+                    <span class="badge" hidden></span>
+                    <i class="fas fa-chevron-down searchOptionsChevron" aria-hidden="true"></i>
+                </button>
+                <div class="dropdown-menu searchFilterPanel searchOptionsPanel <?php echo empty($searchOptionsFilter['right']) ? '' : 'dropdown-menu-right'; ?>" role="group" aria-labelledby="<?php echo $searchOptionsFilter['id']; ?>">
+                    <?php
+                    call_user_func(array('Layout', $searchOptionsFilter['method']));
+                    TimeLogEnd($timeLogName, __LINE__);
+                    ?>
+                </div>
+            </div>
+        <?php
         }
-
-        #searchOptionsMenu .dropdown-menu-right {
-            right: 0;
-            left: 0;
-            width: 100vw;
-            position: fixed;
-        }
-
-        #searchOptionsMenu .btn-group-justified {
-            width: 100%;
-        }
-    }
-</style>
-<div class="container" id="searchOptionsMenu">
-    <div class="btn-group-justified">
-        <div class="dropdown">
-            <button class="btn btn-default dropdown-toggle" type="button" data-toggle="dropdown" id="searchFieldsNamesBelowNavbar-dropdown">
-                <span class="hidden-sm hidden-xs">
-                    <?php echo __('Search in'); ?>:</span>
-                <span class="badge">0</span>
-                <span class="caret"></span></button>
-            <div class="dropdown-menu dropdown-menu-right">
-                <?php
-                TimeLogEnd($timeLogName, __LINE__);
-                Layout::getSearchOptionHTML();
-                TimeLogEnd($timeLogName, __LINE__);
-                ?>
-            </div>
-        </div>
-        <div class="dropdown">
-            <button class="btn btn-default dropdown-toggle" type="button" data-toggle="dropdown" id="catNameBelowNavbar-dropdown">
-                <i class="fas fa-list"></i>
-                <span class="hidden-sm hidden-xs">
-                    <span class="searchOptionLabel"><?php echo __('All Categories'); ?></span>
-                    <span class="caret"></span>
-                </span>
-            </button>
-            <div class="dropdown-menu dropdown-menu-right">
-                <?php
-                TimeLogEnd($timeLogName, __LINE__);
-                Layout::getSearchCategoriesHTML();
-                TimeLogEnd($timeLogName, __LINE__);
-                ?>
-            </div>
-        </div>
-        <div class="dropdown">
-            <button class="btn btn-default dropdown-toggle" type="button" data-toggle="dropdown" id="tagNameBelowNavbar-dropdown">
-                <i class="fas fa-tags"></i>
-                <span class="hidden-sm hidden-xs">
-                    <span class="searchOptionLabel"><?php echo __('Tags'); ?></span>
-                    <span class="caret"></span>
-                </span>
-            </button>
-            <div class="dropdown-menu dropdown-menu-right">
-                <?php
-                TimeLogEnd($timeLogName, __LINE__);
-                Layout::getSearchTagsHTML();
-                TimeLogEnd($timeLogName, __LINE__);
-                ?>
-            </div>
-        </div>
-        <div class="dropdown">
-            <button class="btn btn-default dropdown-toggle" type="button" data-toggle="dropdown" id="dateBelowNavbar-dropdown">
-                <i class="far fa-calendar-alt"></i>
-                <span class="hidden-sm hidden-xs">
-                    <?php echo __('Date within'); ?>
-                    <span class="caret"></span>
-                </span>
-            </button>
-            <div class="dropdown-menu dropdown-menu-right">
-                <?php
-                TimeLogEnd($timeLogName, __LINE__);
-                Layout::getSearchDateHTML();
-                TimeLogEnd($timeLogName, __LINE__);
-                ?>
-            </div>
-        </div>
-        <div class="dropdown">
-            <button class="btn btn-default dropdown-toggle" type="button" data-toggle="dropdown" id="viewsBelowNavbar-dropdown">
-                <i class="fas fa-eye"></i>
-                <span class="hidden-sm hidden-xs">
-                    <?php echo __('Views'); ?>
-                    <span class="caret"></span>
-                </span>
-            </button>
-            <div class="dropdown-menu dropdown-menu-right">
-                <?php
-                TimeLogEnd($timeLogName, __LINE__);
-                Layout::getSearchViewsHTML();
-                TimeLogEnd($timeLogName, __LINE__);
-                ?>
-            </div>
-        </div>
-        <button class="btn btn-default btn-outline-secondary border-right-0 faa-parent animated-hover" type="button" id="searchOptionsButton" onclick="searchOptionsButton();">
-            <i class="fas fa-search faa-shake"></i>
-        </button>
+        ?>
     </div>
+    <button class="btn btn-default searchOptionsChip searchOptionsAction" type="button" id="searchOptionsClear" onclick="searchOptionsClear();" title="<?php echo __('Clear filters'); ?>" aria-label="<?php echo __('Clear filters'); ?>" hidden>
+        <i class="fas fa-times" aria-hidden="true"></i>
+    </button>
+    <button class="btn btn-primary searchOptionsChip searchOptionsAction" type="button" id="searchOptionsButton" onclick="searchOptionsButton();" title="<?php echo __('Search'); ?>" aria-label="<?php echo __('Search'); ?>">
+        <i class="fas fa-search" aria-hidden="true"></i>
+    </button>
 </div>
 <script>
     function searchOptionsButton() {
         var keyword = $('#searchFormInput').val();
         if (searchTotalSelectedSearchIn != 0 && empty(keyword)) {
-            var userInput = prompt('Please enter a search keyword:');
-            if (userInput !== null) {
+            swal({
+                title: <?php echo json_encode(__('Search')); ?>,
+                content: {
+                    element: 'input',
+                    attributes: {
+                        type: 'search',
+                        'aria-label': <?php echo json_encode(__('Search')); ?>
+                    }
+                },
+                buttons: [<?php echo json_encode(__('Cancel')); ?>, <?php echo json_encode(__('Search')); ?>]
+            }).then(function(userInput) {
+                if (userInput === null) {
+                    return;
+                }
+                userInput = String(userInput).trim();
+                if (!userInput) {
+                    avideoToastInfo(<?php echo json_encode(__('Keyword required')); ?>);
+                    return;
+                }
                 $('#searchFormInput').val(userInput);
-                $('#searchForm').submit();
-            } else {
-                avideoToastInfo(<?php echo json_encode(__('Keyword required')); ?>);
-            }
+                $('#searchForm').trigger('submit');
+            });
             return;
         }
 
-        $('#searchForm').submit();
+        $('#searchForm').trigger('submit');
+    }
+
+    // Resets this bar and the navbar filter panel, which mirror each other
+    function searchOptionsClear() {
+        $('.searchHTML .form-check-input').each(function() {
+            this.checked = this.defaultChecked;
+            Cookies.remove(this.name, {path: '/'});
+        });
+        setSearchFilterIcon();
+        $('#searchOptionsButton').trigger('focus');
     }
 
     $(document).ready(function() {
         $(document).on('click', '#searchOptionsMenu .dropdown-menu', function(e) {
             e.stopPropagation();
+            // A mouse/touch choice of a single-option filter closes its panel; arrow keys keep it open.
+            var isPointer = e.originalEvent && e.originalEvent.detail > 0;
+            if (isPointer && $(e.target).closest('.form-check-label').find('input[type="radio"]').length) {
+                var $dropdown = $(this).parent();
+                setTimeout(function() {
+                    if ($dropdown.hasClass('open')) {
+                        $dropdown.children('[data-toggle="dropdown"]').dropdown('toggle');
+                    }
+                }, 120);
+            }
+        });
+        // Bootstrap ignores Esc typed inside inputs
+        $('#searchOptionsMenu').on('keydown', '.dropdown-menu', function(e) {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                $(this).parent().children('[data-toggle="dropdown"]').dropdown('toggle').trigger('focus');
+            }
         });
     });
 </script>

@@ -53,9 +53,22 @@
     });
     function setSearchFilterIcon() {
         updateSearchSelectedValues();
-        $('#searchFieldsNamesBelowNavbar-dropdown .badge').text(searchTotalSelectedSearchIn);
-        $('#catNameBelowNavbar-dropdown .searchOptionLabel').text(searchSelectedCategory);
-        $('#tagNameBelowNavbar-dropdown .searchOptionLabel').text(searchSelectedTag);
+        // Filter bar below the navbar (plugin/Layout/searchOptions.php)
+        var barActive = false;
+        $('#searchOptionsMenu .dropdown').each(function() {
+            var $inputs = $(this).find('.form-check-input');
+            var $checked = $inputs.filter(':checked');
+            var $label = $(this).find('.searchOptionLabel');
+            var isRadio = $inputs.is('[type="radio"]');
+            var changed = $inputs.filter(function() {
+                return this.checked !== this.defaultChecked;
+            }).length > 0;
+            barActive = barActive || changed;
+            $label.text(changed && isRadio ? $checked.closest('.form-check-label').text().trim() : $label.attr('data-default-label'));
+            $(this).find('.searchOptionsChip .badge').text($checked.length).prop('hidden', isRadio);
+            $(this).children('.searchOptionsChip').toggleClass('btn-primary', changed).toggleClass('btn-default', !changed);
+        });
+        $('#searchOptionsClear').prop('hidden', !barActive);
         var active = false;
         $('#searchFilterPanel .tab-pane').each(function() {
             var $inputs = $(this).find('.form-check-input');
