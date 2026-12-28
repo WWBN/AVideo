@@ -147,6 +147,7 @@ class Video {
     public function getTitle() { return "Test video"; }
     public function isScheduledForRelease() { return false; }
     public static function clearCache($videos_id) { }
+    ' . extractBlock($source, 'const NOT_REVIEWED_STATUSES = [', '[', ']') . ';
     ' . extractBlock($source, 'public static $statusDesc = [', '[', ']') . ';
     ' . extractBlock($source, 'public function setStatus(') . '
     ' . extractBlock($source, 'public function setAutoStatus(') . '

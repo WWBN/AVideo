@@ -84,6 +84,7 @@ function getElapsedTime()
 }
 
 $isNewVideo = empty($_POST['id']);
+$videoLinkChanged = false;
 TimeLogEnd(__FILE__, __LINE__);
 if (!_empty($_POST['videoLink'])) {
     $rowsPath[] = array('line' => __LINE__, 'ElapsedTime' => getElapsedTime());
@@ -140,7 +141,17 @@ if (!_empty($_POST['videoLink'])) {
     }
 
     $rowsPath[] = array('line' => __LINE__, 'ElapsedTime' => getElapsedTime());
-    $obj->setVideoLink($_POST['videoLink']);
+    // security.php removes characters such as "#" from the link. The unfiltered value is only compared, never stored:
+    // when the editor sends the stored link back, the stored value is kept and it is not a link change.
+    $originalLink = $obj->getVideoLink();
+    $storedLink = trim((string) $originalLink);
+    $normalizedLink = fixURL($storedLink);
+    $unfilteredLink = filter_input(INPUT_POST, 'videoLink');
+    $isStoredLink = is_string($unfilteredLink) && fixURL(trim($unfilteredLink)) === $normalizedLink;
+    $obj->setVideoLink($isStoredLink ? $storedLink : $_POST['videoLink']);
+    // Video::save() discards invalid links, so an invalid first link leaves the field empty.
+    $videoLinkChanged = !empty($_POST['id']) && $obj->getVideoLink() !== $normalizedLink &&
+        ($normalizedLink !== '' || isValidURL($obj->getVideoLink()));
     if (isValidURL($_POST['videoLink'])) {
         $rowsPath[] = array('line' => __LINE__, 'ElapsedTime' => getElapsedTime());
         $obj->setType(Video::$videoTypeLinkVideo);
@@ -290,7 +301,7 @@ if (Permissions::canAdminVideos()) {
 }
 
 TimeLogEnd(__FILE__, __LINE__);
-$resp = $obj->save(true);
+$resp = $videoLinkChanged ? $obj->saveAfterLinkChange($originalLink, true) : $obj->save(true);
 $statusChanged = empty($_POST['videoStatus']) ? null : false;
 if (!empty($resp)) {
     if (!empty($_POST['videoStatus'])) {

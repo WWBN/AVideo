@@ -105,6 +105,8 @@ if (!class_exists('Video')) {
         public static $urlTypeFriendly = 'URLFriendly';
         public static $urlTypeShort = 'URLShort';
         private $categoryWasChanged = false;
+        // Null when no link update is pending, otherwise whether this update needs review.
+        private $linkChangeNeedsReview = null;
 
         const ASPECT_RATIO_ORIGINAL = '';
         const ASPECT_RATIO_SQUARE = '1:1';
@@ -154,6 +156,7 @@ if (!class_exists('Video')) {
         const STATUS_BROKEN_MISSING_FILES = 'b';
         const STATUS_UNPUBLISHED = 'p';
         const STATUS_DRAFT = 'c';
+        const NOT_REVIEWED_STATUSES = [self::STATUS_UNPUBLISHED, self::STATUS_ENCODING_ERROR, self::STATUS_ENCODING];
 
         // Reuse constants in static arrays
         public static $statusDesc = [
@@ -788,6 +791,12 @@ if (!class_exists('Video')) {
 
                 $insert_row = parent::save();
                 if ($insert_row) {
+                    if ($this->linkChangeNeedsReview) {
+                        // Type detection can cache the previous row. Update hooks and Scheduler must see the new status.
+                        $GLOBALS['readSqlCached'] = [];
+                    }
+                    // The write succeeded even if a subsequent hook throws.
+                    $this->linkChangeNeedsReview = null;
                     AVideoPlugin::onUpdateVideo($insert_row);
                     //_error_log('onUpdateVideo $insert_row = ' . $insert_row);
                 } else {
@@ -796,6 +805,7 @@ if (!class_exists('Video')) {
             } else {
                 $insert_row = parent::save();
                 if (!empty($insert_row)) {
+                    $this->linkChangeNeedsReview = null;
                     AVideoPlugin::onNewVideo($insert_row);
                     _error_log('onNewVideo $insert_row = ' . $insert_row . ' ' . json_encode(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS)));
                 } else {
@@ -1039,7 +1049,7 @@ if (!class_exists('Video')) {
                 $notReviewedCanMoveTo = [Video::STATUS_UNPUBLISHED, Video::STATUS_ENCODING_ERROR];
             } else if (!empty($this->id) && $this->status == Video::STATUS_ENCODING) {
                 // Every new upload waits here, also a record that never gets media.
-                $notReviewedCanMoveTo = [Video::STATUS_UNPUBLISHED, Video::STATUS_ENCODING_ERROR, Video::STATUS_ENCODING];
+                $notReviewedCanMoveTo = Video::NOT_REVIEWED_STATUSES;
             }
             if (!empty($notReviewedCanMoveTo) && !in_array($status, $notReviewedCanMoveTo, true)) {
                 global $advancedCustom;
@@ -4775,6 +4785,47 @@ if (!class_exists('Video')) {
         public function getVideoLink()
         {
             return $this->videoLink;
+        }
+
+        /**
+         * Saves an existing video whose link was replaced. With moderation on, the new link waits for review
+         * unless an admin or a moderator changed it.
+         */
+        public function saveAfterLinkChange($originalLink, $updateVideoGroups = false)
+        {
+            global $advancedCustom;
+            $oldStatus = $this->status;
+            $this->linkChangeNeedsReview = false;
+            try {
+                if (empty($advancedCustom)) {
+                    $advancedCustom = AVideoPlugin::getDataObject('CustomizeAdvanced');
+                }
+                // setStatus() writes at once. Save the status and link in the same UPDATE instead.
+                $needsReview = !empty($this->id) && !empty($advancedCustom->enableVideoModeration) &&
+                    !in_array($oldStatus, Video::NOT_REVIEWED_STATUSES, true) &&
+                    !User::isAdmin() && !Permissions::canModerateVideos();
+                if ($needsReview) {
+                    $this->linkChangeNeedsReview = true;
+                    $this->status = Video::STATUS_UNPUBLISHED;
+                }
+                $id = $this->save($updateVideoGroups);
+            } finally {
+                if ($this->linkChangeNeedsReview !== null) {
+                    $this->status = $oldStatus;
+                    $this->videoLink = $originalLink;
+                    $this->linkChangeNeedsReview = null;
+                } elseif ($needsReview) {
+                    // The row was written. An exception in onUpdateVideo() skips save()'s cache clear.
+                    if (!isset($id)) {
+                        self::clearCache($this->id);
+                    }
+                    if ($oldStatus == Video::STATUS_ACTIVE) {
+                        clearCache(true);
+                    }
+                    AVideoPlugin::onVideoSetStatus($this->id, $oldStatus, Video::STATUS_UNPUBLISHED);
+                }
+            }
+            return $id;
         }
 
         public function setVideoLink($videoLink)

@@ -118,6 +118,7 @@ class Video {
         return ["id" => $videos_id, "status" => State::$rows[$videos_id] ?? ""];
     }
     public static function clearCache($videos_id, $a = false, $b = false, $c = false) { return true; }
+    ' . extractBlock($video, 'const NOT_REVIEWED_STATUSES = [', '[', ']') . ';
     ' . extractBlock($video, 'public static $statusDesc = [', '[', ']') . ';
     ' . extractBlock($video, 'public function setStatus(') . '
 }');
@@ -207,7 +208,7 @@ class VideoStatusChangedResponseTest extends TestCase
     {
         $_POST = $post;
         $source = readSource('objects/videoAddNew.json.php');
-        $start = strpos($source, '$resp = $obj->save(true);');
+        $start = strpos($source, '$resp = $videoLinkChanged ?');
         $this->assertNotFalse($start);
         $code = substr($source, $start);
         return (static function ($videoAddNewCode) {
@@ -215,6 +216,7 @@ class VideoStatusChangedResponseTest extends TestCase
             $msg = $info = $infoObj = '';
             $rowsPath = [];
             $isNewVideo = empty($_POST['id']);
+            $videoLinkChanged = false;
             $statusThatTheUserCanUpdate = [[Video::STATUS_DRAFT, ''], [Video::STATUS_ACTIVE, ''], [Video::STATUS_INACTIVE, '']];
             $obj = new Video('', '', $_POST['id'] ?? 0, true);
             ob_start();

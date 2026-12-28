@@ -65,6 +65,12 @@ if(!BulkEmbed::canBulkEmbed()){
         $obj->playListId = $playList->save();
     }
 
+    if (empty($advancedCustom)) {
+        $advancedCustom = AVideoPlugin::getDataObject('CustomizeAdvanced');
+    }
+    // A new video has no current status, so setStatus() does not apply the moderation rule to it.
+    $waitForReview = !empty($advancedCustom->enableVideoModeration) && !User::isAdmin() && !Permissions::canModerateVideos();
+
     foreach ($_POST['itemsToSave'] as $value) {
         foreach ($value as $key => $value2) {
             $value[$key] = xss_esc($value2);
@@ -112,7 +118,7 @@ if(!BulkEmbed::canBulkEmbed()){
         $videos->setVideoLink($value['link']);
         $videos->setType('embed');
 
-        $videos->setStatus('a');
+        $videos->setStatus($waitForReview ? Video::STATUS_UNPUBLISHED : Video::STATUS_ACTIVE);
         try {
             $resp = $videos->save(true);
         } catch (Exception $exc) {
