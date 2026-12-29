@@ -25,6 +25,11 @@
             img{
                 animation: pulse 2s infinite;
             }
+            @media (prefers-reduced-motion: reduce) {
+                img {
+                    animation: none;
+                }
+            }
         </style>
     </head>
     <body>
