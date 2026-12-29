@@ -24,6 +24,10 @@ $_page->setExtraScripts(['view/js/jquery.qrcode.min.js']);
             <dl class="dl-horizontal" style="margin: 0;">
                 <dt><?php echo __('Amount to add'); ?></dt>
                 <dd><?php echo xss_esc(YPTWalletNano::creditLabel($quote['value'])); ?></dd>
+                <?php if ($quote['margin'] > 0) { ?>
+                    <dt><?php echo __('Nano margin'); ?></dt>
+                    <dd><?php echo xss_esc(sprintf(__('%s%% added to the XNO amount below'), rtrim(rtrim(number_format($quote['margin'], 2, '.', ''), '0'), '.'))); ?></dd>
+                <?php } ?>
             </dl>
         </div>
         <div class="panel-body">

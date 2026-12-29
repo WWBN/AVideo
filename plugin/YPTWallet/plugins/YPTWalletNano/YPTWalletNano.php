@@ -51,6 +51,9 @@ class YPTWalletNano extends YPTWalletPlugin
         $obj->NanoReceivingAccount = '';
         $obj->NanoRPCURL = self::DEFAULT_RPC;
         $obj->NanoQuoteMinutes = 30;
+        // Added to the XNO price of a top-up (the wallet credit stays the same), for the site's
+        // conversion fees and small price moves between payment and sale. 0 = no margin.
+        $obj->NanoMarginPercent = 0;
         return $obj;
     }
 
@@ -61,8 +64,22 @@ class YPTWalletNano extends YPTWalletPlugin
             'account' => self::normalizeAddress((string) ($obj->NanoReceivingAccount ?? '')),
             'rpc' => trim((string) ($obj->NanoRPCURL ?? '')) ?: self::DEFAULT_RPC,
             'minutes' => max(5, intval($obj->NanoQuoteMinutes ?? 30)),
+            'margin' => self::margin($obj->NanoMarginPercent ?? 0),
             'currency' => strtoupper((string) ($obj->currency ?? 'USD')),
         ];
+    }
+
+    /** The admin's margin as a percentage from 0 to 100; anything else counts as 0. */
+    public static function margin($percent)
+    {
+        $percent = is_numeric($percent) ? floatval($percent) : 0;
+        return ($percent > 0 && $percent <= 100) ? round($percent, 2) : 0;
+    }
+
+    /** XNO asked for a top-up: the converted price plus the margin, before rounding and the tag. */
+    public static function priceXno($value, $rate, $margin)
+    {
+        return floatval($value) * floatval($rate) * (1 + self::margin($margin) / 100);
     }
 
     /** nano_ (or legacy xrb_) address in canonical form, or null. The checksum is the node's to verify. */
@@ -257,7 +274,7 @@ class YPTWalletNano extends YPTWalletPlugin
         if ($value <= 0) {
             throw new RuntimeException(__('Invalid amount'));
         }
-        $xno = $value * static::rate($settings['currency']);
+        $xno = self::priceXno($value, static::rate($settings['currency']), $settings['margin']);
         $wallet = AVideoPlugin::loadPlugin('YPTWallet')->getOrCreateWallet($users_id);
         if (empty($wallet->getId())) {
             throw new RuntimeException('Cannot read the wallet');
@@ -276,6 +293,7 @@ class YPTWalletNano extends YPTWalletPlugin
                 'raw' => $raw,
                 'value' => $value,
                 'currency' => $settings['currency'],
+                'margin' => $settings['margin'],
                 'created' => time(),
             ]), 'pending', self::QUOTE_TYPE, $raw);
         } finally {
@@ -336,11 +354,14 @@ class YPTWalletNano extends YPTWalletPlugin
         return self::decode($row);
     }
 
-    /** The user's quotes still waiting for a payment, newest first. */
-    public static function openQuotes($users_id, $limit = 5)
+    /**
+     * All of the user's quotes still waiting for a payment, newest first. A quote leaves this list
+     * once it is paid or, a week after it was made, canceled by check().
+     */
+    public static function openQuotes($users_id)
     {
         $res = sqlDAL::readSql(
-            "SELECT l.* FROM wallet_log l JOIN wallet w ON w.id = l.wallet_id WHERE w.users_id = ? AND l.type = ? AND l.status = 'pending' ORDER BY l.id DESC LIMIT " . intval($limit),
+            "SELECT l.* FROM wallet_log l JOIN wallet w ON w.id = l.wallet_id WHERE w.users_id = ? AND l.type = ? AND l.status = 'pending' ORDER BY l.id DESC",
             'is',
             [intval($users_id), self::QUOTE_TYPE],
             true
@@ -371,6 +392,7 @@ class YPTWalletNano extends YPTWalletPlugin
             'uri' => self::paymentURI($data['account'], $data['raw']),
             'value' => floatval($data['value']),
             'currency' => (string) $data['currency'],
+            'margin' => floatval($data['margin'] ?? 0),
             'created' => intval($data['created']),
             'hash' => $data['hash'] ?? null,
         ];
