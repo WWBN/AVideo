@@ -39,6 +39,8 @@ class Fixture
     /** Blocks the fake node knows: hash => [raw, unix time, confirmed, to account, pocketed]. */
     public static $blocks = [];
     public static $nodeError = false;
+    /** A busy account: every history page holds 200 unrelated receives, each page one minute older. */
+    public static $busyHistory = false;
 
     public static function reset()
     {
@@ -46,7 +48,7 @@ class Fixture
             'NanoMarginPercent' => 0, 'currency' => 'USD'];
         self::$rows = self::$processed = self::$credits = self::$logs = self::$calls = self::$blocks = [];
         self::$rate = 5.0;
-        self::$nodeError = false;
+        self::$nodeError = self::$busyHistory = false;
         $_SESSION = [];
     }
 
@@ -90,6 +92,12 @@ class Fixture
                 }
                 return ['blocks' => $blocks];
             case 'account_history':
+                if (self::$busyHistory) {
+                    $page = isset($params['head']) ? intval(substr($params['head'], 4)) : 0;
+                    $entry = ['type' => 'state', 'subtype' => 'receive', 'amount' => '1', 'link' => str_repeat('B', 64),
+                        'local_timestamp' => (string) (time() - ($page + 1) * 60)];
+                    return ['history' => array_fill(0, 200, $entry), 'previous' => 'PAGE' . ($page + 1)];
+                }
                 $history = [];
                 foreach (array_reverse(self::$blocks, true) as $hash => $b) {
                     if ($b['pocketed'] && $b['to'] === $params['account']) {
@@ -482,6 +490,30 @@ class YPTWalletNanoTest extends TestCase
 
         $this->assertSame('canceled', TestNano::check(TestNano::getQuote($closed, 7), 7));
         $this->assertSame([], Fixture::$credits);
+    }
+
+    public function testReconcileStopsAtTheFirstNodeFailure()
+    {
+        for ($i = 0; $i < 5; $i++) {
+            Fixture::quote(TestNano::quoteRaw(50, 200 + $i), 600 + $i);
+        }
+        Fixture::$nodeError = true;
+        TestNano::reconcileUser(7);
+
+        // The page waits for the node once, not once per open quote.
+        $this->assertSame(['receivable'], Fixture::$calls);
+    }
+
+    public function testOneQuoteWithTooMuchHistoryDoesNotStopTheOthers()
+    {
+        Fixture::$busyHistory = true;
+        // More than 25 history pages since the oldest quote; one page since the newest.
+        $old = Fixture::quote(TestNano::quoteRaw(50, 300), 2 * 3600);
+        Fixture::quote(TestNano::quoteRaw(50, 301), 30);
+        TestNano::reconcileUser(7);
+
+        $this->assertSame(2, count(array_keys(Fixture::$calls, 'receivable')));
+        $this->assertSame('pending', $this->status($old));
     }
 
     public function testReconcileChecksTheOldestQuotesAndSharesNodeAnswers()

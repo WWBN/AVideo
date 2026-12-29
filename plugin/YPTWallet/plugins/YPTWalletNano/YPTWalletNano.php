@@ -574,13 +574,19 @@ class YPTWalletNano extends YPTWalletPlugin
         _session_start();
         $_SESSION['YPTWalletNanoChecked'] = time();
         $answers = [];
+        $nodeFailed = false;
         $node = $rpc ?: function ($action, $params) {
             return static::rpc($action, $params);
         };
-        $shared = function ($action, $params) use (&$answers, $node) {
+        $shared = function ($action, $params) use (&$answers, &$nodeFailed, $node) {
             $key = $action . ' ' . json_encode($params);
             if (!array_key_exists($key, $answers)) {
-                $answers[$key] = $node($action, $params);
+                try {
+                    $answers[$key] = $node($action, $params);
+                } catch (\Throwable $th) {
+                    $nodeFailed = true;
+                    throw $th;
+                }
             }
             return $answers[$key];
         };
@@ -590,6 +596,12 @@ class YPTWalletNano extends YPTWalletPlugin
                 self::check($quote, $users_id, $shared);
             } catch (\Throwable $th) {
                 _error_log("YPTWalletNano: quote {$quote['id']} not checked: " . $th->getMessage(), AVideoLog::$WARNING);
+            }
+            // This runs while the add-funds page renders: when the node itself fails (down, slow,
+            // timing out), the next quotes would only wait for it too. They are checked on a later
+            // visit. A failure of one quote's own scan (too much history) does not stop the others.
+            if ($nodeFailed) {
+                break;
             }
         }
     }
