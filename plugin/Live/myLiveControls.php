@@ -47,7 +47,7 @@ $custom = User::getRedirectCustomUrl(User::getId());
         <?php
         echo getTourHelpButton('plugin/Live/myLiveControls.json', 'btn btn-default', false);
         ?>
-        <button id="promptForUrlBtn" onclick="promptForViewerUrl()" class="btn btn-primary">
+        <button id="promptForUrlBtn" type="button" aria-haspopup="dialog" aria-controls="urlModal" aria-label="<?php echo htmlspecialchars(__('Redirect URL'), ENT_QUOTES, 'UTF-8'); ?>" onclick="promptForViewerUrl()" class="btn btn-primary">
             <i class="fa-solid fa-ellipsis-vertical"></i>
         </button>
         <div id="sendViewersButtons" style="display: inline-block; ;">
@@ -88,6 +88,7 @@ $custom = User::getRedirectCustomUrl(User::getId());
     <div class="modal-dialog" role="document">
         <div class="modal-content">
             <div class="modal-body" id="modalBody">
+                <h4 class="modal-title" id="urlModalLabel"><?php echo htmlspecialchars(__('Redirect Viewers'), ENT_QUOTES, 'UTF-8'); ?></h4>
                 <div class="list-group" id="urlList" data-step="1" data-intro="This is the list of available live streams. Select a stream to get its URL.">
                 </div>
                 <hr>
@@ -96,9 +97,11 @@ $custom = User::getRedirectCustomUrl(User::getId());
                     <label for="autoRedirect"><?php echo __('Auto-redirect at the end of the livestream'); ?></label>
                 </div>
                 <div class="form-group" id="customUrlGroup" data-step="3" data-intro="Enter the custom URL here to manually redirect your viewers to a specific page.">
+                    <label for="customUrl"><?php echo htmlspecialchars(__('Redirect URL'), ENT_QUOTES, 'UTF-8'); ?></label>
                     <input type="text" class="form-control" id="customUrl" placeholder="https://example.com/custom">
                 </div>
                 <div class="form-group" id="customMessageGroup" data-step="4" data-intro="Write a custom message that viewers will see before they are redirected. If left empty, a default message will be displayed.">
+                    <label for="customMessage"><?php echo htmlspecialchars(__('Message'), ENT_QUOTES, 'UTF-8'); ?></label>
                     <textarea class="form-control" id="customMessage" placeholder="<?php echo __('Enter a custom message for your viewers'); ?>"><?php echo __('I hope you enjoyed the stream! As a bonus, we\'ll be sending you to a special page now'); ?>.</textarea>
                 </div>
             </div>
