@@ -145,6 +145,12 @@
     white-space: normal;
     overflow-wrap: anywhere;
 }
+#videosListItems .details .label > .categoryName {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 #videosListItems .videoCreatorSmall {
     display: flex;
     align-items: center;
