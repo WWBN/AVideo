@@ -5,10 +5,12 @@ require_once dirname(__FILE__) . '/../../videos/configuration.php';
 error_reporting(0);
 _session_write_close();
 
-if (empty($_GET['uuid'])) {
-    die("uuid empty");
+$uuid = is_string($_GET['uuid'] ?? null) ? decryptString($_GET['uuid']) : false;
+// Pages opened before Live::getPlaybackToken() existed still send the encrypted stream name alone; here it only plays.
+$playbackKey = Live::getKeyFromPlaybackPayload($uuid);
+if ($playbackKey !== false) {
+    $uuid = $playbackKey;
 }
-$uuid = decryptString($_GET['uuid']);
 
 // Same answer when it does not decrypt and when it decrypts to something that is not a stream name, otherwise the
 // response tells whether any ciphertext has valid padding (GHSA-h24h-wr68-cfw4). Stream names are free text chosen by

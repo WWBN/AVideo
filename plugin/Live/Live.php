@@ -5067,6 +5067,22 @@ Click <a href=\"{link}\">here</a> to join our live.";
         return $url;
     }
 
+    /**
+     * Token of the protected playlist (m3u8.php?uuid=), given to every viewer. It must never be encryptString(<key>):
+     * that is the "s" value on_publish.php accepts as the owner publishing (see getServerURL()).
+     */
+    public static function getPlaybackToken($key)
+    {
+        return encryptString(['m3u8' => (string) $key]);
+    }
+
+    /** Stream key inside a decrypted getPlaybackToken(), or false when the value is not one. */
+    public static function getKeyFromPlaybackPayload($payload)
+    {
+        $json = is_string($payload) ? json_decode($payload) : null;
+        return is_object($json) && isset($json->m3u8) && is_string($json->m3u8) ? $json->m3u8 : false;
+    }
+
     public static function passwordIsGood($key)
     {
         $row = LiveTransmition::getFromKey($key, true);
@@ -5759,7 +5775,7 @@ class LiveStreamObject
         // design (see the SECURITY REVIEW in deploy/nginx/nginx.conf), and even with protectLive m3u8.php rewrites segments to
         // absolute media-server URLs. protectLive stays opt-in because it breaks external m3u8 consumers (see its helper text).
         if ($o->protectLive && empty($doNotProtect)) {
-            $url = "{$global['webSiteRootURL']}plugin/Live/m3u8.php?live_servers_id={$this->live_servers_id}&uuid=" . encryptString($uuid);
+            $url = "{$global['webSiteRootURL']}plugin/Live/m3u8.php?live_servers_id={$this->live_servers_id}&uuid=" . Live::getPlaybackToken($uuid);
             //_error_log("getM3U8($doNotProtect, $allowOnlineIndex, $ignoreCDN) ".__LINE__." {$url}");
         } elseif ($o->useAadaptiveMode) {
             $url = $playerServer . "{$uuid}.m3u8";

@@ -62,6 +62,7 @@ eval('namespace ' . __NAMESPACE__ . '; use stdClass; ' . productionCode()
     . 'class AI {' . productionFunction('plugin/AI/AI.php', 'getTokenForVideo', 'public static ') . '}'
     . 'class Live {'
     . productionFunction('plugin/Live/Live.php', 'getLiveKeyFromRequest', 'public static ')
+    . productionFunction('plugin/Live/Live.php', 'getPlaybackToken', 'public static ')
     . productionFunction('plugin/Live/Live.php', 'getStandAloneToken', 'public static ')
     . productionFunction('plugin/Live/Live.php', 'isStandAloneTokenData', 'public static ')
     . productionFunction('plugin/Live/Live.php', 'getStandAloneTokenSalt', 'private static ')
@@ -146,6 +147,7 @@ PHP,
                 . 'class Live_restreams_logs { public function __construct($id) {} public function __call($name, $args) { return 1; } '
                 . productionFunction('plugin/Live/Objects/Live_restreams_logs.php', 'isLiveRestreamsIdAllowedByResponseToken', 'static ')
                 . productionFunction('plugin/Live/Objects/Live_restreams_logs.php', 'getLogFileAllowedByResponseToken', 'static ') . '}'
+                . 'class LivePlaybackToken {' . productionFunction('plugin/Live/Live.php', 'getKeyFromPlaybackPayload', 'public static ') . '}'
                 . 'class AI { public static $typeTranslation = "translation"; '
                 . productionFunction('plugin/AI/AI.php', 'getTokenFromRequest', 'static ') . '}',
             'videos/configuration.php' => file_get_contents(dirname(__DIR__) . '/fixtures/token-disclosure-configuration.php'),
@@ -369,7 +371,8 @@ PHP,
         $this->assertSame($parameter === 'uuid' ? [] : ['Content-Type: application/json'], array_unique($expected[2]));
         $plaintexts = [
             'binary' => "\x01\xfe\x80garbage\xff", 'text' => 'plain text', 'broken JSON' => '{"5', 'JSON list' => '["5"]',
-            'other object' => '{"a":1}', 'global token' => decryptString(getToken(300)), 'legacy token' => decryptString($this->legacyToken()),
+            'other object' => '{"a":1}', 'playback list' => '{"m3u8":["abc"]}', 'playback text' => '{"m3u8":"plain text"}',
+            'nested playback' => json_encode(['m3u8' => '{"m3u8":"abc"}']), 'empty playback' => '{"m3u8":""}', 'global token' => decryptString(getToken(300)), 'legacy token' => decryptString($this->legacyToken()),
         ];
         foreach ($plaintexts as $name => $plaintext) {
             $this->assertSame($expected, $this->request($endpoint, [$parameter => encryptString($plaintext)] + $extra), $name);
@@ -377,14 +380,26 @@ PHP,
         $this->assertSame($expected, $this->request($endpoint, [$parameter => 'not base64 !'] + $extra));
     }
 
+    public function testInvalidPlaylistParametersGetTheSameAnswer()
+    {
+        $endpoint = 'plugin/Live/m3u8.php';
+        $expected = $this->request($endpoint, ['uuid' => 'not base64 !']);
+        foreach ([[], ['uuid' => ''], ['uuid' => '0'], ['uuid' => ['abc']]] as $request) {
+            $this->assertSame($expected, $this->request($endpoint, $request), json_encode($request));
+        }
+    }
+
     public function testLivePlaylistStillPlaysEveryStreamNameFormat()
     {
         $indexedKey = Live::getLiveKeyFromRequest(str_repeat('a', 220), str_repeat('b', 90), 25);
         foreach ([$indexedKey, '65f0c1d2e3a4b5c6', 'abc123-1', 'abc123-teste_25', 'abc123_hi', 'My.Custom-Key~1', 'transmissão', 'cam[1]', '{studio}'] as $key) {
-            [$body, $status, $headers] = $this->request('plugin/Live/m3u8.php', ['uuid' => encryptString($key)]);
-            $this->assertStringContainsString("#https://live.invalid/live/{$key}.m3u8", $body);
-            $this->assertStringContainsString('https://live.invalid/live/segment.ts', $body);
-            $this->assertSame([200, ['Content-Type: audio/x-mpegurl']], [$status, $headers]);
+            // the current token, and the one in pages opened before it existed
+            foreach ([Live::getPlaybackToken($key), encryptString($key)] as $uuid) {
+                [$body, $status, $headers] = $this->request('plugin/Live/m3u8.php', ['uuid' => $uuid]);
+                $this->assertStringContainsString("#https://live.invalid/live/{$key}.m3u8", $body);
+                $this->assertStringContainsString('https://live.invalid/live/segment.ts', $body);
+                $this->assertSame([200, ['Content-Type: audio/x-mpegurl']], [$status, $headers]);
+            }
         }
     }
 

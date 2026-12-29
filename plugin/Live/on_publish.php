@@ -65,6 +65,11 @@ if (empty($_GET['p'])) {
             $_REQUEST['s'] = $parts[0];
         }
         $name = decryptString($_REQUEST['s']);
+        if (Live::getKeyFromPlaybackPayload($name) !== false) {
+            // every viewer of a protected live has this token: it plays, it never publishes
+            _error_log("Live publish: playback token refused as publish token addr=" . @$_POST['addr'], AVideoLog::$SECURITY);
+            $name = '';
+        }
 
         if(!empty($name)){
             $lt = LiveTransmition::getFromKey($name);

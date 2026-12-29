@@ -67,6 +67,7 @@ class Live
     public static function getCurrentLiveServersId() { return 0; }
     public static function getPlayerServer() { return 'https://live.invalid/live'; }
     public static function getUseAadaptiveMode() { return true; }
+    public static function getKeyFromPlaybackPayload($payload) { return LivePlaybackToken::getKeyFromPlaybackPayload($payload); }
 }
 
 class VideoTags
