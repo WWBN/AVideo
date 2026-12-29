@@ -5,15 +5,19 @@ $isEmbed = 1;
 require_once '../../videos/configuration.php';
 /**
  * this was made to mask the main URL
+ * Only the player logo button uses it (maskedWebSiteRootURL, plugin/PlayerSkins/logo.js). $global['webSiteRootURL'] must
+ * stay the real site URL: scripts, styles, images, AJAX calls, plugin checks, the other links and the URLs getURL()
+ * saves in the session are all built from it.
  */
+$maskedWebSiteRootURL = '';
 if (!empty($_GET['webSiteRootURL']) && is_string($_GET['webSiteRootURL'])) {
     $webSiteRootURL = $_GET['webSiteRootURL'];
     if (isValidURL($webSiteRootURL)) {
-        $global['webSiteRootURL'] = $webSiteRootURL;
+        $maskedWebSiteRootURL = $webSiteRootURL;
     } else {
         $decodedWebSiteRootURL = base64_decode($webSiteRootURL, true);
         if ($decodedWebSiteRootURL !== false && isValidURL($decodedWebSiteRootURL)) {
-            $global['webSiteRootURL'] = $decodedWebSiteRootURL;
+            $maskedWebSiteRootURL = $decodedWebSiteRootURL;
         }
     }
 }
@@ -93,6 +97,9 @@ $poster = Live::getRegularPosterImage($livet['users_id'], $_REQUEST['live_server
         </style>
         <script>
             var webSiteRootURL = <?php echo json_encode($global['webSiteRootURL'] ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+<?php if (!empty($maskedWebSiteRootURL)) { ?>
+            var maskedWebSiteRootURL = <?php echo json_encode($maskedWebSiteRootURL, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+<?php } ?>
             var player;
         </script>
     </head>

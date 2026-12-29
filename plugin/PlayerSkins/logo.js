@@ -10,7 +10,8 @@ $(document).ready(function () {
         }
 
         handleClick() {
-            window.open(webSiteRootURL, '_blank');
+            // plugin/Live/view/videoEmbededV2.php can give this button another URL (webSiteRootURL parameter)
+            window.open(typeof maskedWebSiteRootURL === 'string' ? maskedWebSiteRootURL : webSiteRootURL, '_blank');
         }
     }
 

@@ -34,6 +34,7 @@ class UserGroups
 class AVideoPlugin
 {
     public static function getDataObject($name) { return (object) ['hideUserGroups' => State::$hideUserGroups]; }
+    public static function getDataObjectIfEnabled($name) { return false; }
     public static function getObjectDataIfEnabled($name) { return new \stdClass(); }
     public static function loadPlugin($name) { return new Live(); }
     public static function loadPluginIfEnabled($name)
@@ -43,6 +44,18 @@ class AVideoPlugin
         };
     }
     public static function getModeYouTubeLive($id) { State::$events[] = 'ppv'; }
+    // Same kinds of output as the real plugins: assets and links built from the site root, and a link inside a script
+    public static function getObjectData($name) { return (object) ['doNotShowOnlineOfflineLabel' => false]; }
+    public static function afterVideoJS() { return '<script src="' . getURL('plugin/AD_Server/after.js') . '"></script>'; }
+    public static function getHeadCode() { return '<link href="' . getCDN() . 'plugin/Gallery/fullscreen.css" rel="stylesheet"/>'; }
+    public static function getFooterCode()
+    {
+        global $global;
+        $root = $global['webSiteRootURL'];
+        return '<script src="' . $root . 'plugin/Cache/pluginMenu.js"></script>'
+            . '<script>$(\'<div><a href="' . $root . 'channel/owner" target="_blank"> <img src="' . $root . 'videos/logoOverlay.png"></a></div>\').appendTo("#mainVideo");</script>'
+            . "<a class='btn' href='{$root}plugin/User_Controll/page/editor.php'>x</a><a data-href=\"{$root}data\" href=\"https://other.invalid/\">y</a>";
+    }
     public static function isEnabledByName($name)
     {
         return $name === 'PlayLists' ? State::$playlists : State::$ppv;
@@ -75,7 +88,6 @@ class Forbidden extends \RuntimeException {}
 function forbiddenPage($message) { State::$events[] = 'forbidden'; throw new Forbidden($message); }
 function _error_log($message) {}
 function setLiveKey(...$arguments) { State::$events[] = 'set-key'; }
-function isValidURL($url) { return filter_var($url, FILTER_VALIDATE_URL) !== false; }
 function _json_decode($json) { return json_decode($json); }
 function object_to_array($object) { return json_decode(json_encode($object), true); }
 function matchWithRequest($row) { return true; }
@@ -111,6 +123,7 @@ function productionMethod($file, $name)
 }
 
 eval('namespace ' . __NAMESPACE__ . ';
+' . productionMethod('objects/functions.php', 'isValidURL') . '
 class LiveTransmition {
     protected $id;
     public function __construct($id) { $this->id = $id; State::$events[] = ["transmission", $id]; }
@@ -133,6 +146,9 @@ class Live {
     public static function getLiveServersIdRequest() { return 0; }
     public static function checkIfPasswordIsGood($key) { State::$events[] = "password"; }
     public static function getRegularPosterImage(...$arguments) { return "poster.jpg"; }
+    public static function getM3U8File($uuid) { return getCDN() . "live/" . $uuid . ".m3u8"; }
+    public static function getCurrentLiveServersId() { return 0; }
+    public static function isLiveAndIsReadyFromKey(...$arguments) { return true; }
     public static function getTitleTextFromKey($key, $title = "") { return (string) $title; }
     public static function getLiveTransmitionObjectFromKey($key) {
         $row = State::$rows[$key] ?? null;
@@ -157,14 +173,20 @@ function renderPreamble($relativePath, $query = [])
         $source = substr($source, 5, strpos($source, '?>') - 5);
         $source = preg_replace('/^\s*require_once[^\r\n]+;\s*$/m', '', $source);
         $global = &$GLOBALS['global'];
+        $level = ob_get_level();
         ob_start();
         try {
             eval('namespace ' . __NAMESPACE__ . '; ' . $source);
-            return ['denied' => false, 'root' => $global['webSiteRootURL']];
+            // videoEmbededV2.php keeps the masked URL apart from the real site URL
+            return ['denied' => false, 'root' => empty($maskedWebSiteRootURL) ? $global['webSiteRootURL'] : $maskedWebSiteRootURL,
+                'siteRoot' => $global['webSiteRootURL']];
         } catch (Forbidden $exception) {
             return ['denied' => true];
         } finally {
-            $output = ob_get_clean();
+            $output = '';
+            while (ob_get_level() > $level) {
+                $output .= ob_get_clean();
+            }
             if ($output !== '') {
                 throw new \RuntimeException('Unexpected output before renderer authorization');
             }

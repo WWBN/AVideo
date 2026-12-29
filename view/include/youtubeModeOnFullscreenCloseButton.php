@@ -1,6 +1,7 @@
 <?php
 $backURL = getBackURL();
-if (empty($backURL)) {
+// A branded Live V2 referrer can be external. Don't let the request-URL fallback reopen the same player.
+if (empty($backURL) || (!empty($_GET['embedv2']) && !empty($_GET['webSiteRootURL']) && $backURL === getRequestURI())) {
     $backURL = $global['webSiteRootURL'];
 } else {
     // if back URL is another video send it to the main page
