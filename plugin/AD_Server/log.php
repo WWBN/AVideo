@@ -21,10 +21,10 @@ _session_write_close();
 
 $response = new stdClass();
 $response->videos_id = intval(@$_REQUEST['videos_id']);
-$response->label = $_REQUEST['label'];
+$response->label = $_REQUEST['label'] ?? null;
 $response->users_id = $users_id;
 $response->campaign_has_videos_id = intval(@$_REQUEST['campaign_has_videos_id']);
-$response->video_position = intval($_REQUEST['video_position']);
+$response->video_position = intval($_REQUEST['video_position'] ?? 0);
 $response->externalReferrer = storeAndGetExternalReferrer();
 
 $log = new VastCampaignsLogs(0);
@@ -52,5 +52,7 @@ if(!empty($response->campaign_has_videos_id)){
     }
 }
 
-
-echo json_encode($response);
+// label is echoed back from the request: send it as JSON (not the default text/html) and hex-encode markup characters
+header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+echo json_encode($response, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);

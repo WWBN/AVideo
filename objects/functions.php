@@ -9282,12 +9282,11 @@ function storeAndGetExternalReferrer()
     global $global;
 
     if (!isset($global['external_referrer'])) {
-        if (!preg_match('/GoogleInteractiveMediaAds/i', $_SERVER['HTTP_USER_AGENT']) && !preg_match('/imasdk/i', $_SERVER['HTTP_USER_AGENT']) && !preg_match('/imasdk/i', $_SERVER['HTTP_REFERER'])) {
+        $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+        $referrer = $_SERVER['HTTP_REFERER'] ?? '';
+        if (!preg_match('/GoogleInteractiveMediaAds/i', $userAgent) && !preg_match('/imasdk/i', $userAgent) && !preg_match('/imasdk/i', $referrer)) {
             // Get the current domain
             $currentDomain = $_SERVER['HTTP_HOST'];
-
-            // Get the referrer URL, if available
-            $referrer = isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : '';
 
             _session_start();
             if (!empty($referrer)) {

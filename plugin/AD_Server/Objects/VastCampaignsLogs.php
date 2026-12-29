@@ -114,7 +114,7 @@ class VastCampaignsLogs extends ObjectYPT
     {
         //_error_log("ADSLOG {$this->type}" . json_encode(array(debug_backtrace(), User::getId(), $_SERVER)));
         $this->ip = getRealIpAddr();
-        $this->user_agent = $_SERVER['HTTP_USER_AGENT'];
+        $this->user_agent = $_SERVER['HTTP_USER_AGENT'] ?? null;
 
         if (empty($this->vast_campaigns_has_videos_id)) {
             $this->vast_campaigns_has_videos_id = 'null';
