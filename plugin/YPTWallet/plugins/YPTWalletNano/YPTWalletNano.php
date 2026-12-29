@@ -25,6 +25,13 @@ class YPTWalletNano extends YPTWalletPlugin
     const MATCH_SECONDS = 604800;
     /** A node's clock may differ from ours by this much. */
     const CLOCK_SKEW_SECONDS = 120;
+    /** Receivable blocks read at once; a full page means the scan was cut short. */
+    const RECEIVABLE_LIMIT = 1000;
+    /** History is read in pages of this size, at most this many pages back. */
+    const HISTORY_PAGE = 200;
+    const HISTORY_MAX_PAGES = 25;
+    /** Held while a quote's amount is chosen and saved, so two quotes never get the same one. */
+    const QUOTE_LOCK = 'YPTWalletNano_quote';
     const RATE_URLS = [
         'https://latest.currency-api.pages.dev/v1/currencies/%s.min.json',
         'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/%s.min.json',
@@ -139,25 +146,50 @@ class YPTWalletNano extends YPTWalletPlugin
     }
 
     /**
-     * The hash of a confirmed send of exactly $raw to $account made at or after $notBefore, or null.
-     * $rpc(action, params) answers like a node; tests pass a fake.
+     * The hash of a confirmed send of exactly $raw to $account made between $notBefore and
+     * $notAfter (Unix seconds), or null. $rpc(action, params) answers like a node; tests pass a fake.
+     * A scan the node cut short throws: "unknown", never "unpaid".
      */
-    public static function findPayment($account, $raw, $notBefore, callable $rpc)
+    public static function findPayment($account, $raw, $notBefore, callable $rpc, $notAfter = PHP_INT_MAX)
     {
         $candidates = [];
-        $receivable = $rpc('receivable', ['account' => $account, 'threshold' => $raw, 'source' => 'true', 'count' => '200']);
-        foreach ((is_array($receivable['blocks'] ?? null) ? $receivable['blocks'] : []) as $hash => $info) {
+        // Not yet pocketed. `threshold` also returns larger amounts, so a full page may have left
+        // the payment out.
+        $receivable = $rpc('receivable', ['account' => $account, 'threshold' => $raw, 'source' => 'true', 'count' => (string) self::RECEIVABLE_LIMIT]);
+        $waiting = is_array($receivable['blocks'] ?? null) ? $receivable['blocks'] : [];
+        if (count($waiting) >= self::RECEIVABLE_LIMIT) {
+            throw new RuntimeException('Nano node: ' . self::RECEIVABLE_LIMIT . ' or more receivable blocks, pocket them in the wallet');
+        }
+        foreach ($waiting as $hash => $info) {
             if (($info['amount'] ?? null) === $raw) {
                 $candidates[strtoupper($hash)] = true;
             }
         }
-        $history = $rpc('account_history', ['account' => $account, 'count' => '200', 'raw' => 'true']);
-        foreach ((is_array($history['history'] ?? null) ? $history['history'] : []) as $entry) {
-            $type = $entry['subtype'] ?? ($entry['type'] ?? '');
-            if (($type === 'receive' || $type === 'open') && ($entry['amount'] ?? null) === $raw && !empty($entry['link'])) {
-                // `link` is the send block this receive pocketed.
-                $candidates[strtoupper($entry['link'])] = true;
+        // Already pocketed: the account's blocks, newest first, back to the quote. A receive
+        // comes after its send, so older blocks cannot hold the payment.
+        $head = null;
+        for ($page = 0; ; $page++) {
+            if ($page === self::HISTORY_MAX_PAGES) {
+                throw new RuntimeException('Nano node: more than ' . (self::HISTORY_MAX_PAGES * self::HISTORY_PAGE) . ' blocks since the quote');
             }
+            $params = ['account' => $account, 'count' => (string) self::HISTORY_PAGE, 'raw' => 'true'];
+            if ($head !== null) {
+                $params['head'] = $head;
+            }
+            $answer = $rpc('account_history', $params);
+            $history = is_array($answer['history'] ?? null) ? $answer['history'] : [];
+            foreach ($history as $entry) {
+                $type = $entry['subtype'] ?? ($entry['type'] ?? '');
+                if (($type === 'receive' || $type === 'open') && ($entry['amount'] ?? null) === $raw && !empty($entry['link'])) {
+                    // `link` is the send block this receive pocketed.
+                    $candidates[strtoupper($entry['link'])] = true;
+                }
+            }
+            $oldest = end($history);
+            if (empty($answer['previous']) || !is_array($oldest) || intval($oldest['local_timestamp'] ?? 0) < $notBefore) {
+                break;
+            }
+            $head = (string) $answer['previous'];
         }
         $hashes = array_values(array_filter(array_keys($candidates), function ($h) {
             return preg_match('/^[0-9A-F]{64}$/', $h) === 1;
@@ -173,7 +205,8 @@ class YPTWalletNano extends YPTWalletPlugin
                 && ($block['subtype'] ?? '') === 'send'
                 && ($block['amount'] ?? '') === $raw
                 && self::normalizeAddress($block['contents']['link_as_account'] ?? '') === $account
-                && intval($block['local_timestamp'] ?? 0) >= $notBefore) {
+                && intval($block['local_timestamp'] ?? 0) >= $notBefore
+                && intval($block['local_timestamp'] ?? 0) <= $notAfter) {
                 return $hash;
             }
         }
@@ -224,25 +257,66 @@ class YPTWalletNano extends YPTWalletPlugin
         if ($value <= 0) {
             throw new RuntimeException(__('Invalid amount'));
         }
-        $raw = self::freeAmount($value * static::rate($settings['currency']));
-        if ($raw === null) {
-            throw new RuntimeException(__('Too many Nano payments are open right now. Please try again later.'));
-        }
+        $xno = $value * static::rate($settings['currency']);
         $wallet = AVideoPlugin::loadPlugin('YPTWallet')->getOrCreateWallet($users_id);
         if (empty($wallet->getId())) {
             throw new RuntimeException('Cannot read the wallet');
         }
-        $id = WalletLog::addLog($wallet->getId(), 0, $wallet->getBalance(), 'Nano (XNO) top-up quote', json_encode([
-            'account' => $settings['account'],
-            'raw' => $raw,
-            'value' => $value,
-            'currency' => $settings['currency'],
-            'created' => time(),
-        ]), 'pending', self::QUOTE_TYPE, $raw);
+        // The amount is free only until a quote is saved with it: choose and save under one lock.
+        if (!self::lock()) {
+            throw new RuntimeException(__('Too many Nano payments are open right now. Please try again later.'));
+        }
+        try {
+            $raw = self::freeAmount($xno);
+            if ($raw === null) {
+                throw new RuntimeException(__('Too many Nano payments are open right now. Please try again later.'));
+            }
+            $id = WalletLog::addLog($wallet->getId(), 0, $wallet->getBalance(), 'Nano (XNO) top-up quote', json_encode([
+                'account' => $settings['account'],
+                'raw' => $raw,
+                'value' => $value,
+                'currency' => $settings['currency'],
+                'created' => time(),
+            ]), 'pending', self::QUOTE_TYPE, $raw);
+        } finally {
+            self::unlock();
+        }
         if (empty($id)) {
             throw new RuntimeException('Cannot save the Nano quote');
         }
         return $id;
+    }
+
+    private static function lock()
+    {
+        $res = sqlDAL::readSql('SELECT GET_LOCK(?, 10) AS l', 's', [self::QUOTE_LOCK], true);
+        if (!$res) {
+            return false;
+        }
+        $row = sqlDAL::fetchAssoc($res);
+        sqlDAL::close($res);
+        return intval($row['l'] ?? 0) === 1;
+    }
+
+    private static function unlock()
+    {
+        $res = sqlDAL::readSql('SELECT RELEASE_LOCK(?) AS l', 's', [self::QUOTE_LOCK], true);
+        if ($res) {
+            sqlDAL::close($res);
+        }
+    }
+
+    /**
+     * What a quote of $value (site currency) adds to the wallet, as addBalance() will credit it:
+     * with a virtual currency, the converted amount and the price it was bought for.
+     */
+    public static function creditLabel($value)
+    {
+        $obj = AVideoPlugin::getObjectData('YPTWallet');
+        if (empty($obj->virtual_currency_enable)) {
+            return YPTWallet::formatCurrency($value);
+        }
+        return YPTWallet::formatCurrency(YPTWallet::exchange($value)) . ' (' . YPTWallet::formatCurrency($value, false, true) . ')';
     }
 
     /** The user's own quote, or null. */
@@ -318,7 +392,10 @@ class YPTWalletNano extends YPTWalletPlugin
         $rpc = $rpc ?: function ($action, $params) {
             return static::rpc($action, $params);
         };
-        $hash = self::findPayment($quote['account'], $quote['raw'], $quote['created'] - self::CLOCK_SKEW_SECONDS, $rpc);
+        // The amount can be given to a new quote once this one is past its matching window, so a
+        // send made after the window belongs to that quote, not to this one.
+        $hash = self::findPayment($quote['account'], $quote['raw'], $quote['created'] - self::CLOCK_SKEW_SECONDS, $rpc,
+            $quote['created'] + self::MATCH_SECONDS + self::CLOCK_SKEW_SECONDS);
         if ($hash === null) {
             if (time() > $quote['created'] + self::MATCH_SECONDS) {
                 self::setQuoteStatus($quote['id'], 'canceled');

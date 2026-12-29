@@ -23,7 +23,7 @@ $_page->setExtraScripts(['view/js/jquery.qrcode.min.js']);
         <div class="panel-heading">
             <dl class="dl-horizontal" style="margin: 0;">
                 <dt><?php echo __('Amount to add'); ?></dt>
-                <dd><?php echo YPTWallet::formatCurrency($quote['value']); ?></dd>
+                <dd><?php echo xss_esc(YPTWalletNano::creditLabel($quote['value'])); ?></dd>
             </dl>
         </div>
         <div class="panel-body">
