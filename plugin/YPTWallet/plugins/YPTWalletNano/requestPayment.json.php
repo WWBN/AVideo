@@ -33,7 +33,8 @@ try {
     $obj->checkoutURL = "{$global['webSiteRootURL']}plugin/YPTWallet/plugins/YPTWalletNano/checkout.php?id={$id}";
 } catch (\Throwable $th) {
     _error_log('YPTWalletNano::requestPayment failed: ' . $th->getMessage(), AVideoLog::$ERROR);
-    if ($th instanceof RuntimeException) {
+    // Node, rate and database errors stay in the log: the buyer gets the generic message.
+    if ($th instanceof YPTWalletNanoUserError) {
         $obj->msg = $th->getMessage();
     }
 }

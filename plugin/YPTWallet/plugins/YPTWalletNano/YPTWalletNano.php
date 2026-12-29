@@ -13,16 +13,38 @@ require_once $global['systemRootPath'] . 'plugin/YPTWallet/YPTWalletPlugin.php';
  * scanned. A top-up is credited when the node reports a confirmed send of exactly that amount
  * to the site's account, once per send block hash (YPTWallet::processPaymentOnce).
  *
+ * The price is fixed in XNO, so only a send made while the quote is shown (plus a short grace
+ * period) counts: a send made later would buy the credit at an old rate. Once that window is over
+ * and the node had time to see every send made in it, the quote is either paid or closed. Its
+ * amount stays reserved for a week, so a late send of it is credited to nobody.
+ *
  * A quote is a wallet_log row of type "nanoQuote" with value 0 (so history, totals and the
  * admin's pending list never show it), status "pending", the raw amount in `information` and
  * the details in `json_data`.
  */
+class YPTWalletNanoUserError extends RuntimeException
+{
+    // A message that can be shown to the buyer. Any other error is logged and shown generically.
+}
+
 class YPTWalletNano extends YPTWalletPlugin
 {
     const QUOTE_TYPE = 'nanoQuote';
     const DEFAULT_RPC = 'https://rainstorm.city/api';
-    /** A payment for a quote is matched for this long, even after the page stopped showing it. */
+    /** A send made this long after the quote stopped being shown still counts (slow wallets, exchanges). */
+    const PAY_GRACE_SECONDS = 900;
+    /** After the payment window, the node gets this long to show a send made in it before the quote is closed. */
+    const SETTLE_SECONDS = 300;
+    /** A quote the node could never check (errors only) is closed this long after it was made; its amount is reserved a day longer. */
     const MATCH_SECONDS = 604800;
+    /** Longest time a quote can be shown, so its window always fits in the week its amount is reserved. */
+    const MAX_QUOTE_MINUTES = 1440;
+    /** Quotes a user can have on screen at once; a new top-up of the same value reuses the open quote. */
+    const MAX_OPEN_QUOTES = 3;
+    /** Open quotes re-checked on one add-funds page view, oldest first. */
+    const RECONCILE_LIMIT = 5;
+    /** No top-up can ask for more XNO than exists (about 133 million). */
+    const MAX_XNO = 133248297;
     /** A node's clock may differ from ours by this much. */
     const CLOCK_SKEW_SECONDS = 120;
     /** Receivable blocks read at once; a full page means the scan was cut short. */
@@ -63,21 +85,20 @@ class YPTWalletNano extends YPTWalletPlugin
         return [
             'account' => self::normalizeAddress((string) ($obj->NanoReceivingAccount ?? '')),
             'rpc' => self::rpcUrl($obj->NanoRPCURL ?? ''),
-            'minutes' => max(5, intval($obj->NanoQuoteMinutes ?? 30)),
+            'minutes' => min(self::MAX_QUOTE_MINUTES, max(5, intval($obj->NanoQuoteMinutes ?? 30))),
             'margin' => self::margin($obj->NanoMarginPercent ?? 0),
             'currency' => strtoupper((string) ($obj->currency ?? 'USD')),
         ];
     }
 
     /**
-     * The configured node URL, or the default one when advanced configurations are disabled
-     * (an admin there must not be able to point server-side requests at another host).
+     * The configured node URL, or the default one. With advanced configurations disabled, the admin
+     * form and save path keep the stored URL (NanoRPCURL is in getDangerousPluginSettings()), and
+     * the stored URL is still used, like every other locked setting: a site that chose its own node
+     * keeps trusting that node, not the public default.
      */
     public static function rpcUrl($configured)
     {
-        if (function_exists('isAdvancedConfigurationsDisabled') && isAdvancedConfigurationsDisabled()) {
-            return self::DEFAULT_RPC;
-        }
         return trim((string) $configured) ?: self::DEFAULT_RPC;
     }
 
@@ -110,7 +131,11 @@ class YPTWalletNano extends YPTWalletPlugin
         if ($tag < 1 || $tag > 999) {
             throw new InvalidArgumentException('Nano amount tag out of range');
         }
-        $milli = max(1, (int) ceil(round(floatval($xno) * 1000, 6)));
+        $xno = floatval($xno);
+        if (!is_finite($xno) || $xno > self::MAX_XNO) {
+            throw new InvalidArgumentException('Nano amount out of range');
+        }
+        $milli = max(1, (int) ceil(round($xno * 1000, 6)));
         return (string) ($milli * 1000 + $tag) . str_repeat('0', 24);
     }
 
@@ -137,6 +162,7 @@ class YPTWalletNano extends YPTWalletPlugin
             CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json'],
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_TIMEOUT => 15,
         ]);
@@ -162,7 +188,7 @@ class YPTWalletNano extends YPTWalletPlugin
         $c = strtolower($currency);
         foreach (self::RATE_URLS as $pattern) {
             $ch = curl_init(sprintf($pattern, rawurlencode($c)));
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 10]);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 10]);
             $body = curl_exec($ch);
             $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $json = ($status === 200 && is_string($body)) ? json_decode($body, true) : null;
@@ -242,7 +268,25 @@ class YPTWalletNano extends YPTWalletPlugin
         return null;
     }
 
-    /** $xno as an amount no quote of the last week asks for, or null when every tag for it is taken. */
+    /** Last second (Unix) the quote is shown at its rate. */
+    public static function shownUntil(array $quote)
+    {
+        $minutes = !empty($quote['minutes']) ? intval($quote['minutes']) : self::settings()['minutes'];
+        return intval($quote['created']) + min(self::MAX_QUOTE_MINUTES, max(5, $minutes)) * 60;
+    }
+
+    /** Last second (Unix) a send counts for the quote: while it is shown, plus the grace period. */
+    public static function payUntil(array $quote)
+    {
+        return self::shownUntil($quote) + self::PAY_GRACE_SECONDS;
+    }
+
+    /**
+     * $xno as an amount no quote of the last week asks for, or null when every tag for it is taken.
+     * A quote's window is much shorter, but its amount stays reserved: a buyer who pays it late
+     * must not fund a newer quote of someone else. Reusing an open quote of the same value and
+     * MAX_OPEN_QUOTES keep one user from taking every tag of a price.
+     */
     public static function freeAmount($xno)
     {
         $used = [];
@@ -270,35 +314,71 @@ class YPTWalletNano extends YPTWalletPlugin
         return null;
     }
 
-    /** Creates a quote for a top-up of $value (wallet currency) and returns its wallet_log id. */
+    /**
+     * The id of the user's quote on screen for the same top-up, which a new request reuses, or 0.
+     * Throws when the user already has MAX_OPEN_QUOTES quotes on screen.
+     */
+    private static function reusableQuote($users_id, $value, array $settings)
+    {
+        $shown = 0;
+        foreach (self::openQuotes($users_id) as $quote) {
+            // Reuse only a quote with a few minutes left to pay.
+            if (time() + 300 > self::shownUntil($quote)) {
+                continue;
+            }
+            if ($quote['value'] == $value && $quote['account'] === $settings['account']
+                && $quote['currency'] === $settings['currency'] && $quote['margin'] == $settings['margin']) {
+                return $quote['id'];
+            }
+            $shown++;
+        }
+        if ($shown >= self::MAX_OPEN_QUOTES) {
+            throw new YPTWalletNanoUserError(__('You already have open Nano payments. Pay one of them or wait until they expire, then try again.'));
+        }
+        return 0;
+    }
+
+    /** Creates a quote for a top-up of $value (wallet currency), or reuses the open one, and returns its wallet_log id. */
     public static function createQuote($users_id, $value)
     {
         $settings = self::settings();
         if (empty($settings['account'])) {
-            throw new RuntimeException(__('Nano payments are not configured'));
+            throw new YPTWalletNanoUserError(__('Nano payments are not configured'));
+        }
+        $value = round(floatval($value), 2);
+        if (!is_finite($value) || $value <= 0) {
+            throw new YPTWalletNanoUserError(__('Invalid amount'));
+        }
+        $reuse = self::reusableQuote($users_id, $value, $settings);
+        if ($reuse) {
+            return $reuse;
         }
         // Format is checked locally; the checksum only a node (or a blake2b library) can verify.
         $valid = static::rpc('validate_account_number', ['account' => $settings['account']], $settings['rpc']);
         if (($valid['valid'] ?? '') !== '1') {
-            throw new RuntimeException(__('The Nano receiving account is not valid. Please tell the site administrator.'));
-        }
-        $value = round(floatval($value), 2);
-        if ($value <= 0) {
-            throw new RuntimeException(__('Invalid amount'));
+            throw new YPTWalletNanoUserError(__('The Nano receiving account is not valid. Please tell the site administrator.'));
         }
         $xno = self::priceXno($value, static::rate($settings['currency']), $settings['margin']);
+        if (!is_finite($xno) || $xno <= 0 || $xno > self::MAX_XNO) {
+            throw new YPTWalletNanoUserError(__('Invalid amount'));
+        }
         $wallet = AVideoPlugin::loadPlugin('YPTWallet')->getOrCreateWallet($users_id);
         if (empty($wallet->getId())) {
             throw new RuntimeException('Cannot read the wallet');
         }
         // The amount is free only until a quote is saved with it: choose and save under one lock.
         if (!self::lock()) {
-            throw new RuntimeException(__('Too many Nano payments are open right now. Please try again later.'));
+            throw new YPTWalletNanoUserError(__('Too many Nano payments are open right now. Please try again later.'));
         }
         try {
+            // A second click while the first request was quoting reuses its quote.
+            $reuse = self::reusableQuote($users_id, $value, $settings);
+            if ($reuse) {
+                return $reuse;
+            }
             $raw = self::freeAmount($xno);
             if ($raw === null) {
-                throw new RuntimeException(__('Too many Nano payments are open right now. Please try again later.'));
+                throw new YPTWalletNanoUserError(__('Too many Nano payments are open right now. Please try again later.'));
             }
             $id = WalletLog::addLog($wallet->getId(), 0, $wallet->getBalance(), 'Nano (XNO) top-up quote', json_encode([
                 'account' => $settings['account'],
@@ -306,6 +386,7 @@ class YPTWalletNano extends YPTWalletPlugin
                 'value' => $value,
                 'currency' => $settings['currency'],
                 'margin' => $settings['margin'],
+                'minutes' => $settings['minutes'],
                 'created' => time(),
             ]), 'pending', self::QUOTE_TYPE, $raw);
         } finally {
@@ -368,7 +449,7 @@ class YPTWalletNano extends YPTWalletPlugin
 
     /**
      * All of the user's quotes still waiting for a payment, newest first. A quote leaves this list
-     * once it is paid or, a week after it was made, canceled by check().
+     * once check() finds it paid, or closes it after its payment window (or after a week of errors).
      */
     public static function openQuotes($users_id)
     {
@@ -405,6 +486,7 @@ class YPTWalletNano extends YPTWalletPlugin
             'value' => floatval($data['value']),
             'currency' => (string) $data['currency'],
             'margin' => floatval($data['margin'] ?? 0),
+            'minutes' => intval($data['minutes'] ?? 0),
             'created' => intval($data['created']),
             'hash' => $data['hash'] ?? null,
         ];
@@ -412,8 +494,8 @@ class YPTWalletNano extends YPTWalletPlugin
 
     /**
      * Looks for the quote's payment and credits the wallet once if it arrived.
-     * Returns the quote's status: 'paid', 'waiting', 'expired' (shown no longer, still matched)
-     * or 'canceled' (too old to match).
+     * Returns the quote's status: 'paid', 'waiting', 'expired' (shown no longer, a send made in
+     * time is still credited) or 'canceled' (no send in the payment window).
      */
     public static function check(array $quote, $users_id, $rpc = null)
     {
@@ -426,16 +508,29 @@ class YPTWalletNano extends YPTWalletPlugin
         $rpc = $rpc ?: function ($action, $params) {
             return static::rpc($action, $params);
         };
-        // The amount can be given to a new quote once this one is past its matching window, so a
-        // send made after the window belongs to that quote, not to this one.
-        $hash = self::findPayment($quote['account'], $quote['raw'], $quote['created'] - self::CLOCK_SKEW_SECONDS, $rpc,
-            $quote['created'] + self::MATCH_SECONDS + self::CLOCK_SKEW_SECONDS);
-        if ($hash === null) {
+        // Only a send made while the quote was shown (plus the grace period) buys the credit at its
+        // rate. A later send of the same amount is not this quote's, and may belong to a newer quote
+        // that was given the amount after this window ended.
+        $payUntil = self::payUntil($quote);
+        try {
+            $hash = self::findPayment($quote['account'], $quote['raw'], $quote['created'] - self::CLOCK_SKEW_SECONDS, $rpc,
+                $payUntil + self::CLOCK_SKEW_SECONDS);
+        } catch (\Throwable $th) {
+            // Nothing could be decided. A quote the node never managed to check is not asked about forever.
             if (time() > $quote['created'] + self::MATCH_SECONDS) {
+                self::setQuoteStatus($quote['id'], 'canceled');
+                _error_log("YPTWalletNano: quote {$quote['id']} (raw {$quote['raw']}) closed without a successful check: " . $th->getMessage(), AVideoLog::$ERROR);
+                return 'canceled';
+            }
+            throw $th;
+        }
+        if ($hash === null) {
+            // The window is over and the node had time to show any send made in it: not paid.
+            if (time() > $payUntil + self::CLOCK_SKEW_SECONDS + self::SETTLE_SECONDS) {
                 self::setQuoteStatus($quote['id'], 'canceled');
                 return 'canceled';
             }
-            return time() > $quote['created'] + self::settings()['minutes'] * 60 ? 'expired' : 'waiting';
+            return time() > self::shownUntil($quote) ? 'expired' : 'waiting';
         }
         $wallet = AVideoPlugin::loadPlugin('YPTWallet');
         $wallet->processPaymentOnce('nano', [$hash], $users_id, function () use ($wallet, $quote, $users_id, $hash) {
@@ -466,17 +561,33 @@ class YPTWalletNano extends YPTWalletPlugin
         return !empty($log->save());
     }
 
-    /** Re-checks the user's open quotes, at most every 30 seconds per session. */
-    public static function reconcileUser($users_id)
+    /**
+     * Re-checks the user's open quotes, oldest first and at most RECONCILE_LIMIT of them, at most
+     * every 30 seconds per session. A checked quote whose window is over is paid or closed, so the
+     * list drains. The node's answers are shared by the quotes of this run (same account history).
+     */
+    public static function reconcileUser($users_id, $rpc = null)
     {
         if (!empty($_SESSION['YPTWalletNanoChecked']) && $_SESSION['YPTWalletNanoChecked'] > time() - 30) {
             return;
         }
         _session_start();
         $_SESSION['YPTWalletNanoChecked'] = time();
-        foreach (self::openQuotes($users_id) as $quote) {
+        $answers = [];
+        $node = $rpc ?: function ($action, $params) {
+            return static::rpc($action, $params);
+        };
+        $shared = function ($action, $params) use (&$answers, $node) {
+            $key = $action . ' ' . json_encode($params);
+            if (!array_key_exists($key, $answers)) {
+                $answers[$key] = $node($action, $params);
+            }
+            return $answers[$key];
+        };
+        $quotes = array_slice(array_reverse(self::openQuotes($users_id)), 0, self::RECONCILE_LIMIT);
+        foreach ($quotes as $quote) {
             try {
-                self::check($quote, $users_id);
+                self::check($quote, $users_id, $shared);
             } catch (\Throwable $th) {
                 _error_log("YPTWalletNano: quote {$quote['id']} not checked: " . $th->getMessage(), AVideoLog::$WARNING);
             }
