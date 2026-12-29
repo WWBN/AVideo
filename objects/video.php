@@ -5925,8 +5925,21 @@ if (!class_exists('Video')) {
                 if (($now - $lastModified) >= 600 || empty($tmpCacheContent)) {
                     // Execute the async process to generate the cache
                     _error_log("getVideosPaths($filename) 1 tmpCacheFile=$tmpCacheFile " . json_encode(ObjectYPT::getLastUsedCacheInfo()) . ' $lastModified=' . date('Y/m/d H:i:s', $lastModified));
+                    $worker = __DIR__ . '/getVideoPaths.json.php';
+                    if (isWindowsServer()) {
+                        // execAsync() makes quotes literal on Windows. Rebuild in-process if it cannot pass the paths intact.
+                        if (!preg_match('/^[a-z0-9._-]+$/iD', $filename) || preg_match('~[^a-z0-9._:/\\\\-]~i', $worker . $tmpCacheFile)) {
+                            return self::getVideosPaths($filename, $includeS3, $try, true);
+                        }
+                        $asyncFilename = $filename;
+                        $asyncTmpCacheFile = "\"{$tmpCacheFile}\"";
+                    } else {
+                        $worker = escapeshellarg($worker);
+                        $asyncFilename = escapeshellarg($filename);
+                        $asyncTmpCacheFile = escapeshellarg($tmpCacheFile);
+                    }
                     $device = getDeviceName('web');
-                    execAsync('php ' . __DIR__ . "/getVideoPaths.json.php {$filename} " . ($includeS3 ? 1 : 0) . " {$device}" . " \"{$tmpCacheFile}\"");
+                    execAsync("php {$worker} {$asyncFilename} " . ($includeS3 ? 1 : 0) . " {$device} {$asyncTmpCacheFile}");
                 }
 
                 if (!empty($_REQUEST['debug'])) {

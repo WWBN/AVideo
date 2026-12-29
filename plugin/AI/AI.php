@@ -820,18 +820,46 @@ class AI extends PluginAbstract
         </div>';
     }
 
+    /**
+     * Cut start/end time as a non-negative number of seconds, or false when the value is neither
+     * a number nor HH:MM:SS(.ms). The values become part of the new video filename, which reaches shell commands.
+     */
+    static function getCutTimeInSeconds($value)
+    {
+        if (is_string($value)) {
+            $value = trim($value);
+            if (preg_match('/^[0-9]+(\.[0-9]+)?$/', $value)) {
+                $value += 0;
+            } elseif (preg_match('/^[0-9]+:[0-9]{1,2}:[0-9]{1,2}(\.[0-9]+)?$/', $value)) {
+                $value = durationToSeconds($value);
+            } else {
+                return false;
+            }
+        }
+        if (is_int($value)) {
+            return $value >= 0 ? $value : false;
+        }
+        // Numeric strings can overflow on conversion. FFmpeg takes integer seconds.
+        return is_float($value) && is_finite($value) && $value >= 0 && $value < PHP_INT_MAX ? $value : false;
+    }
+
     function executeCutVideo($row)
     {
         $ai = new Ai_scheduler($row['id']);
         $ai->setStatus(Ai_scheduler::$statusExecuted);
         $ai->save();
         $obj = _json_decode($ai->getJson());
-        if (preg_match('/[0-9]{2}:[0-9]{2}:[0-9]{2}/i', $obj->endTimeInSeconds)) {
-            $obj->endTimeInSeconds = durationToSeconds($obj->endTimeInSeconds);
+        // Check the complete stored values before durationToSeconds() can discard invalid text.
+        $startTimeInSeconds = self::getCutTimeInSeconds($obj->startTimeInSeconds ?? null);
+        $endTimeInSeconds = self::getCutTimeInSeconds($obj->endTimeInSeconds ?? null);
+        if ($startTimeInSeconds === false || $endTimeInSeconds === false || (int)$endTimeInSeconds <= (int)$startTimeInSeconds) {
+            _error_log('AI:videoCut invalid start/end time, job refused ai_scheduler_id=' . intval($row['id']), AVideoLog::$SECURITY);
+            $ai->setStatus(Ai_scheduler::$statusError);
+            $ai->save();
+            return false;
         }
-        if (preg_match('/[0-9]{2}:[0-9]{2}:[0-9]{2}/i', $obj->startTimeInSeconds)) {
-            $obj->startTimeInSeconds = durationToSeconds($obj->startTimeInSeconds);
-        }
+        $obj->startTimeInSeconds = $startTimeInSeconds;
+        $obj->endTimeInSeconds = $endTimeInSeconds;
         $aspectRatio = Video::ASPECT_RATIO_HORIZONTAL;
         if (!empty($obj->aspectRatio)) {
             $aspectRatio = $obj->aspectRatio;

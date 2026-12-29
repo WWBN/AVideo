@@ -35,10 +35,17 @@ if (empty($objSchedule)) {
     forbiddenPage('Scheduler is required');
 }
 
+$startTimeInSeconds = AI::getCutTimeInSeconds($_REQUEST['startTimeInSeconds']);
+$endTimeInSeconds = AI::getCutTimeInSeconds($_REQUEST['endTimeInSeconds']);
+// Compare the whole seconds cutVideoWithFFmpeg() will use, keeping the original precision in the job.
+if ($startTimeInSeconds === false || $endTimeInSeconds === false || (int)$endTimeInSeconds <= (int)$startTimeInSeconds) {
+    forbiddenPage('Invalid start or end time');
+}
+
 $obj = new stdClass();
 $obj->videos_id = $videos_id;
-$obj->startTimeInSeconds = $_REQUEST['startTimeInSeconds'];
-$obj->endTimeInSeconds = $_REQUEST['endTimeInSeconds'];
+$obj->startTimeInSeconds = $startTimeInSeconds;
+$obj->endTimeInSeconds = $endTimeInSeconds;
 $obj->users_id = User::getId();
 $obj->description = $_REQUEST['description'];
 $obj->aspectRatio = empty($_REQUEST['aspectRatio'])? Video::ASPECT_RATIO_ORIGINAL:$_REQUEST['aspectRatio'];

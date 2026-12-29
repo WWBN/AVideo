@@ -860,7 +860,7 @@ function cutVideoWithFFmpeg($inputFile, $startTimeInSeconds, $endTimeInSeconds, 
         $cmd = get_ffmpeg() . " -ss {$escapedStartTime} -to {$escapedEndTime} -i {$escapedInputFile} -c:a copy {$escapedOutputFile}";
     } else {
         // Use ffprobe to get video dimensions
-        $ffprobeCommand = get_ffprobe() . " -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 {$inputFile}";
+        $ffprobeCommand = get_ffprobe() . " -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 {$escapedInputFile}";
         $ffprobeCommand = removeUserAgentIfNotURL($ffprobeCommand);
 
         _error_log("cutAndAdaptVideoWithFFmpeg start shell_exec($ffprobeCommand)");

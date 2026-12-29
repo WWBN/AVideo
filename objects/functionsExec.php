@@ -157,7 +157,7 @@ function getDirSize($dir, $forceNew = false)
         $_getDirSize[$dir] = $return;
         return $return;
     } else {
-        $command = "du -sb {$dir}";
+        $command = 'du -sb ' . escapeshellarg($dir);
         exec($command . " < /dev/null 2>&1", $output, $return_val);
         if ($return_val !== 0) {
             _error_log("getDirSize: ERROR ON Command {$command}");
