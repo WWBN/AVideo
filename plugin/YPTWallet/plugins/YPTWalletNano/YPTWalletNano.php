@@ -62,11 +62,23 @@ class YPTWalletNano extends YPTWalletPlugin
         $obj = AVideoPlugin::getObjectData('YPTWallet');
         return [
             'account' => self::normalizeAddress((string) ($obj->NanoReceivingAccount ?? '')),
-            'rpc' => trim((string) ($obj->NanoRPCURL ?? '')) ?: self::DEFAULT_RPC,
+            'rpc' => self::rpcUrl($obj->NanoRPCURL ?? ''),
             'minutes' => max(5, intval($obj->NanoQuoteMinutes ?? 30)),
             'margin' => self::margin($obj->NanoMarginPercent ?? 0),
             'currency' => strtoupper((string) ($obj->currency ?? 'USD')),
         ];
+    }
+
+    /**
+     * The configured node URL, or the default one when advanced configurations are disabled
+     * (an admin there must not be able to point server-side requests at another host).
+     */
+    public static function rpcUrl($configured)
+    {
+        if (function_exists('isAdvancedConfigurationsDisabled') && isAdvancedConfigurationsDisabled()) {
+            return self::DEFAULT_RPC;
+        }
+        return trim((string) $configured) ?: self::DEFAULT_RPC;
     }
 
     /** The admin's margin as a percentage from 0 to 100; anything else counts as 0. */

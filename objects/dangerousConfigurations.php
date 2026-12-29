@@ -34,6 +34,7 @@ function getDangerousPluginSettings()
         'SlackNotify' => ['webhook_url'],
         'User_Controll' => ['hls_path'],
         'YPTSocket' => ['host', 'port', 'server_crt_file', 'server_key_file'],
+        'YPTWallet' => ['NanoRPCURL'],
     ];
 }
 
