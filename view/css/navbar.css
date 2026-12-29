@@ -1462,6 +1462,14 @@ body.pwa #mainNavBar #menuBackButton {
 #mainNavBar #searchFormInput:focus {
     box-shadow: none;
 }
+#mainNavBar a#buttonMyNavbar:focus-visible,
+#mainNavBar #searchNavItem .navbar-toggle:focus-visible,
+#mainNavBar #filterButton:focus-visible,
+#mainNavBar #searchFormInput:focus-visible,
+#mainNavBar #buttonSearch:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+}
 #mainNavBar #searchFormInput {
     color: var(--navbar-input-text, inherit);
 }
