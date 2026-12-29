@@ -56,7 +56,7 @@ $_page->setExtraScripts(['view/js/jquery.qrcode.min.js']);
                     <p class="text-muted small"><?php echo __('The exact amount identifies your payment. A different amount cannot be matched automatically.'); ?></p>
                 </div>
             </div>
-            <a class="btn btn-primary hidden" id="nanoCheckoutDone" href="<?php echo $global['webSiteRootURL']; ?>plugin/YPTWallet/view/addFunds.php?status=success"><?php echo __('Continue'); ?></a>
+            <a class="btn btn-primary hidden" id="nanoCheckoutDone" href="<?php echo $global['webSiteRootURL']; ?>plugin/YPTWallet/view/addFunds.php"><?php echo __('Continue'); ?></a>
         </div>
     </div>
 </div>
@@ -76,10 +76,14 @@ $(function () {
         var box = $('#nanoCheckoutStatus');
         box.text(texts[status] || texts.waiting);
         box.toggleClass('alert-success', status === 'paid').toggleClass('alert-warning', status === 'expired' || status === 'canceled').toggleClass('alert-info', status === 'waiting');
+        // Payment details are shown only while the quote can still be paid.
+        $('#nanoCheckoutPay').toggleClass('hidden', status !== 'waiting');
         if (status === 'paid' || status === 'canceled') {
             done = true;
-            $('#nanoCheckoutPay').addClass('hidden');
-            $('#nanoCheckoutDone').removeClass('hidden');
+            // Only a credited top-up reports success on the wallet page.
+            var link = $('#nanoCheckoutDone');
+            link.attr('href', link.attr('href').split('?')[0] + '?status=' + (status === 'paid' ? 'success' : 'cancel'));
+            link.removeClass('hidden');
         }
     }
     function check() {
@@ -103,7 +107,7 @@ $(function () {
         var value = $($(this).data('nano-copy')).val();
         if (value) { copyToClipboard(value, evt.pageY); }
     });
-    render(<?php echo json_encode($quote['status'] === 'success' ? 'paid' : ($quote['status'] === 'canceled' ? 'canceled' : 'waiting')); ?>);
+    render(<?php echo json_encode($quote['status'] === 'success' ? 'paid' : ($quote['status'] === 'canceled' ? 'canceled' : (time() > YPTWalletNano::shownUntil($quote) ? 'expired' : 'waiting'))); ?>);
     check();
 });
 </script>
