@@ -54,7 +54,7 @@ $_page->setExtraStyles(
                 //var_dump($rows);
                 foreach ($videos as $key => $value) {
                 ?>
-                    <div class="col-lg-12 searchResult thumbsImage mb-2 <?php echo getCSSAnimationClassAndStyle('animate__fadeInUp', 'trending', 0.2); ?> overflow: hidden;">
+                    <div class="col-lg-12 searchResult thumbsImage mb-2 <?php echo getCSSAnimationClassAndStyle('animate__fadeInUp', 'trending', 0.2); ?>" style="overflow: hidden;">
                         <a class="galleryLink col-sm-4 col-md-4 col-lg-4" videos_id="<?php echo $value['id']; ?>" href="<?php echo Video::getLink($value['id'], $value['clean_title']); ?>" title="<?php echo htmlspecialchars($value['title'], ENT_QUOTES, 'UTF-8'); ?>">
                             <?php
                             $images = Video::getImageFromFilename($value['filename'], $value['type']);
@@ -76,7 +76,7 @@ $_page->setExtraStyles(
                             </div>
                         </a>
                         <div class=" col-sm-8 col-md-8 col-lg-8">
-                            <a class="h6 galleryLink col-lg-12" style="font-size: 1.5em;" videos_id="<?php echo $value['id']; ?>" href="<?php echo Video::getLink($value['id'], $value['clean_title']); ?>" title="<?php echo htmlspecialchars($value['title'], ENT_QUOTES, 'UTF-8'); ?>">
+                            <a class="h6 galleryLink col-lg-12" style="font-size: 1.5em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;" videos_id="<?php echo $value['id']; ?>" href="<?php echo Video::getLink($value['id'], $value['clean_title']); ?>" title="<?php echo htmlspecialchars($value['title'], ENT_QUOTES, 'UTF-8'); ?>">
                                 <strong><?php echo htmlspecialchars($value['title'], ENT_QUOTES, 'UTF-8'); ?></strong>
                             </a>
 
@@ -152,7 +152,7 @@ $_page->setExtraStyles(
                                 ?>
                             </div>
                             <div class="mainAreaDescriptionContainer  col-lg-12">
-                                <h4 class="mainAreaDescription" itemprop="description" style="max-height: 7vw; margin: 5px 0;"><?php echo $value['description']; ?></h4>
+                                <h4 class="mainAreaDescription" itemprop="description" style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 5px 0;"><?php echo $value['description']; ?></h4>
                             </div>
                         </div>
                     </div>
