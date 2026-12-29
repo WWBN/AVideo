@@ -58,6 +58,12 @@ class LoginSocialPlatforms extends PluginAbstract
         return $settings;
     }
 
+    /** Saved switches of providers that were removed from the list must not come back in the settings form. */
+    public function getDataObject()
+    {
+        return (object) array_intersect_key((array) parent::getDataObject(), (array) $this->getEmptyDataObject());
+    }
+
     public function getPluginMenu()
     {
         if (!User::isAdmin()) {

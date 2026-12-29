@@ -20,12 +20,11 @@ class LoginAVideoBroker
         'discord' => 'Discord',
         'github' => 'GitHub',
         'twitter' => 'Twitter',
-        'tiktok' => 'TikTok',
         'steam' => 'Steam',
     ];
 
     // New switches stay off on sites with a customized selection from an older version.
-    const ADDED_PROVIDERS = ['twitter', 'tiktok', 'steam'];
+    const ADDED_PROVIDERS = ['twitter', 'steam'];
 
     /** The site's own login plugin for a provider; when it is enabled the broker button is hidden. */
     const OWN_PLUGINS = [

@@ -188,7 +188,7 @@ class LoginSocialPlatformsProvidersTest extends TestCase
             'google' => 'enableGoogle', 'facebook' => 'enableFacebook', 'apple' => 'enableApple',
             'linkedin' => 'enableLinkedIn', 'microsoft' => 'enableMicrosoft', 'twitch' => 'enableTwitch',
             'discord' => 'enableDiscord', 'github' => 'enableGitHub', 'twitter' => 'enableTwitter',
-            'tiktok' => 'enableTikTok', 'steam' => 'enableSteam',
+            'steam' => 'enableSteam',
         ];
         $settings = (object) array_fill_keys(array_values($fields), false);
         $this->assertSame([], \LoginAVideoBroker::selectedProviders($settings));
@@ -234,19 +234,17 @@ class LoginSocialPlatformsProvidersTest extends TestCase
         $this->assertNull(\LoginAVideoBroker::selectedProviders($plugin->getEmptyDataObject()));
         $this->assertSame('X (Twitter)', $plugin->labels['enableTwitter']);
         $legacy = (array) $plugin->getEmptyDataObject();
-        unset($legacy['enableTikTok'], $legacy['enableSteam']);
+        unset($legacy['enableSteam']);
         $plugin::$stored = (object) $legacy;
-        $this->assertTrue($plugin->getEmptyDataObject()->enableTikTok);
         $this->assertTrue($plugin->getEmptyDataObject()->enableSteam);
         $plugin::$stored->enableGoogle = false;
-        $this->assertFalse($plugin->getEmptyDataObject()->enableTikTok);
         $this->assertFalse($plugin->getEmptyDataObject()->enableSteam);
         $this->assertTrue($plugin->getEmptyDataObject()->enableTwitter);
         unset($legacy['enableTwitter']);
         $plugin::$stored = (object) $legacy;
         $this->assertTrue($plugin->getEmptyDataObject()->enableTwitter);
         $legacy = array_fill_keys(array_keys($legacy), false);
-        foreach ([[], ['linkedin'], ['linkedin', 'twitter'], ['twitter'], ['tiktok'], ['steam'], ['tiktok', 'steam']] as $expected) {
+        foreach ([[], ['linkedin'], ['linkedin', 'twitter'], ['twitter'], ['steam'], ['twitter', 'steam']] as $expected) {
             $settings = $legacy;
             foreach ($expected as $id) {
                 $settings['enable' . \LoginAVideoBroker::PROVIDER_LABELS[$id]] = true;
@@ -255,6 +253,30 @@ class LoginSocialPlatformsProvidersTest extends TestCase
             $merged = (object) array_merge((array) $plugin->getEmptyDataObject(), $settings);
             $this->assertSame($expected, array_keys(\LoginAVideoBroker::selectedProviders($merged)));
         }
+    }
+
+    public function testSavedSwitchOfARemovedProviderIsDropped()
+    {
+        require_once dirname(__DIR__) . '/fixtures/social-login-user.php';
+        require_once dirname(__DIR__, 2) . '/plugin/LoginSocialPlatforms/Objects/LoginSocialPlatformsBroker.php';
+        $methods = \Tests\Security\SocialLoginFixtures\extractProductionMethods(
+            'plugin/LoginSocialPlatforms/LoginSocialPlatforms.php', ['getDataObject', 'getEmptyDataObject', 'getUUID']
+        );
+        eval('namespace Tests\\Security\\RemovedProvider; use \\LoginAVideoBroker; use \\stdClass;
+            class Base {
+                public static $stored;
+                public static function getObjectDataFromDatabase($uuid) { return self::$stored; }
+                public function addDataObjectHelper($field, $label) {}
+                public function getDataObject() {
+                    return (object) array_merge((array) $this->getEmptyDataObject(), (array) self::$stored);
+                }
+            }
+            class Settings extends Base { ' . $methods . '}');
+        \Tests\Security\RemovedProvider\Base::$stored = (object) ['enableRemoved' => true, 'enableGoogle' => false];
+        $settings = (new \Tests\Security\RemovedProvider\Settings())->getDataObject();
+        $this->assertObjectNotHasProperty('enableRemoved', $settings);
+        $this->assertFalse($settings->enableGoogle);
+        $this->assertTrue($settings->enableApple);
     }
 
     /**

@@ -13,7 +13,6 @@ final class SessionSignIn
         'discord' => ['Discord', 'fab fa-discord'],
         'github' => ['GitHub', 'fab fa-github'],
         'twitter' => ['X (Twitter)', 'fab fa-twitter'],
-        'tiktok' => ['TikTok', 'fab fa-tiktok'],
         'steam' => ['Steam', 'fab fa-steam'],
         'yahoo' => ['Yahoo', 'fab fa-yahoo'],
     ];
