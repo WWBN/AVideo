@@ -43,7 +43,7 @@ class YPTWallet extends PluginAbstract
 
     public function getPluginVersion()
     {
-        return "6.3";
+        return "6.4";
     }
 
     public function updateScript()
