@@ -29,6 +29,8 @@
     gap: 8px;
 }
 .videoDetailsAdminActions { justify-content: flex-end; }
+.videoDetailsActionButtons > #likeBtn { order: -2; }
+.videoDetailsActionButtons > #dislikeBtn { order: -1; }
 .videoDetailsAdminActions > .btn,
 .videoDetailsActionButtons > .btn {
     border-radius: var(--avideo-button-radius);
