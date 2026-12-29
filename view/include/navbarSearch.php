@@ -3,7 +3,7 @@
 
         <div class="navbar-header">
             <button type="button" class="visible-xs navbar-toggle btn btn-default navbar-btn faa-parent animated-hover" data-toggle="collapse" data-target="#mysearch" aria-controls="mysearch" aria-expanded="false" aria-label="<?php echo __('Search'); ?>" style="padding: 6px 12px;">
-                <span class="fa fa-search faa-shake"></span>
+                <span class="fa fa-search faa-shake" aria-hidden="true"></span>
             </button>
         </div>
         <div class="input-group" id="mysearch">
@@ -12,15 +12,15 @@
                     <button type="button" id="filterButton"
                             class="btn btn-default navbar-btn dropdown-toggle"
                             aria-controls="searchFilterPanel" aria-label="<?php echo __('Filters'); ?>" aria-expanded="false">
-                        <i class="fas fa-sliders-h"></i>
+                        <i class="fas fa-sliders-h" aria-hidden="true"></i>
                     </button>
                 </span>
                 <input class="form-control globalsearchfield" type="text" name="search" placeholder="<?php echo __("Search"); ?>" aria-label="<?php echo __('Search'); ?>" enterkeyhint="search" id="searchFormInput">
                 <span class="input-group-append">
                     <button class="btn btn-default btn-outline-secondary border-right-0 border py-2 faa-parent animated-hover" type="submit" id="buttonSearch" aria-label="<?php echo __('Search'); ?>">
-                        <i class="fas fa-search faa-shake notLoadingIcon"></i>
-                        <i class="fa-solid fa-sync fa-spin loadingIcon"></i>
-                        <i class="fa-solid fa-circle-exclamation fa-beat-fade text-danger notFoundIcon"></i>
+                        <i class="fas fa-search faa-shake notLoadingIcon" aria-hidden="true"></i>
+                        <i class="fa-solid fa-sync fa-spin loadingIcon" aria-hidden="true"></i>
+                        <i class="fa-solid fa-circle-exclamation fa-beat-fade text-danger notFoundIcon" aria-hidden="true"></i>
                     </button>
                 </span>
                 <?php
