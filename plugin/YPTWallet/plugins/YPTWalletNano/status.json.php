@@ -36,7 +36,8 @@ try {
     _error_log("YPTWalletNano status {$quote['id']}: " . $th->getMessage(), AVideoLog::$WARNING);
     $response['error'] = false;
     $response['msg'] = '';
-    $response['status'] = 'waiting';
+    // The quote's own deadline still applies: an expired quote is never shown as payable.
+    $response['status'] = time() > YPTWalletNano::shownUntil($quote) ? 'expired' : 'waiting';
     $response['retry'] = true;
 }
 echo json_encode($response);
