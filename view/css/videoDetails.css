@@ -104,7 +104,14 @@
     .videoDetailsPanel { --video-details-gap: 14px; }
     .videoDetailsCreator { flex-basis: 100%; }
     .videoDetailsAdminActions { justify-content: flex-start; }
-    .videoDetailsActionButtons > .btn { padding: 8px 12px; }
+    .videoDetailsActionButtons {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .videoDetailsActionButtons::-webkit-scrollbar { display: none; }
+    .videoDetailsActionButtons > .btn { padding: 8px 12px; flex-shrink: 0; }
+    .videoDetailsActionButtons > .btn:focus-visible { outline-offset: -3px; }
     .videoDetailsMetadata > .row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     .videoDetailsMetadata > .row > .text-right:not(:first-child) { margin-top: 12px; }
 }
