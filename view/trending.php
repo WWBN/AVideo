@@ -148,6 +148,24 @@ $_page->setExtraStyles(
                     <a class="btn btn-default" href="<?php echo xss_esc($trendingURL); ?>"><?php echo xss_esc(__('Clear filters')); ?></a>
                 <?php } ?>
             </form>
+            <?php if (!empty($trendingFilters)) { ?>
+                <ul id="trendingActiveFilters" class="trending-chips list-unstyled">
+                    <?php foreach ($trendingFilters as $filterName => $filterValue) {
+                        if (!isset($trendingChoices[$filterName][1][$filterValue])) {
+                            continue;
+                        }
+                        $chipLabel = $trendingChoices[$filterName][1][$filterValue];
+                        $remaining = $trendingFilters;
+                        unset($remaining[$filterName]);
+                        $removeURL = $trendingURL . ($remaining ? '?' . http_build_query($remaining, '', '&', PHP_QUERY_RFC3986) : '');
+                    ?>
+                        <li class="trending-chip label label-default">
+                            <span><?php echo xss_esc($chipLabel); ?></span>
+                            <a class="trending-chip-remove" href="<?php echo xss_esc($removeURL); ?>" aria-label="<?php echo xss_esc($chipLabel); ?>" title="<?php echo xss_esc($chipLabel); ?>">&times;</a>
+                        </li>
+                    <?php } ?>
+                </ul>
+            <?php } ?>
             <?php if ($trendingEmpty) { ?>
                 <div class="trending-empty text-center" role="status">
                     <?php if ($pages > 0 && $_REQUEST['current'] > $pages) { ?>

@@ -15,6 +15,40 @@
     min-height: 36px;
 }
 
+.trending-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 10px 0;
+    padding: 0;
+}
+
+.trending-chip.label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 4px 8px;
+    font-size: 13px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.trending-chip .trending-chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 24px;
+    min-height: 24px;
+    color: inherit;
+    font-weight: bold;
+    line-height: 1;
+    text-decoration: none;
+}
+
+.trending-chip-remove:hover,
+.trending-chip-remove:focus-visible,
 .results .searchResult a.galleryLink:focus-visible,
 .trending-filters .form-control:focus-visible,
 .trending-empty .btn:focus-visible {
@@ -47,6 +81,11 @@
 }
 
 @media (max-width: 767px) {
+    .trending-chip .trending-chip-remove {
+        min-width: 36px;
+        min-height: 36px;
+    }
+
     .trending-filters .form-group,
     .trending-filters > .btn {
         flex: 1 1 100%;
