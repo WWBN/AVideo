@@ -9,7 +9,7 @@ const resetUrl = 'https://example.test/plugin/Live/?resetKey=1';
 const liveUrl = 'https://example.test/plugin/Live/';
 
 function loadPage(storage = new Map()) {
-    const block = source.match(/<script>([\s\S]*?)<\/script>/);
+    const block = source.match(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/i);
     assert.ok(block, 'Live settings must install a reset confirmation');
     const script = block[1].replace(/<\?php echo json_encode\(__\('([^']*)'\), JSON_HEX_TAG\); \?>/g, (_, text) => JSON.stringify(text));
     const handlers = {};
