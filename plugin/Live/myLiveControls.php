@@ -68,8 +68,8 @@ $custom = User::getRedirectCustomUrl(User::getId());
             </button>
             <!-- Placeholder content for when the user is not online -->
 
-            <button class="btn btn-primary <?php echo $hideClass; ?> " disabled data-toggle="tooltip" title="<?php echo __("Start a live stream to use the controls"); ?>">
-                <div class="currentUrlTextTopContainer">
+            <button class="btn btn-default <?php echo $hideClass; ?> " disabled data-toggle="tooltip" title="<?php echo __("Start a live stream to use the controls"); ?>">
+                <div class="currentUrlTextTopContainer text-muted">
                     <?php echo __("You are not live right now"); ?>
                 </div>
                 <!-- Display the current URL -->
