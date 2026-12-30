@@ -15,6 +15,7 @@
     min-height: 36px;
 }
 
+.results .searchResult a.galleryLink:focus-visible,
 .trending-filters .form-control:focus-visible,
 .trending-empty .btn:focus-visible {
     outline: 2px solid currentColor;
@@ -29,6 +30,20 @@
 .trending-empty .btn {
     max-width: 100%;
     white-space: normal;
+}
+
+.results .searchResult {
+    border-radius: 8px;
+}
+
+@media (hover: hover) {
+    .results .searchResult:hover {
+        background-color: color-mix(in srgb, currentColor 6%, transparent);
+    }
+}
+
+.results .searchResult:focus-within {
+    background-color: color-mix(in srgb, currentColor 6%, transparent);
 }
 
 @media (max-width: 767px) {
