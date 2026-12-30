@@ -1,0 +1,66 @@
+.liveSignalPanel {
+    --signal-accent: var(--bs-success, #259653);
+    border-inline-start-width: 4px;
+    margin-bottom: 12px;
+    overflow-wrap: anywhere;
+}
+
+.liveSignalPanel[data-state="online"] {
+    border-inline-start-color: var(--signal-accent);
+}
+
+.liveSignalPanel ol {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 32px;
+    margin: 0;
+    padding-inline-start: 24px;
+}
+
+.liveSignalPanel li {
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 0;
+}
+
+.liveSignalPanel li.active {
+    font-weight: bold;
+}
+
+.liveSignalPanel li:not(.active) .fa-spinner,
+.liveSignalPanel li:not(.active) .fa-check-circle,
+.liveSignalPanel .liveSignalWatch[hidden] {
+    display: none;
+}
+
+.liveSignalPanel .active .fa-check-circle {
+    color: var(--signal-accent);
+}
+
+.liveSignalPanel .liveSignalWatch {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 8px;
+    text-decoration: underline;
+}
+
+.liveSignalPanel .liveSignalWatch:focus {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+@media (max-width: 599px) {
+    .liveSignalPanel ol {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .liveSignalPanel .fa-spin {
+        animation: none;
+    }
+}
