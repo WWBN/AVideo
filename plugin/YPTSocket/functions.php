@@ -45,7 +45,50 @@ function getEncryptedInfo($timeOut = 0, $send_to_uri_pattern = "", $sentFrom = '
     } else {
         $msgObj->location = false;
     }
-    return encryptString(json_encode($msgObj));
+    return encryptString(signSocketTokenJson(json_encode($msgObj)));
+}
+
+// encryptString() has no integrity check and the caller chooses part of the token (selfURI, live_key), so a value that
+// decrypts to the expected JSON does not prove that this site issued it (GHSA-rvrr-3w52-3523).
+// The signature covers the JSON text, not the decoded object: the web server and the CLI worker may format floats differently.
+function signSocketTokenJson($json) {
+    global $global;
+    if (empty($json)) {
+        return $json;
+    }
+    $signature = hash_hmac('sha256', 'avideo-socket-token|' . $json, ($global['saltV2'] ?? '') . $global['salt']);
+    return substr($json, 0, -1) . ',"signature":"' . $signature . '"}';
+}
+
+function isSocketTokenJsonSigned($signedJson) {
+    $position = is_string($signedJson) ? strrpos($signedJson, ',"signature":"') : false;
+    return $position !== false && hash_equals(signSocketTokenJson(substr($signedJson, 0, $position) . '}'), $signedJson);
+}
+
+// Long-lived mobile clients and open tabs still hold tokens issued before the signature existed. They keep a visitor
+// connection, as anyone gets from getWebSocket.json.php, with only the fields a visitor chooses there. The socket
+// server copies every returned field into the connection, so copy the known ones instead of clearing some.
+function getAnonymousSocketInfo($json) {
+    $info = new stdClass();
+    $info->isCommandLineInterface = false;
+    $info->sentFrom = 'browser';
+    $info->from_users_id = 0;
+    $info->isAdmin = false;
+    $info->send_to_uri_pattern = '';
+    $info->selfURI = is_string($json->selfURI ?? null) ? $json->selfURI : '';
+    $info->videos_id = is_scalar($json->videos_id ?? null) ? intval($json->videos_id) : 0;
+    $live = $json->live_key ?? false;
+    $info->live_key = is_scalar($live) ? $live : false;
+    if (is_object($live)) {
+        // Only these values route viewers and count Live Links. The worker rebuilds socket_id below.
+        $info->live_key = new stdClass();
+        foreach (['key', 'live_servers_id', 'liveLink'] as $field) {
+            if (is_scalar($live->$field ?? null)) {
+                $info->live_key->$field = $live->$field;
+            }
+        }
+    }
+    return $info;
 }
 
 // The socket server relays selfURI to every connected client (users_id_online), anonymous ones included.
@@ -103,6 +146,12 @@ function getDecryptedInfo($string) {
     $json = _json_decode($decriptedString);
     if (!empty($json) && !empty($json->token)) {
         if (verifyTokenSocket($json->token, !empty($json->isAdmin))) {
+            if (isSocketTokenJsonSigned($decriptedString)) {
+                unset($json->signature);
+            } else {
+                _error_log("socket:getDecryptedInfo: unsigned token, connection handled as anonymous");
+                $json = getAnonymousSocketInfo($json);
+            }
             // Upgrade previously issued live tokens too, including long-lived mobile connections.
             if (is_object($json->live_key ?? null)) {
                 $json->live_key = (object) addSocketLivePublicIdToLiveKey($json->live_key);

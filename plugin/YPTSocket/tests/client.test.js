@@ -11,7 +11,7 @@ function browser() {
     const jq = () => new Proxy({}, { get: () => () => jq() });
     jq.ajax = options => requests.push(options);
     const c = { console: { log: noop, error: noop, debug: noop }, document: { title: 'Chat', dispatchEvent: event => events.push(event) },
-        window: {}, $: jq, webSocketURL: 'https://test.invalid', webSocketToken: 'old-token',
+        window: {}, URL, $: jq, webSocketURL: 'https://test.invalid', webSocketToken: 'old-token',
         webSiteRootURL: 'https://test.invalid/', webSocketSelfURI: '/', webSocketVideos_id: 0, webSocketLiveKey: '',
         webSocketTypes: { MSG_BATCH: 'MSG_BATCH', MSG_TO_ALL: 'MSG_TO_ALL', TESTING: 'TESTING' },
         isOnline: () => true, isUserOnline: () => false, inIframe: () => false,
@@ -49,6 +49,44 @@ function browser() {
     }
     function ready() { c.socketConnect(); const s = sockets.at(-1); s.connected = true; s.listeners.connect(); s.listeners.yptReady(); return s; }
     return { c, timers, sockets, requests, statuses, events, advance, ready };
+}
+
+for (const protocol of ['wss', 'ws']) {
+    test(`${protocol} keeps the full signed query on long URLs and reconnects`, () => {
+        const { c, advance, requests } = browser();
+        const globals = fs.readFileSync(path.join(__dirname, '../../../view/js/script.js'), 'utf8');
+        vm.runInContext(globals.slice(globals.indexOf('function addGetParam('), globals.indexOf('function removeGetParam(')), c);
+        // Use the bundled Socket.IO parser and capture the handshakes without opening a connection.
+        const handshakes = [];
+        const client = { setTimeout: () => 1, clearTimeout() {}, WebSocket: class {
+            constructor(url) { handshakes.push(new URL(url)); }
+            close() {}
+        } };
+        client.self = client;
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../../node_modules/socket.io-client/dist/socket.io.min.js'), 'utf8'), client);
+        c.io = client.io;
+        const endpoint = protocol + '://example.test:2053';
+        const tokens = ['a'.repeat(7968), 'b'.repeat(7995) + '=', 'c'.repeat(8022) + '=='];
+        c.startSocket();
+        for (const [i, token] of tokens.entries()) {
+            if (i) {
+                const delay = c.socketConnectRetryTimeout;
+                c.socketScheduleReconnect();
+                advance(delay);
+            }
+            c.document.title = 'Live show ' + i + ' – 100% & café + music';
+            const webSocketURL = endpoint + '?webSocketToken=' + token + '&isCommandLine=0';
+            // getWebSocket.json.php issues the handshake URL and the message token separately.
+            requests[i].success({ webSocketURL, webSocketToken: 'message-token-' + i });
+            assert.equal(handshakes.length, i + 1);
+            const handshake = handshakes[i];
+            assert.equal(handshake.origin, endpoint);
+            assert.equal(handshake.searchParams.get('webSocketToken').length, token.length);
+            assert.equal(handshake.searchParams.get('webSocketToken'), token);
+            assert.equal(handshake.searchParams.get('isCommandLine'), '0');
+            assert.equal(handshake.searchParams.get('page_title'), encodeURIComponent(c.document.title));
+        }
+    });
 }
 
 test('connect_error releases state and reconnects once with a new token', () => {

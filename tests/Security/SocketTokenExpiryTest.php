@@ -80,7 +80,7 @@ namespace Tests\Security {
             }
             $source = str_replace("\r\n", "\n", file_get_contents(\APP_ROOT . '/plugin/YPTSocket/functions.php'));
             $code = '';
-            foreach (['getEncryptedInfo', 'removeSocketSelfURICredentials', 'getDecryptedInfo', 'verifyTokenSocket'] as $name) {
+            foreach (['getEncryptedInfo', 'signSocketTokenJson', 'isSocketTokenJsonSigned', 'getAnonymousSocketInfo', 'removeSocketSelfURICredentials', 'getDecryptedInfo', 'verifyTokenSocket'] as $name) {
                 $start = strpos($source, "function {$name}(");
                 self::assertNotFalse($start, "{$name}() not found");
                 $end = strpos($source, "\n}\n", $start);
@@ -120,11 +120,18 @@ namespace Tests\Security {
                 'time' => $now - 43200 + $secondsLeft,
                 'timeout' => $now + $secondsLeft,
             ]);
-            return SocketTokenExpiry\encryptString([
+            return $this->signed([
                 'from_users_id' => $isAdmin ? 1 : 2,
                 'isAdmin' => $isAdmin,
                 'token' => $token,
             ]);
+        }
+
+        private function signed($info)
+        {
+            $info = (array) $info;
+            unset($info['signature']);
+            return SocketTokenExpiry\encryptString(SocketTokenExpiry\signSocketTokenJson(json_encode($info)));
         }
 
         public function testValidTokensAreAccepted()
@@ -138,7 +145,7 @@ namespace Tests\Security {
             foreach ([true, false] as $isAdmin) {
                 $info = SocketTokenExpiry\_json_decode(SocketTokenExpiry\decryptString($this->envelope($isAdmin, 3600)));
                 $info->selfURI = '/plugin/Chat2/?room_users_id=5&pass=secret#chat';
-                $decoded = SocketTokenExpiry\getDecryptedInfo(SocketTokenExpiry\encryptString($info));
+                $decoded = SocketTokenExpiry\getDecryptedInfo($this->signed($info));
                 $this->assertSame('/plugin/Chat2/?room_users_id=5#chat', $decoded->selfURI);
                 $this->assertSame($info->from_users_id, $decoded->from_users_id);
                 $this->assertSame($isAdmin, $decoded->isAdmin);
@@ -150,7 +157,7 @@ namespace Tests\Security {
             $info = SocketTokenExpiry\_json_decode(SocketTokenExpiry\decryptString($this->envelope(true, 3600)));
             $info->socketTokenExpiresAt = time() + 90000;
             $inner = SocketTokenExpiry\_json_decode(SocketTokenExpiry\decryptString($info->token));
-            $decoded = SocketTokenExpiry\getDecryptedInfo(SocketTokenExpiry\encryptString($info));
+            $decoded = SocketTokenExpiry\getDecryptedInfo($this->signed($info));
             $this->assertSame($inner->timeout, $decoded->socketTokenExpiresAt);
         }
 
@@ -192,7 +199,7 @@ namespace Tests\Security {
             $info = SocketTokenExpiry\_json_decode(SocketTokenExpiry\decryptString($this->envelope(false, -86400)));
             unset($info->isAdmin);
             $info->from_users_id = 0;
-            $decoded = SocketTokenExpiry\getDecryptedInfo(SocketTokenExpiry\encryptString($info));
+            $decoded = SocketTokenExpiry\getDecryptedInfo($this->signed($info));
             $this->assertNotFalse($decoded);
             $this->assertSame(0, $decoded->from_users_id);
         }

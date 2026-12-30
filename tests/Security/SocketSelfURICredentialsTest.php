@@ -52,6 +52,7 @@ namespace Tests\Security {
     class SocketSelfURICredentialsTest extends TestCase
     {
         private $previousRequest;
+        private $previousGlobal;
 
         public static function setUpBeforeClass(): void
         {
@@ -60,7 +61,7 @@ namespace Tests\Security {
             }
             $code = '';
             $sources = [
-                '/plugin/YPTSocket/functions.php' => ['getEncryptedInfo', 'removeSocketSelfURICredentials'],
+                '/plugin/YPTSocket/functions.php' => ['getEncryptedInfo', 'signSocketTokenJson', 'removeSocketSelfURICredentials'],
                 '/objects/functions.php' => ['removeQueryStringParameter', 'fixURLQuery'],
             ];
             foreach ($sources as $file => $names) {
@@ -77,6 +78,10 @@ namespace Tests\Security {
 
         protected function setUp(): void
         {
+            global $global;
+            $this->previousGlobal = $global ?? null;
+            $global = is_array($global) ? $global : [];
+            $global['salt'] = 'socket-self-uri-test-salt';
             $this->previousRequest = $_REQUEST;
             $_REQUEST = [];
             Stub::$selfURI = '';
@@ -85,6 +90,8 @@ namespace Tests\Security {
 
         protected function tearDown(): void
         {
+            global $global;
+            $global = $this->previousGlobal;
             $_REQUEST = $this->previousRequest;
         }
 

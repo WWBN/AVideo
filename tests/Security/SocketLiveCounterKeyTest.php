@@ -20,6 +20,7 @@ namespace Tests\Security\SocketLiveCounterKey {
     function decryptString($value) { return $value; }
     function _json_decode($value) { return json_decode($value); }
     function verifyTokenSocket($token, $admin) { return $token === 'fixture'; }
+    function isSocketTokenJsonSigned($json) { return false; }
 
     class AVideoPlugin
     {
@@ -120,7 +121,9 @@ namespace {
             $restreams = self::source('plugin/Live/Objects/Live_restreams.php');
             $code .= "class Live_restreams {\n" . self::extract($restreams, 'public static function signRestreamTokenData(') . "\n}\n";
 
-            $code .= self::extract(self::source('plugin/YPTSocket/functions.php'), 'function getDecryptedInfo(');
+            foreach (['getDecryptedInfo', 'getAnonymousSocketInfo'] as $name) {
+                $code .= self::extract(self::source('plugin/YPTSocket/functions.php'), "function {$name}(");
+            }
             // class_exists('Live') takes a global name; point it to the Live test double below
             $code .= str_replace("'Live'", "'" . self::NS . "\\\\Live'", self::extract(self::source('plugin/YPTSocket/functions.php'), 'function removeSocketSelfURICredentials('));
             $code .= 'class LiveLinks {' . self::extract(self::source('plugin/LiveLinks/LiveLinks.php'), 'static function notifySocketToRemoveLiveLinks(') . '}';
@@ -146,7 +149,7 @@ namespace {
                 . "  if (!isset(Stub::\$restricted[\$key])) { return false; }\n"
                 . "  return new LiveTransmition(Stub::\$restricted[\$key], Stub::\$owners[\$key] ?? 0);\n"
                 . "}\n}\n";
-            eval('namespace ' . self::NS . ";\n" . $code);
+            eval('namespace ' . self::NS . "; use stdClass;\n" . $code);
         }
 
         private $previousGlobal;

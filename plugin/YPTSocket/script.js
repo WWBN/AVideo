@@ -535,11 +535,16 @@ function socketConnectIO() {
     }
     socketConnectRequested = true;
     setSocketIconStatus('loading');
-    const url = addGetParam(webSocketURL, 'page_title', encodeURIComponent(document.title));
     let connection;
     try {
-        if (!isValidURL(url)) throw new Error('Invalid Socket.IO URL');
-        connection = io(url, { transports: ['websocket'], timeout: 10000, reconnection: false });
+        if (!isValidURL(webSocketURL)) throw new Error('Invalid Socket.IO URL');
+        // Keep long tokens out of Socket.IO's 8000-character URI parser. Both addGetParam and
+        // Engine.IO's string query parser split values at '=' and discard the token's Base64 padding.
+        const url = new URL(webSocketURL);
+        const query = Object.fromEntries(url.searchParams);
+        if (document.title) query.page_title = encodeURIComponent(document.title);
+        url.search = '';
+        connection = io(url.href, { query, transports: ['websocket'], timeout: 10000, reconnection: false });
         socket = connection;
     } catch (error) {
         socketError('Socket.IO initialization failed:', error.message);
