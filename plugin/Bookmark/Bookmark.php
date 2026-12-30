@@ -97,13 +97,51 @@ class Bookmark extends PluginAbstract
         return $chapters;
     }
 
-    static function generateChaptersHTML($videos_id)
+    private static function parseDescriptionChapters($description)
+    {
+        // Preserve editor line breaks before removing the remaining markup.
+        $text = preg_replace('~<(?:br|/?(?:p|li|div|h[1-6]))\b[^>]*>~i', "\n", $description);
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $pattern = '~^\s*(?:[-*•\[(]\s*)?((?:[0-9]{1,2}:)?[0-9]{1,2}:[0-5][0-9])(?![0-9]|:[0-9])\s*[\])]?\s*[-–—:.]?\s*(.*)$~u';
+        $chapters = [];
+        $previous = -1;
+        foreach (preg_split('/\R/u', $text) ?: [] as $line) {
+            if (!preg_match($pattern, $line, $match)) {
+                continue;
+            }
+            $title = trim($match[2]);
+            $parts = array_reverse(explode(':', $match[1]));
+            if ($title === '' || (isset($parts[2]) && (int) $parts[1] >= 60)) {
+                continue;
+            }
+            $start = (int) $parts[0] + (int) $parts[1] * 60 + (int) ($parts[2] ?? 0) * 3600;
+            if (empty($chapters) && $start !== 0) {
+                return [];
+            }
+            if ($start <= $previous) {
+                continue;
+            }
+            $chapters[] = ['start' => $start, 'title' => mb_substr($title, 0, 100, 'UTF-8')];
+            $previous = $start;
+        }
+        return count($chapters) >= 3 ? $chapters : [];
+    }
+
+    static function generateChaptersHTML($videos_id, $description = null)
     {
         $ChaptersData = self::getPlayerChapters(BookmarkTable::getAllFromVideo($videos_id));
+        $html = '';
+        if (empty($ChaptersData) && is_string($description) && $description !== '') {
+            $ChaptersData = self::parseDescriptionChapters($description);
+            // The Bookmark footer normally loads this stylesheet only for saved rows.
+            if (!empty($ChaptersData)) {
+                $html = '<link rel="stylesheet" href="' . htmlspecialchars(getURL('plugin/Bookmark/style.css'), ENT_QUOTES, 'UTF-8') . '">';
+            }
+        }
         if (empty($ChaptersData)) {
             return '';
         }
-        $html = '<div class="Chapters">';
+        $html .= '<div class="Chapters">';
         foreach ($ChaptersData as $index => $item) {
             $start = json_encode($item['start']);
             $time = htmlspecialchars(secondsToTime($item['start'], '%02d'), ENT_QUOTES, 'UTF-8');
