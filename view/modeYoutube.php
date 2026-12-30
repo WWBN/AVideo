@@ -491,8 +491,14 @@ AVideoPlugin::loadPluginIfEnabled('Bookmark');
 
 $metaDescription = " {$video['id']}";
 
-// make sure the title tag does not have more then 70 chars
-$titleTag = getSEOTitle($video['title']);
+// make sure the title tag stays within the SEO length limit
+if (empty($evideo)) {
+    $titleTag = getSEOTitle($video['title']);
+} else {
+    // The token title is already encoded plain text. Trim by visible characters without stripping punctuation or splitting entities.
+    $plainTitle = htmlspecialchars_decode($video['title'], ENT_QUOTES);
+    $titleTag = _strlen($plainTitle) > 120 ? htmlspecialchars(mb_substr($plainTitle, 0, 117, 'UTF-8') . '...', ENT_QUOTES, 'UTF-8') : $video['title'];
+}
 //$titleTag .= getSEOComplement(["allowedTypes" => ["audio", "video", "pdf"]]) . $config->getPageTitleSeparator() . $config->getWebSiteTitle();
 
 if (!empty($video['users_id']) && User::hasBlockedUser($video['users_id'])) {

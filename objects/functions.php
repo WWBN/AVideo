@@ -3977,6 +3977,27 @@ function isTokenSaltValid($obj, $salt = "")
     return isset($obj->salt) && is_string($obj->salt) && hash_equals($global['salt'] . $salt, $obj->salt);
 }
 
+/**
+ * Proves that this site issued a view/videoViewsInfo.php "Share link" for this video. encryptString() has no integrity
+ * check and other values given to anyone (e.g. the socket token) also decrypt to an object with videos_id, so neither
+ * decrypting nor a plain purpose field is enough.
+ */
+function getVideoViewsInfoShareSignature($videos_id)
+{
+    global $global;
+    return hash_hmac('sha256', 'avideo-video-views-info-share|' . intval($videos_id), ($global['saltV2'] ?? '') . $global['salt']);
+}
+
+/** Checks the decoded payload of a view/videoViewsInfo.php share hash. Links without the signature must be shared again. */
+function isVideoViewsInfoShareHashValid($obj)
+{
+    if (!is_object($obj) || !isset($obj->videos_id) || !is_int($obj->videos_id) || $obj->videos_id <= 0) {
+        return false;
+    }
+    return isset($obj->signature) && is_string($obj->signature)
+        && hash_equals(getVideoViewsInfoShareSignature($obj->videos_id), $obj->signature);
+}
+
 function getToken($timeout = 0, $salt = "", $videos_id = 0)
 {
     $obj = new stdClass();
@@ -6535,7 +6556,7 @@ function socialModalWasAdded($videos_id)
     return true;
 }
 
-function getSocialModal($videos_id, $url = "", $title = "")
+function getSocialModal($videos_id, $url = "", $title = "", $evideoShareTitle = null)
 {
     global $global;
     if (socialModalWasAdded($videos_id)) {
@@ -6552,6 +6573,7 @@ function getSocialModal($videos_id, $url = "", $title = "")
             'videos_id' => $videos_id,
             'url' => $url,
             'title' => $title,
+            'evideoShareTitle' => $evideoShareTitle,
             'video' => $video,
             'sharingUid' => $sharingUid
         ]

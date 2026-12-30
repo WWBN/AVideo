@@ -179,6 +179,7 @@ $vjsClass = $embedConfig->getVjsClass();
 
 $url = Video::getLink($video['id'], $video['clean_title'], false);
 $title = str_replace('"', '', $video['title']) . ' - ' . $config->getWebSiteTitle();
+$evideoShareTitle = empty($evideo) ? null : $title;
 $photo = User::getPhoto($video['users_id']);
 
 if (empty($currentTime)) {
@@ -460,7 +461,7 @@ if (User::hasBlockedUser($video['users_id'])) {
                                                                                         if ($embedConfig->isAutoplay()) {
                                                                                             $url = addQueryStringParameter($url, 'autoplay', 1);
                                                                                         }
-                                                                                        echo $url;
+                                                                                        echo empty($evideo) ? $url : htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
                                                                                         ?>"></iframe>
         <script>
             $(document).ready(function() {
@@ -514,7 +515,7 @@ if (User::hasBlockedUser($video['users_id'])) {
     ?>
         <div id="topInfoTemplate" class="hideOnPlayerUserInactive" style="display: none;">
             <?php // On a dynamic LiveLink $url is the source set by liveVideo.php, so its title is not a link. ?>
-            <a <?php if (empty($isDynamicLiveLink)) { ?>href="<?php echo $url; ?>" <?php } ?>target="_blank">
+            <a <?php if (empty($isDynamicLiveLink)) { ?>href="<?php echo empty($evideo) ? $url : htmlspecialchars($evideo->videoLink, ENT_QUOTES, 'UTF-8'); ?>" <?php } ?>target="_blank">
                 <img src="<?php echo $photo; ?>" class="img img-responsive img-circle" style="" alt="User Photo">
                 <div class="topInfoTitle">
                     <?php echo $title; ?>
@@ -589,7 +590,8 @@ if (User::hasBlockedUser($video['users_id'])) {
     $obj = AVideoPlugin::getObjectDataIfEnabled('PlayerSkins');
     // A dynamic LiveLink has no page to share and its own URL carries the encrypted source link.
     if ($obj->showShareSocial && empty($isDynamicLiveLink) && CustomizeUser::canShareVideosFromVideo(@$video['id'])) {
-        $social = getSocialModal(@$video['id'], @$url, @$title);
+        // The iframe may have converted $url to a provider's player URL with playback options.
+        $social = getSocialModal(@$video['id'], $evideo->videoLink ?? $url, @$title, $evideoShareTitle ?? null);
         PlayerSkins::getStartPlayerJS(file_get_contents("{$global['systemRootPath']}plugin/PlayerSkins/shareButton.js"));
         $js = $social['html'];
         $js .= "<script>function togglePlayerSocial(){showSharing{$social['id']}();}</script>";

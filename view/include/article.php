@@ -28,7 +28,12 @@ $sources = getVideosURLPDF($video['filename']);
                     ?>
                 </h1>
                 <?php
-                echo Video::htmlDescription($video['description']);
+                // Token text is already encoded. Only the generated remote-description widget needs the HTML path.
+                if (!empty($evideo) && $evideo->description !== '') {
+                    echo nl2br(textToLink($evideo->description));
+                } else {
+                    echo Video::htmlDescription($video['description']);
+                }
                 ?>     
                 <script>
                     $(document).ready(function () {

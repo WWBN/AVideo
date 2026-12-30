@@ -1,7 +1,5 @@
 name: Dependabot auto-merge
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
   workflow_run:
     workflows: [Tests, Validate/Lint, Dependency Review, Code Scanning - Action, Docker Image CI]
     types: [completed]
@@ -22,10 +20,7 @@ concurrency:
 jobs:
   dependabot:
     runs-on: ubuntu-latest
-    if: >-
-      github.repository == 'WWBN/AVideo' &&
-      (github.event_name != 'pull_request_target' ||
-       github.event.pull_request.user.login == 'dependabot[bot]')
+    if: github.repository == 'WWBN/AVideo'
     steps:
       # Never check out or execute PR code in this write-enabled workflow.
       - name: Merge Dependabot PRs after successful checks

@@ -78,7 +78,7 @@ function seconds2human($s)
  * non-strict base64_decode(), so a share hash followed by characters outside the base64 alphabet still
  * opens the page. The page now writes the share hash it builds itself, JSON-encoded for the script.
  *
- * The real page and the real encrypt_decrypt()/encryptString()/decryptString() are executed; only the
+ * The real page, encrypt_decrypt()/encryptString()/decryptString() and share-signature helpers are executed; only the
  * page dependencies (Video, Page, forbiddenPage, translation/format helpers) are stubbed.
  */
 class VideoViewsInfoHashReflectedXSSTest extends TestCase
@@ -94,7 +94,7 @@ class VideoViewsInfoHashReflectedXSSTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         $functions = file_get_contents(dirname(__DIR__, 2) . '/objects/functions.php');
-        foreach (['encrypt_decrypt', 'encryptString', 'decryptString'] as $name) {
+        foreach (['encrypt_decrypt', 'encryptString', 'decryptString', 'getVideoViewsInfoShareSignature', 'isVideoViewsInfoShareHashValid'] as $name) {
             preg_match('/function ' . $name . '\(.*?\n\}/s', $functions, $matches);
             eval('namespace ' . __NAMESPACE__ . '; ' . $matches[0]);
         }
@@ -123,10 +123,11 @@ class VideoViewsInfoHashReflectedXSSTest extends TestCase
         }
     }
 
-    private function shareHash()
+    private function shareHash($videos_id = self::VIDEOS_ID)
     {
         $obj = new \stdClass();
-        $obj->videos_id = self::VIDEOS_ID;
+        $obj->videos_id = $videos_id;
+        $obj->signature = getVideoViewsInfoShareSignature($videos_id);
         return encryptString($obj);
     }
 
@@ -168,9 +169,7 @@ class VideoViewsInfoHashReflectedXSSTest extends TestCase
     public function testShareHashIsBase64WithoutPlusOrSlash(): void
     {
         for ($id = 1; $id <= 300; $id++) {
-            $obj = new \stdClass();
-            $obj->videos_id = $id;
-            $this->assertMatchesRegularExpression('/^[A-Za-z0-9]+=*$/', encryptString($obj));
+            $this->assertMatchesRegularExpression('/^[A-Za-z0-9]+=*$/', $this->shareHash($id));
         }
     }
 
@@ -179,8 +178,9 @@ class VideoViewsInfoHashReflectedXSSTest extends TestCase
         $hash = $this->shareHash();
         $script = $this->scriptBlock($this->renderPage(['hash' => $hash]));
 
-        $this->assertSame("view/videoViewsInfo.json.php?videos_id=7&hash={$hash}", $this->builtURL($script, 'videoViewsInfo.json.php'));
-        $this->assertSame("view/videoViewsInfo.csv.php?videos_id=7&hash={$hash}", $this->builtURL($script, 'videoViewsInfo.csv.php'));
+        $encodedHash = rawurlencode($hash);
+        $this->assertSame("view/videoViewsInfo.json.php?videos_id=7&hash={$encodedHash}", $this->builtURL($script, 'videoViewsInfo.json.php'));
+        $this->assertSame("view/videoViewsInfo.csv.php?videos_id=7&hash={$encodedHash}", $this->builtURL($script, 'videoViewsInfo.csv.php'));
     }
 
     public function testOwnerModeKeepsAnEmptyHash(): void
@@ -206,7 +206,7 @@ class VideoViewsInfoHashReflectedXSSTest extends TestCase
         $hash = $this->shareHash();
         $requestHash = $hash . self::EXTRA_CHARS;
         // Precondition: the lenient decoding still accepts it, so the page renders.
-        $this->assertSame('{"videos_id":7}', decryptString($requestHash));
+        $this->assertSame(decryptString($hash), decryptString($requestHash));
 
         $html = $this->renderPage(['hash' => $requestHash]);
         $script = $this->scriptBlock($html);
@@ -214,15 +214,14 @@ class VideoViewsInfoHashReflectedXSSTest extends TestCase
         $this->assertStringNotContainsString(self::EXTRA_CHARS, $html);
         $this->assertStringNotContainsString('"<>', $script);
         $this->assertStringNotContainsString('&hash=' . $requestHash, $script);
-        $this->assertSame("view/videoViewsInfo.json.php?videos_id=7&hash={$hash}", $this->builtURL($script, 'videoViewsInfo.json.php'));
-        $this->assertSame("view/videoViewsInfo.csv.php?videos_id=7&hash={$hash}", $this->builtURL($script, 'videoViewsInfo.csv.php'));
+        $encodedHash = rawurlencode($hash);
+        $this->assertSame("view/videoViewsInfo.json.php?videos_id=7&hash={$encodedHash}", $this->builtURL($script, 'videoViewsInfo.json.php'));
+        $this->assertSame("view/videoViewsInfo.csv.php?videos_id=7&hash={$encodedHash}", $this->builtURL($script, 'videoViewsInfo.csv.php'));
     }
 
     public function testHashWithoutAVideoIsStillRefused(): void
     {
-        $obj = new \stdClass();
-        $obj->videos_id = 0;
         $this->expectException(ForbiddenPageCalled::class);
-        $this->renderPage(['hash' => encryptString($obj)]);
+        $this->renderPage(['hash' => $this->shareHash(0)]);
     }
 }
