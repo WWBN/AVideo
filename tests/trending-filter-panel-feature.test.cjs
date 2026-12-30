@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'view/trending.php'), 'utf8');
 
 function renderScript(next, plugin) {
-    const script = source.match(/<script>([\s\S]*?)<\/script>/);
+    const script = source.match(/<script>([\s\S]*?)<\/script\b[^>]*>/i);
     assert.ok(script);
     const events = {};
     const setup = {};
