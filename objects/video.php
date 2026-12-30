@@ -6458,7 +6458,8 @@ if (!class_exists('Video')) {
         public static function getLinkToVideo($videos_id, $clean_title = "", $embed = false, $type = 'URLFriendly', $get = [], $ignoreChannelname = false, $parseIfEmbed = true)
         {
             global $global, $advancedCustomUser, $advancedCustom;
-            if (!empty($_GET['evideo'])) {
+            // External rows have id 0. An omitted id with a clean title requests a local lookup below.
+            if (empty($videos_id) && !empty($_GET['evideo']) && ($clean_title === '' || is_numeric($videos_id))) {
                 $v = self::decodeEvideo();
                 if (!empty($v['video']['videoLink'])) {
                     if ($embed) {
@@ -7445,32 +7446,66 @@ if (!class_exists('Video')) {
             return true;
         }
 
+        /**
+         * The evideo token has no integrity check (encryptString() is not a signature), so a token that decrypts
+         * does not prove this site wrote its content: every field is untrusted. Text leaves HTML-encoded (once, the
+         * YouTube API already sends encoded titles), URLs must pass isValidURL() and IDs/counters are integers.
+         */
+        private static function sanitizeEvideo($decoded)
+        {
+            if (!is_object($decoded)) {
+                return false;
+            }
+            $evideo = new stdClass();
+            foreach (['title', 'description', 'creator'] as $name) {
+                $evideo->$name = '';
+            }
+            foreach (get_object_vars($decoded) as $name => $value) {
+                $evideo->$name = is_scalar($value) ? xss_esc_once((string) $value, true) : '';
+            }
+            foreach (['videoLink', 'webSiteRootURL', 'thumbnails', 'poster'] as $name) {
+                $evideo->$name = isValidURL($decoded->$name ?? '') ? $decoded->$name : '';
+            }
+            foreach (['videos_id', 'users_id', 'views_count'] as $name) {
+                $evideo->$name = is_scalar($decoded->$name ?? null) ? intval($decoded->$name) : 0;
+            }
+            // seconds or HH:MM:SS
+            $evideo->duration = preg_match('/^[0-9]+(:[0-9]+)*$/D', $evideo->duration ?? '') ? $evideo->duration : '';
+            return $evideo;
+        }
+
         public static function decodeEvideo()
         {
             $evideo = false;
-            if (!empty($_GET['evideo'])) {
-                $evideo = _json_decode(decryptString($_GET['evideo']));
+            if (!empty($_GET['evideo']) && is_string($_GET['evideo'])) {
+                $evideo = self::sanitizeEvideo(_json_decode(decryptString($_GET['evideo'])));
             }
             $video = [];
             if (!empty($evideo)) {
-                // videoLink is re-validated here (not only at mint time) since it's reused
-                // unescaped by several callers via Video::getLinkToVideo()'s evideo shortcut.
                 $video['id'] = 0;
                 $video['type'] = 'embed';
+                // External videos have no local file or database status, regardless of the token fields.
+                $video['filename'] = false;
+                $video['status'] = '';
                 $video['rotation'] = 0;
-                $video['videoLink'] = isValidURL(@$evideo->videoLink) ? $evideo->videoLink : '';
+                $video['videoLink'] = $evideo->videoLink;
                 $video['title'] = $evideo->title;
-                $video['clean_title'] = preg_replace('/[!#$&\'()*+,\\/:;=?@[\\] ]+/', '-', trim(mb_strtolower(cleanString($evideo->title))));
-                if (empty($evideo->description) && !empty($evideo->videos_id)) {
+                $video['clean_title'] = preg_replace('/[!#$&\'"<>()*+,\\/:;=?@[\\] ]+/', '-', trim(mb_strtolower(cleanString(htmlspecialchars_decode($evideo->title, ENT_QUOTES)))));
+                if ($evideo->description === '' && !empty($evideo->videos_id) && !empty($evideo->webSiteRootURL)) {
+                    // The token also chooses which site answers this request, so its description is shown as plain text only.
+                    $apiURL = $evideo->webSiteRootURL . 'plugin/API/get.json.php?APIName=video&videos_id=' . $evideo->videos_id;
                     $divId = uniqid();
                     $video['description'] = '<div id="' . $divId . '"></div>
                     <script>
                         $(document).ready(function () {
                             $.ajax({
-                                url: "' . $evideo->webSiteRootURL . 'plugin/API/get.json.php?APIName=video&videos_id=' . $evideo->videos_id . '",
+                                url: ' . json_encode($apiURL, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ',
+                                dataType: "json",
+                                jsonp: false,
                                 success: function (response) {
                                     if(!response.error && response.response.rows[0] && response.response.rows[0].description){
-                                        $("#' . $divId . '").html(response.response.rows[0].description);
+                                        var doc = new DOMParser().parseFromString(response.response.rows[0].description, "text/html");
+                                        $("#' . $divId . '").text(doc.body.textContent);
                                     }
 
                                 }
@@ -7478,15 +7513,15 @@ if (!class_exists('Video')) {
                         });
                     </script>';
                 } else {
-                    $video['description'] = @$evideo->description;
+                    $video['description'] = $evideo->description;
                 }
 
-                $video['duration'] = @$evideo->duration;
-                $video['creator'] = @$evideo->creator;
+                $video['duration'] = $evideo->duration;
+                $video['creator'] = $evideo->creator;
                 $video['likes'] = '';
                 $video['dislikes'] = '';
                 $video['category'] = "embed";
-                $video['views_count'] = intval(@$evideo->views_count);
+                $video['views_count'] = $evideo->views_count;
             }
             return ['evideo' => $evideo, 'video' => $video];
         }

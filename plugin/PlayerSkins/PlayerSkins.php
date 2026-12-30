@@ -127,13 +127,22 @@ class PlayerSkins extends PluginAbstract
         $obj = AVideoPlugin::getObjectData('PlayerSkins');
         $html = '';
         if (empty($htmlMediaTag)) {
-            $video = Video::getVideoFromFileName($filename, true);
+            if ($filename === false && !empty($_GET['evideo'])) {
+                // An external embed has no local row. Use the same validated fields as the watch page.
+                $external = Video::decodeEvideo();
+                $video = $external['video'];
+                if (empty($video['videoLink'])) {
+                    return '';
+                }
+            } else {
+                $video = Video::getVideoFromFileName($filename, true);
+            }
             if (!PlaybackAccess::isAllowed($video['id'])) {
                 return '';
             }
             $vType = Video::getIncludeType($video);
             $_GET['isMediaPlaySite'] = $video['id'];
-            if (is_object($video['externalOptions'])) {
+            if (is_object($video['externalOptions'] ?? null)) {
                 if (!empty($video['externalOptions']->videoStartSeconds)) {
                     $video['externalOptions']->videoStartSeconds = parseDurationToSeconds($video['externalOptions']->videoStartSeconds);
                 } else {
@@ -144,7 +153,9 @@ class PlayerSkins extends PluginAbstract
                 $video['externalOptions'] = new stdClass();
                 $video['externalOptions']->videoStartSeconds = 0;
             }
-            $images = Video::getImageFromFilename($filename);
+            $images = isset($external)
+                ? (object) ['poster' => htmlspecialchars($external['evideo']->thumbnails, ENT_QUOTES, 'UTF-8')]
+                : Video::getImageFromFilename($filename);
             if ($vType == 'video') {
                 $htmlMediaTag = '<video ' . self::getPlaysinline()
                     . 'preload="none" poster="' . $images->poster . '" controls controlsList="nodownload" crossorigin="anonymous"
@@ -156,6 +167,9 @@ class PlayerSkins extends PluginAbstract
                     $htmlMediaTag .= PHP_EOL . $sources; //var_dump($sources);exit;
                 } else { // video link
                     $url = AVideoPlugin::modifyURL($video['videoLink'], $video['id']);
+                    if (isset($external)) {
+                        $url = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
+                    }
                     //var_dump($video['videoLink'], $url);exit;
                     $htmlMediaTag .= PHP_EOL . "<!-- Video Link {$video['title']} {$video['filename']} -->";
                     $htmlMediaTag .= PHP_EOL . "<source src='{$url}' type='" . mime_content_type_per_filename($video['videoLink']) . "' >";
@@ -194,6 +208,9 @@ class PlayerSkins extends PluginAbstract
                     $url = isValidURL($video['videoLink']) ? parseVideos($video['videoLink']) : '';
                     if ($config->getAutoplay()) {
                         $url = addQueryStringParameter($url, 'autoplay', 1);
+                    }
+                    if (isset($external)) {
+                        $url = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
                     }
                     $htmlMediaTag = "<!-- Embed Link 1 {$video['title']} {$video['filename']} -->";
                     $htmlMediaTag .= '<video ' . self::getPlaysinline() . ' id="mainVideo" style="display: none; height: 0;width: 0;" ></video>';
@@ -592,7 +609,7 @@ class PlayerSkins extends PluginAbstract
         if (isVideoPlayerHasProgressBar() && (isset($_GET['isEmbedded'])) && ($disableYoutubeIntegration == false) && !empty($video['videoLink'])) {
             if ($_GET['isEmbedded'] == "y") {
                 $dataSetup[] = "techOrder:[\"youtube\"]";
-                $dataSetup[] = "sources:[{type: \"video/youtube\", src: \"{$video['videoLink']}\"}]";
+                $dataSetup[] = 'sources:[{type: "video/youtube", src: ' . json_encode($video['videoLink'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . '}]';
                 $dataSetup[] = "youtube:{customVars: {wmode: \"transparent\", origin: \"{$global['webSiteRootURL']}\"}}";
             }
         }

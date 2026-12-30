@@ -1,12 +1,15 @@
 <?php
 global $socialAdded, $global;
 $titleSocial = @$title;
-$liveShareTitle = null;
+$plainShareTitle = null;
 $urlShort = @$url;
 // $video may become a Video object below, which cannot be read as an array afterwards.
 $socialVideosId = 0;
 
-if (empty($video['id']) && !empty(getVideos_id())) {
+if (isset($evideoShareTitle)) {
+    // The external embed already supplied its URL and an HTML-encoded title.
+    $plainShareTitle = htmlspecialchars_decode($evideoShareTitle, ENT_QUOTES);
+} elseif (empty($video['id']) && !empty(getVideos_id())) {
     $video['id'] = getVideos_id();
 }
 if (!empty($video['id'])) {
@@ -25,11 +28,11 @@ if(empty($urlShort)){
     $live = isLive();
     if (!empty($live['key'])) {
         $livet = LiveTransmition::getFromRequest();
-        $liveShareTitle = Live::getTitleTextFromKey($live['key'], $livet['title']);
+        $plainShareTitle = Live::getTitleTextFromKey($live['key'], $livet['title']);
         $url = $urlShort = Live::getLinkToLiveFromUsers_idAndLiveServer($livet['users_id'], $live['live_servers_id'], $live['live_index'], $live['live_schedule']);
     }
-} elseif (empty($socialVideosId) && is_string($titleSocial) && str_contains($titleSocial, '&zwnj;') && class_exists('Live')) {
-    $liveShareTitle = Live::getTitleTextFromHTML($titleSocial);
+} elseif ($plainShareTitle === null && empty($socialVideosId) && is_string($titleSocial) && str_contains($titleSocial, '&zwnj;') && class_exists('Live')) {
+    $plainShareTitle = Live::getTitleTextFromHTML($titleSocial);
 }
 if(empty($urlShort)){
     echo '<!-- could not create social URL -->';
@@ -39,7 +42,7 @@ if (empty($advancedCustom)) {
     $advancedCustom = AVideoPlugin::getObjectData("CustomizeAdvanced");
 }
 
-$titleSocial = $liveShareTitle === null ? str_replace('#', '', getSEOTitle($titleSocial)) : rawurlencode($liveShareTitle);
+$titleSocial = $plainShareTitle === null ? str_replace('#', '', getSEOTitle($titleSocial)) : rawurlencode($plainShareTitle);
 //$originalURL = $urlSocial;
 $urlSocial = urlencode($url);
 //set the $urlSocial and the $titleSocial before include this
@@ -84,13 +87,13 @@ $social_medias = [
     }
     ?>
     <li>
-        <a href="#" class="icoCopy <?php echo getCSSAnimationClassAndStyle('animate__bounceIn', $loaderSequenceName); ?>" title="<?php echo __('Copy to Clipboard'); ?>" data-toggle="tooltip" onclick="copyToClipboard('<?php echo $urlShort; ?>');$(this).closest('.modal').modal('hide');return false;" >
+        <a href="#" class="icoCopy <?php echo getCSSAnimationClassAndStyle('animate__bounceIn', $loaderSequenceName); ?>" title="<?php echo __('Copy to Clipboard'); ?>" data-toggle="tooltip" onclick="copyToClipboard(<?php echo htmlspecialchars(json_encode($urlShort), ENT_QUOTES, 'UTF-8'); ?>);$(this).closest('.modal').modal('hide');return false;" >
             <i class="far fa-copy"></i>
         </a>
     </li>
 </ul>
 <div style="margin-top: 10px;" class="social-copy-container">
     <?php
-    getInputCopyToClipboard(uniqid(), $urlShort, 'class="form-control" readonly="readonly" style="background-color: #EEE; color: #000; border: 1px solid #ddd;"');
+    getInputCopyToClipboard(uniqid(), htmlspecialchars($urlShort, ENT_QUOTES, 'UTF-8'), 'class="form-control" readonly="readonly" style="background-color: #EEE; color: #000; border: 1px solid #ddd;"');
     ?>
 </div>

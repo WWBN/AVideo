@@ -6535,7 +6535,7 @@ function socialModalWasAdded($videos_id)
     return true;
 }
 
-function getSocialModal($videos_id, $url = "", $title = "")
+function getSocialModal($videos_id, $url = "", $title = "", $evideoShareTitle = null)
 {
     global $global;
     if (socialModalWasAdded($videos_id)) {
@@ -6552,6 +6552,7 @@ function getSocialModal($videos_id, $url = "", $title = "")
             'videos_id' => $videos_id,
             'url' => $url,
             'title' => $title,
+            'evideoShareTitle' => $evideoShareTitle,
             'video' => $video,
             'sharingUid' => $sharingUid
         ]

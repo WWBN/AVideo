@@ -473,10 +473,12 @@ function xss_esc_back($text)
 /**
  * HTML output (text or quoted attribute) for a value that can be plain or already encoded by xss_esc(), like a
  * category name: Category::setName() stores it encoded and most readers decode it. It is never encoded twice.
+ * For external text, decode one layer of HTML entities without the legacy substitutions in xss_esc_back().
  */
-function xss_esc_once($text)
+function xss_esc_once($text, $decodeHtmlEntities = false)
 {
-    return htmlspecialchars(xss_esc_back($text), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $plain = $decodeHtmlEntities ? html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8') : xss_esc_back($text);
+    return htmlspecialchars($plain, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
 if (!function_exists('csvFormulaEscape')) {
