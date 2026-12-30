@@ -20,16 +20,99 @@ if (!empty($_GET['type'])) {
 _session_write_close();
 require_once $global['systemRootPath'] . 'objects/video.php';
 
-$total = Video::getTotalVideos(Video::SORT_TYPE_VIEWABLE, false, !isToHidePrivateVideos());
+require_once $global['systemRootPath'] . 'objects/category.php';
+
+$trendingTypes = ['video' => __('Video'), 'audio' => __('Audio')];
+$trendingDays = ['today' => 1, 'week' => 7, 'month' => 30];
+$trendingRanges = ['today' => __('Today'), 'week' => __('This week'), 'month' => __('This month')];
+$trendingCategories = [];
+foreach (Category::getAllCategories(hideNegativeOrder: true, ignorePagination: true) ?: [] as $trendingCategory) {
+    if (isset($trendingCategory['clean_name'], $trendingCategory['name']) && $trendingCategory['clean_name'] !== '') {
+        $trendingCategories[$trendingCategory['clean_name']] = __(xss_esc_back($trendingCategory['name']));
+    }
+}
+
+$trendingChoices = [
+    'type' => [__('Type'), ['' => __('All')] + $trendingTypes],
+    'cat' => [__('Category'), ['' => __('All')] + $trendingCategories],
+    'range' => [__('Time range'), ['' => __('Any time')] + $trendingRanges],
+];
+$trendingFilters = [];
+foreach ($trendingChoices as $filterName => $choice) {
+    $filterValue = $_GET[$filterName] ?? '';
+    if (is_string($filterValue) && $filterValue !== '' && isset($choice[1][$filterValue])) {
+        $trendingFilters[$filterName] = $filterValue;
+    }
+}
+if (isset($trendingFilters['cat'])) {
+    $_GET['catName'] = $_REQUEST['catName'] = $trendingFilters['cat'];
+}
 
 $_REQUEST['rowCount'] = 10;
-$_REQUEST['current'] = getCurrentPage();
-
-//$_POST['sort']['likes'] = "DESC";
+$_REQUEST['current'] = max(1, (int) getCurrentPage());
 $_GET['sort']['trending'] = 1;
+$trendingPageRadius = 5;
 
+$trendingArgs = [Video::SORT_TYPE_VIEWABLE, false, !isToHidePrivateVideos()];
+if (isset($trendingFilters['type'])) {
+    $trendingArgs['type'] = $trendingFilters['type'] === 'audio' ? Video::$videoTypeAudio : Video::$videoTypeVideo;
+}
+$total = Video::getTotalVideos(...$trendingArgs);
+if (!isset($trendingFilters['range'])) {
+    $videos = Video::getAllVideos(...$trendingArgs) ?: [];
+} else {
+    // Keep the normal visibility and trending order when counting recent matches.
+    $days = $trendingDays[$trendingFilters['range']];
+    $res = sqlDAL::readSql('SELECT id FROM videos WHERE created >= DATE_SUB(NOW(), INTERVAL ? DAY)', 'i', [$days]);
+    $recentIds = $res ? array_fill_keys(array_column(sqlDAL::fetchAllAssoc($res) ?: [], 'id'), true) : [];
+    sqlDAL::close($res);
+
+    $trendingPage = $_REQUEST['current'];
+    $trendingPageSize = $_REQUEST['rowCount'];
+    $trendingOffset = ($trendingPage - 1) * $trendingPageSize;
+    // One match on the last displayed page establishes every link in this window.
+    $trendingWindowLimit = ($trendingPage + $trendingPageRadius - 1) * $trendingPageSize + 1;
+    $trendingTotal = $total;
+    $total = 0;
+    $videos = [];
+    $batchSize = 100;
+    $savedGet = $_GET;
+    try {
+        $_GET['rowCount'] = $_REQUEST['rowCount'] = $batchSize;
+        for ($batch = 1; !empty($recentIds) && ($batch - 1) * $batchSize < $trendingTotal; $batch++) {
+            $_GET['current'] = $_GET['page'] = $_REQUEST['current'] = $batch;
+            $rows = Video::getAllVideos(...$trendingArgs) ?: [];
+            if (empty($rows)) {
+                break;
+            }
+            foreach ($rows as $row) {
+                if (!isset($recentIds[$row['id']])) {
+                    continue;
+                }
+                unset($recentIds[$row['id']]);
+                if ($total >= $trendingOffset && count($videos) < $trendingPageSize) {
+                    $videos[] = $row;
+                }
+                $total++;
+                if ($total >= $trendingWindowLimit) {
+                    break 2;
+                }
+            }
+        }
+    } finally {
+        $_GET = $savedGet;
+        $_REQUEST['current'] = $trendingPage;
+        $_REQUEST['rowCount'] = $trendingPageSize;
+    }
+}
 $pages = ceil($total / $_REQUEST['rowCount']);
-$videos = Video::getAllVideos(Video::SORT_TYPE_VIEWABLE, false, !isToHidePrivateVideos());
+$trendingEmpty = !empty($trendingFilters) && empty($videos);
+$trendingURL = $global['webSiteRootURL'] . 'trending';
+$trendingQuery = http_build_query($trendingFilters, '', '&', PHP_QUERY_RFC3986);
+$trendingPageURL = static function ($page) use ($trendingURL, $trendingQuery) {
+    $url = $trendingURL . '?' . ($trendingQuery === '' ? '' : $trendingQuery . '&') . 'current=' . max(1, (int) $page);
+    return htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
+};
 unset($_POST['sort']);
 $metaDescription = __("Trending");
 $_page = new Page(array('Trending'));
@@ -42,13 +125,40 @@ $_page->setExtraScripts(
 $_page->setExtraStyles(
     array(
         'plugin/Gallery/style.css',
+        'view/css/trendingFilters.css',
     )
 );
 ?>
 <div class="container">
     <div class="panel panel-default">
         <div class="panel-body">
-
+            <form id="trendingFilters" class="content-toolbar trending-filters" method="get" action="<?php echo xss_esc($trendingURL); ?>">
+                <?php foreach ($trendingChoices as $filterName => [$filterLabel, $filterOptions]) { ?>
+                    <div class="form-group">
+                        <label for="trending-<?php echo xss_esc($filterName); ?>"><?php echo xss_esc($filterLabel); ?></label>
+                        <select class="form-control" id="trending-<?php echo xss_esc($filterName); ?>" name="<?php echo xss_esc($filterName); ?>">
+                            <?php foreach ($filterOptions as $optionValue => $optionLabel) { ?>
+                                <option value="<?php echo xss_esc((string) $optionValue); ?>"<?php echo ($trendingFilters[$filterName] ?? '') === (string) $optionValue ? ' selected' : ''; ?>><?php echo xss_esc($optionLabel); ?></option>
+                            <?php } ?>
+                        </select>
+                    </div>
+                <?php } ?>
+                <button type="submit" class="btn btn-primary"><?php echo xss_esc(__('Apply')); ?></button>
+                <?php if (!empty($trendingFilters)) { ?>
+                    <a class="btn btn-default" href="<?php echo xss_esc($trendingURL); ?>"><?php echo xss_esc(__('Clear filters')); ?></a>
+                <?php } ?>
+            </form>
+            <?php if ($trendingEmpty) { ?>
+                <div class="trending-empty text-center" role="status">
+                    <?php if ($pages > 0 && $_REQUEST['current'] > $pages) { ?>
+                        <p><?php echo xss_esc(__('No results on this page')); ?></p>
+                        <a class="btn btn-primary" href="<?php echo $trendingPageURL(1); ?>"><?php echo xss_esc(__('First page')); ?></a>
+                    <?php } else { ?>
+                        <p><?php echo xss_esc(__('No results found')); ?></p>
+                    <?php } ?>
+                    <a class="btn btn-default" href="<?php echo xss_esc($trendingURL); ?>"><?php echo xss_esc(__('Clear filters')); ?></a>
+                </div>
+            <?php } else { ?>
             <div class="row results gallery">
                 <?php
                 //var_dump($rows);
@@ -170,10 +280,10 @@ $_page->setExtraStyles(
                                                     echo "disabled";
                                                 }
                                                 ?>">
-                            <a class="page-link" href="<?php echo "{$global['webSiteRootURL']}trending?current=" . ($_REQUEST['current'] - 1); ?>" tabindex="-1"><?php echo __('Previous') ?></a>
+                            <a class="page-link" href="<?php echo $trendingPageURL($_REQUEST['current'] - 1); ?>"<?php echo $_REQUEST['current'] == 1 ? ' tabindex="-1" aria-disabled="true"' : ''; ?>><?php echo __('Previous') ?></a>
                         </li>
                         <?php
-                        $size = 5;
+                        $size = $trendingPageRadius;
                         $i = 1;
                         $end = $pages;
 
@@ -191,7 +301,7 @@ $_page->setExtraStyles(
                                                     if ($_REQUEST['current'] == $i) {
                                                         echo "active";
                                                     }
-                                                    ?>"><a class="page-link" href="<?php echo "{$global['webSiteRootURL']}trending?current={$i}"; ?>"><?php echo $i; ?></a></li>
+                                                    ?>"><a class="page-link" href="<?php echo $trendingPageURL($i); ?>"><?php echo $i; ?></a></li>
                         <?php }
                         ?>
                         <li class="page-item <?php
@@ -199,16 +309,18 @@ $_page->setExtraStyles(
                                                     echo "disabled";
                                                 }
                                                 ?>">
-                            <a class="page-link" href="<?php echo "{$global['webSiteRootURL']}trending?current=" . ($_REQUEST['current'] + 1); ?>"><?php echo __('Next') ?></a>
+                            <a class="page-link" href="<?php echo $trendingPageURL(min($pages, $_REQUEST['current'] + 1)); ?>"<?php echo $_REQUEST['current'] == $pages ? ' tabindex="-1" aria-disabled="true"' : ''; ?>><?php echo __('Next') ?></a>
                         </li>
                     </ul>
                 </nav>
             <?php
             }
+            }
             ?>
         </div>
     </div>
 </div>
+<?php if (!$trendingEmpty && $_REQUEST['current'] < $pages) { ?>
 <!-- status elements -->
 <div class="scroller-status">
     <div class="infinite-scroll-request loader-ellips text-center fa-2x">
@@ -217,30 +329,33 @@ $_page->setExtraStyles(
     <p class="infinite-scroll-last text-center text-muted"><?php echo __('End of content') ?></p>
     <p class="infinite-scroll-error text-center text-muted"><?php echo __('No more pages to load') ?></p>
 </div>
-<?php
-if ($_REQUEST['current'] + 1 <= $pages) {
-?>
     <!-- pagination has path -->
     <p class="pagination hidden">
-        <a class="pagination__next" href="<?php echo $global['webSiteRootURL']; ?>trending?current=<?php echo $_REQUEST['current'] + 1; ?>"><?php echo __('Next page') ?></a>
+        <a class="pagination__next" href="<?php echo $trendingPageURL($_REQUEST['current'] + 1); ?>"><?php echo __('Next page') ?></a>
     </p>
 <?php
 }
 ?>
 <script>
     $(document).ready(function() {
-        $container = $('.results').infiniteScroll({
+        $('#trendingFilters').on('change', 'select', function() {
+            this.form.requestSubmit();
+        });
+        if (typeof mouseEffect === 'function') mouseEffect();
+        if (typeof lazyImage === 'function') lazyImage();
+        if (!document.querySelector('.pagination__next') || typeof $.fn.infiniteScroll !== 'function') {
+            return;
+        }
+        var $container = $('.results').infiniteScroll({
             path: '.pagination__next',
             append: '.searchResult',
             status: '.scroller-status',
             hideNav: '.pagination',
         });
         $container.on('append.infiniteScroll', function(event, response, path, items) {
-            mouseEffect();
-            lazyImage();
+            if (typeof mouseEffect === 'function') mouseEffect();
+            if (typeof lazyImage === 'function') lazyImage();
         });
-        mouseEffect();
-        lazyImage();
     });
 </script>
 <?php

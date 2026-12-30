@@ -1,0 +1,66 @@
+.trending-filters {
+    align-items: flex-end;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.trending-filters .form-group {
+    flex: 1 1 10em;
+    min-width: 0;
+    margin: 0;
+}
+
+.trending-filters .form-control {
+    width: 100%;
+    min-height: 36px;
+}
+
+.trending-filters .form-control:focus-visible,
+.trending-empty .btn:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.trending-empty {
+    padding: 24px 12px;
+    overflow-wrap: anywhere;
+}
+
+.trending-empty .btn {
+    max-width: 100%;
+    white-space: normal;
+}
+
+@media (max-width: 767px) {
+    .trending-filters .form-group,
+    .trending-filters > .btn {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+
+    .trending-filters .form-control,
+    .trending-filters.content-toolbar > .btn:not(.btn-xs, .btn-sm, .btn-lg),
+    .trending-empty .btn {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    .trending-filters .btn,
+    .trending-empty .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .trending-filters .form-control,
+    .trending-filters .btn,
+    .trending-empty .btn {
+        transition: none;
+    }
+    .scroller-status .fa-spin,
+    .trending-filters ~ .results .searchResult {
+        animation: none !important;
+    }
+}
