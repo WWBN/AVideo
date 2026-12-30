@@ -110,6 +110,19 @@
         flex-wrap: nowrap;
         overflow-x: auto;
         scrollbar-width: none;
+        padding-right: 24px;
+        -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%);
+        mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%);
+    }
+    .videoDetailsActionButtons:has(:focus-visible) {
+        -webkit-mask-image: none;
+        mask-image: none;
+    }
+    @supports not selector(:has(:focus-visible)) {
+        .videoDetailsActionButtons:focus-within {
+            -webkit-mask-image: none;
+            mask-image: none;
+        }
     }
     .videoDetailsActionButtons::-webkit-scrollbar { display: none; }
     .videoDetailsActionButtons > .btn { padding: 8px 12px; flex-shrink: 0; }
