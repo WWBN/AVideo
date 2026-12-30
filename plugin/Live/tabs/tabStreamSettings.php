@@ -34,6 +34,14 @@ $keyForStreamSettingTab = $key;
 //var_dump(getLiveKey(), $islive, $key, User::getId());exit;
 ?>
 <style>
+    #server,
+    #streamkey,
+    #serverAndStreamkey {
+        font-family: monospace;
+        font-size: 0.95em;
+        text-overflow: ellipsis;
+    }
+
     #streamkey {
         border-top-left-radius: 0;
         border-bottom-left-radius: 0;
