@@ -1869,14 +1869,14 @@ Click <a href=\"{link}\">here</a> to join our live.";
             $url = "{$url}/ls/{$live_schedule_id}";
         }
 
+        $live_index = LiveStreamTitle::normalizeIndex($live_index ?? $_REQUEST['live_index'] ?? '');
         if (!empty($live_index)) {
             $url .= '/' . urlencode($live_index);
-        } elseif (!isset($live_index) && !empty($_REQUEST['live_index'])) {
-            $url .= '/' . urlencode($_REQUEST['live_index']);
         }
 
-        if (!empty($_REQUEST['playlists_id_live'])) {
-            $url = addQueryStringParameter($url, 'playlists_id_live', $_REQUEST['playlists_id_live']);
+        $playlists_id_live = getLivePlaylistId();
+        if (!empty($playlists_id_live)) {
+            $url = addQueryStringParameter($url, 'playlists_id_live', $playlists_id_live);
         }
 
         //var_dump($url, $channelName, $live_servers_id, $live_index, $live_schedule_id);
@@ -3691,17 +3691,16 @@ Click <a href=\"{link}\">here</a> to join our live.";
     public static function getLiveKeyFromRequest($key, $live_index = '', $playlists_id_live = '')
     {
         if (strpos($key, '-') === false) {
+            $live_index = LiveStreamTitle::normalizeIndex($live_index ?: ($_REQUEST['live_index'] ?? ''));
             if (!empty($live_index)) {
-                $key .= '-' . preg_replace('/[^0-9a-z-]/i', '', $live_index);
-            } elseif (!empty($_REQUEST['live_index'])) {
-                $key .= '-' . preg_replace('/[^0-9a-z-]/i', '', $_REQUEST['live_index']);
+                // A playlist suffix already on the key must stay after the index.
+                $key = preg_replace('/(_[0-9]+)?$/D', '-' . $live_index . '$1', $key, 1);
             }
         }
         if (strpos($key, '_') === false) {
-            if (!empty($playlists_id_live)) {
-                $key .= '_' . preg_replace('/[^0-9]/', '', $playlists_id_live);
-            } elseif (!empty($_REQUEST['playlists_id_live'])) {
-                $key .= '_' . preg_replace('/[^0-9]/', '', $_REQUEST['playlists_id_live']);
+            $playlists_id_live = $playlists_id_live ?: getLivePlaylistId();
+            if (is_scalar($playlists_id_live) && intval($playlists_id_live) > 0) {
+                $key .= '_' . intval($playlists_id_live);
             }
         }
         return $key;
@@ -4990,7 +4989,9 @@ Click <a href=\"{link}\">here</a> to join our live.";
             if (is_numeric($live_index)) {
                 return self::getValidNotOnlineLiveIndex($key, ++$live_index);
             } else {
-                return self::getValidNotOnlineLiveIndex($key, $live_index . 'New');
+                // Check the name the panel will actually use. At the length limit, try a free numeric index.
+                $nextIndex = LiveStreamTitle::normalizeIndex($live_index . 'New');
+                return self::getValidNotOnlineLiveIndex($key, $nextIndex === $live_index ? 1 : $nextIndex);
             }
         }
     }
@@ -5627,7 +5628,7 @@ class LiveStreamObject
     {
         $this->key = $key;
         $this->live_servers_id = intval($live_servers_id);
-        $this->live_index = $live_index;
+        $this->live_index = LiveStreamTitle::normalizeIndex($live_index);
         $this->playlists_id_live = intval($playlists_id_live);
         $this->live_schedule = intval($live_schedule);
         $parts = Live::getLiveParametersFromKey($this->key);
@@ -5647,15 +5648,12 @@ class LiveStreamObject
             // check if the index is on the key already
             if (!empty($parts['playlists_id_live'])) {
                 $this->playlists_id_live = $parts['playlists_id_live'];
-            } elseif (!empty($_REQUEST['playlists_id_live'])) {
-                $this->playlists_id_live = $_REQUEST['playlists_id_live'];
+            } else {
+                $this->playlists_id_live = getLivePlaylistId();
             }
         }
         $this->key = $parts['cleanKey'];
-        if (!isset($this->live_index)) {
-            $this->live_index = '';
-        }
-        $this->live_index = preg_replace('/[^0-9a-z-]/i', '', $this->live_index);
+        $this->live_index = LiveStreamTitle::normalizeIndex($this->live_index);
     }
     /**
      * @return string
@@ -5667,11 +5665,12 @@ class LiveStreamObject
 
     public function getKeyWithIndex($forceIndexIfEnabled = false, $allowOnlineIndex = false)
     {
-        if (!empty($forceIndexIfEnabled)) {
-            if (is_string($forceIndexIfEnabled) || is_int($forceIndexIfEnabled)) {
-                $this->live_index = $forceIndexIfEnabled;
-            } else {
-                $this->live_index = $this->getIndex($allowOnlineIndex);
+        if ($forceIndexIfEnabled === true) {
+            $this->live_index = LiveStreamTitle::normalizeIndex($this->getIndex($allowOnlineIndex));
+        } elseif (!empty($forceIndexIfEnabled)) {
+            $index = LiveStreamTitle::normalizeIndex($forceIndexIfEnabled);
+            if (!empty($index)) {
+                $this->live_index = $index;
             }
         }
         return Live::getLiveKeyFromRequest($this->key, $this->live_index, $this->playlists_id_live);

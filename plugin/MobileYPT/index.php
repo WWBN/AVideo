@@ -45,7 +45,8 @@ if (User::isLogged()) {
             $bodyClass = 'isLiveOnline';
         }
     }
-    if (isLive()) {
+    $mobileLive = isLive();
+    if (!empty($mobileLive)) {
         //var_dump($livet, $getLiveKey, isLive());exit;
         if (AVideoPlugin::isEnabledByName('Chat2')) {
 
@@ -60,11 +61,11 @@ if (User::isLogged()) {
             $chat->set_doNotAllowUsersSendMessagesToEachOther(1);
             $chat->set_hideBubbleButtons(1);
             $iframeURL = $chat->getURL(true);
-            $iframeClass = "yptchat2IframeClass_{$key}-{$live_index}_{$live_servers_id}";
+            $iframeClass = "yptchat2IframeClass_{$mobileLive['key']}_{$mobileLive['live_servers_id']}";
 
             $html = '<iframe 
         id="yptchat2Iframe"
-        class="' . $iframeClass . '"
+        class="' . htmlspecialchars($iframeClass, ENT_QUOTES, 'UTF-8') . '"
         src="' . $iframeURL . '" 
         frameborder="0" scrolling="no" title="chat widget" 
         allowtransparency="true" 

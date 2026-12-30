@@ -25,14 +25,16 @@ class LivePlaybackTokenPublishTest extends TestCase
             mkdir(self::$root . $dir, 0777, true);
         }
         $live = 'plugin/Live/Live.php';
-        $functions = extractProductionMethods('objects/functions.php', ['encrypt_decrypt', 'encryptString', 'decryptString', 'object_to_array'])
+        $functions = extractProductionMethods('objects/functions.php', ['encrypt_decrypt', 'encryptString', 'decryptString', 'object_to_array', 'getLivePlaylistId'])
             . extractProductionMethods('objects/functionsPHP.php', ['_json_decode']);
         $liveMethods = extractProductionMethods($live, ['getLiveParametersFromKey', 'cleanUpKey', 'isAdaptiveTransmition', 'isPlayListTransmition',
             'isSubTransmition', 'getLiveKeyFromRequest', 'getServerURL', 'getPlaybackToken', 'getKeyFromPlaybackPayload']);
         // __construct belongs to LiveStreamObject only
         $streamMethods = extractProductionMethods($live, ['__construct', 'getKeyWithIndex', 'getM3U8']);
         $files = [
-            'videos/configuration.php' => "<?php\nnamespace Fixture;\nuse stdClass;\n" . self::stubs() . $functions
+            'videos/configuration.php' => "<?php\nnamespace Fixture;\nuse stdClass;\nuse LiveStreamTitle;\n"
+                . 'require_once ' . var_export(dirname(__DIR__, 2) . '/plugin/Live/Objects/LiveStreamTitle.php', true) . ";\n"
+                . self::stubs() . $functions
                 . "class Live extends LiveStub {\n{$liveMethods}}\nclass LiveStreamObject {\n"
                 . "private \$key, \$live_servers_id, \$live_index, \$playlists_id_live, \$live_schedule;\n{$streamMethods}}\n",
             'plugin/Live/Objects/LiveTransmition.php' => '<?php',

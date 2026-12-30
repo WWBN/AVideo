@@ -87,7 +87,8 @@ if (User::isAdmin()) {
 <script>
     var webSocketSelfURI = '<?php echo getSelfURI(); ?>';
     var webSocketVideos_id = '<?php echo getVideos_id(); ?>';
-    var webSocketLiveKey = '<?php echo json_encode(isLive()); ?>';
+    // Keep JSON escapes intact when JavaScript reads the string before sending it back to PHP.
+    var webSocketLiveKey = '<?php echo str_replace('\\', '\\\\', json_encode(isLive(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)); ?>';
     var webSocketServerVersion = '<?php echo YPTSocket::getServerVersion(); ?>';
     var schedulerIsActive = <?php echo class_exists('Scheduler') && Scheduler::isActive() ? 1 : 0; ?>;
     var webSocketToken = '';

@@ -69,9 +69,10 @@ $img = "{$global['webSiteRootURL']}plugin/Live/getImage.php?u={$_GET['u']}&forma
 $imgw = 640;
 $imgh = 360;
 
-if (!empty($_REQUEST['playlists_id_live'])) {
-    $liveTitle = PlayLists::getNameOrSerieTitle($_REQUEST['playlists_id_live']);
-    $liveDescription = PlayLists::getDescriptionIfIsSerie($_REQUEST['playlists_id_live']);
+$playlists_id_live = getLivePlaylistId();
+if (!empty($playlists_id_live)) {
+    $liveTitle = PlayLists::getNameOrSerieTitle($playlists_id_live);
+    $liveDescription = PlayLists::getDescriptionIfIsSerie($playlists_id_live);
     //$liveImg = PlayLists::getImage($_REQUEST['playlists_id_live']);
 }
 

@@ -27,7 +27,7 @@ if (!empty($_GET['u'])) {
     $livet = LiveTransmition::getFromRequest();
     //var_dump($livet);exit;
     $live_servers_id = Live::getLiveServersIdRequest();
-    $live_index = @$_REQUEST['live_index'];
+    $live_index = LiveStreamTitle::normalizeIndex($_REQUEST['live_index'] ?? '');
     //var_dump($live_servers_id);exit;
     //var_dump($livet['key'],$live_index, $_GET['live_index']);exit;
     $info = Live::getInfo($livet['key'], $live_servers_id, $live_index, '', false);
@@ -198,7 +198,7 @@ include $global['systemRootPath'] . 'view/bootstrap/fileinput.php';
                 }
                 $_REQUEST['live_servers_id'] = Live::getLiveServersIdRequest();
                 $getLiveKey['live_servers_id'] = $_REQUEST['live_servers_id'];
-                $getLiveKey['live_index'] = @$_REQUEST['live_index'];
+                $getLiveKey['live_index'] = LiveStreamTitle::normalizeIndex(@$_REQUEST['live_index']);
                 $poster = Live::getRegularPosterImage(User::getId(), $_REQUEST['live_servers_id'], 0, 0);
 
                 $liveStreamObject = new LiveStreamObject($trasnmition['key'], $trasnmition['live_servers_id']);

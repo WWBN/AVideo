@@ -3,6 +3,7 @@
 namespace Tests\Unit\LiveConfiguredServer;
 
 require_once dirname(__DIR__) . '/fixtures/social-login-user.php';
+require_once dirname(__DIR__, 2) . '/plugin/Live/Objects/LiveStreamTitle.php';
 
 use PHPUnit\Framework\TestCase;
 use function Tests\Security\SocialLoginFixtures\extractProductionMethods;
@@ -77,7 +78,7 @@ class LiveConfiguredServerTest extends TestCase
                 public static function getCurrentLiveServersId() { return 1; }
                 public static function getStandAloneToken() { return "fixture"; }
             }');
-            eval('namespace ' . __NAMESPACE__ . '; class Stream {
+            eval('namespace ' . __NAMESPACE__ . '; use LiveStreamTitle; ' . extractProductionMethods('objects/functions.php', ['getLivePlaylistId']) . ' class Stream {
                 private $key, $live_servers_id, $live_index, $playlists_id_live, $live_schedule;
                 public function getKeyWithIndex(...$args) { return "stream"; }
             ' . extractProductionMethods($file, ['__construct', 'getM3U8', 'getLive_servers_id']) . '}');

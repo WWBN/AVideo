@@ -52,7 +52,9 @@ function cacheExpirationTime() { return 0; }
 function getRealIpAddr() { return '203.0.113.7'; }
 function getVideos_id() { return 0; }
 
-eval('namespace ' . __NAMESPACE__ . '; use stdClass; ' . productionCode()
+require_once dirname(__DIR__, 2) . '/plugin/Live/Objects/LiveStreamTitle.php';
+eval('namespace ' . __NAMESPACE__ . '; use stdClass; use LiveStreamTitle; ' . productionCode()
+    . productionFunction('objects/functions.php', 'getLivePlaylistId')
     . productionFunction('objects/functions.php', 'isGlobalTokenValid')
     . productionFunction('objects/functionsSecurity.php', 'forbidIfInvalidToken')
     . productionFunction('objects/functionsPHP.php', 'is_utf8')

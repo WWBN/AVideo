@@ -22,6 +22,7 @@ class Fixture
     public static $hideUserGroups = false;
     public static $liveLink = false;
     public static $liveServersId = 0;
+    public static $onlineKeys = [];
     /** key => LiveTransmition::keyExists() row */
     public static $keys = [];
     /** live_transmitions_id => users_groups ids */
@@ -40,10 +41,13 @@ class Fixture
     public static $pageCacheWrites = 0;
 }
 class CachedLivePageRead extends \RuntimeException {}
+eval('namespace ' . __NAMESPACE__ . ';
 class LiveStreamTitle
 {
+    const MAX_INDEX_LENGTH = 100;
     public static function getCustomTitleHTMLFromKey($users_id, $key) { return ""; }
-}
+    public static ' . productionMethod('plugin/Live/Objects/LiveStreamTitle.php', 'normalizeIndex') . '
+}');
 class ObjectYPT
 {
     public static function getCache(...$arguments) { throw new CachedLivePageRead('A previously cached live page would be served'); }
@@ -91,12 +95,23 @@ class sqlDAL
 }
 class AVideoPlugin
 {
+    public static function isEnabled($name) { return self::isEnabledByName($name); }
     public static function isEnabledByName($name) { return in_array($name, Fixture::$enabledPlugins, true); }
     public static function getDataObject($name) { return (object) ['hideUserGroups' => Fixture::$hideUserGroups]; }
     public static function getObjectData($name) { return (object) ['doNotShowOnlineOfflineLabel' => false]; }
     public static function getDataObjectIfEnabled($name) { return (object) []; }
     public static function onUserSocketConnect() { return ''; }
     public static function onUserSocketDisconnect() { return ''; }
+}
+class LiveTransmitionHistory
+{
+    public static function isLive(...$arguments) { return true; }
+    public static function getLatestFromUser($id) { return ['id' => 5]; }
+}
+class ChatIframeOptions
+{
+    public function __call($name, $arguments) {}
+    public function getURL($embed) { return 'https://site.example.test/chat'; }
 }
 class ReflectionClass
 {
@@ -145,9 +160,35 @@ function productionIsLive()
 eval('namespace ' . __NAMESPACE__ . '; ' . productionMethod('objects/functions.php', 'getLiveUsersLabel')
     . productionIsLive()
     . productionMethod('objects/functions.php', 'getLiveKey')
+    . productionMethod('objects/functions.php', 'getLivePlaylistId')
     . productionMethod('objects/functions.php', 'setLiveKey')
     // the test loads objects/functionsOpenGraph.php into this namespace itself
     . preg_replace('/^\s*include_once[^\r\n]+;\s*$/m', '', productionMethod('objects/functions.php', 'ogSite')));
+function getPlaylists_id() { return 0; }
+eval('namespace ' . __NAMESPACE__ . ';
+' . productionMethod('objects/functions.php', 'addQueryStringParameter') . '
+' . productionMethod('objects/functions.php', 'fixURLQuery') . '
+class RequestedStream {
+    private $key, $live_servers_id, $live_index, $playlists_id_live, $live_schedule;
+    public ' . productionMethod('plugin/Live/Live.php', '__construct') . '
+    public ' . productionMethod('plugin/Live/Live.php', 'getLive_index') . '
+    public ' . productionMethod('plugin/Live/Live.php', 'getPlaylists_id_live') . '
+    public ' . productionMethod('plugin/Live/Live.php', 'getKeyWithIndex') . '
+}');
+eval('namespace ' . __NAMESPACE__ . ';
+class PlayLists {
+    public function getDataObject() { return (object) []; }
+    public static function showTVFeatures() { return true; }
+    public static function isPlaylistLive($id) { return $id === 9; }
+    public static function canManagePlaylist($id) { return $id != 7; }
+    public static function canPlayProgramsLive() { return true; }
+    public static function getNameOrSerieTitle($id) { return "playlist " . intval($id); }
+    public static function getDescriptionIfIsSerie($id) { return "about " . intval($id); }
+    public static function getLiveEPGLink($id) { return "epg-" . $id; }
+    public static function getOnlyVideosAndAudioIDFromPlaylistLight($id) { return [1]; }
+    public static ' . productionMethod('plugin/PlayLists/PlayLists.php', 'getLiveLink') . '
+    public ' . productionMethod('plugin/PlayLists/PlayLists.php', 'getFooterCode') . '
+}');
 class Video
 {
     public static $videoTypeAudio = 'audio';
@@ -209,6 +250,7 @@ class LiveTransmition {
     public static ' . productionMethod('plugin/Live/Objects/LiveTransmition.php', 'getFromRequest') . '
     public static ' . productionMethod('plugin/Live/Objects/LiveTransmition.php', 'keyExists') . '
     public static ' . productionMethod('plugin/Live/Objects/LiveTransmition.php', 'getFromKey') . '
+    public static ' . productionMethod('plugin/Live/Objects/LiveTransmition.php', 'keyNameFix') . '
     ' . productionMethod('plugin/Live/Objects/LiveTransmition.php', 'userCanSeeTransmition') . '
 }
 class Live_schedule {
@@ -225,6 +267,8 @@ class Live_schedule {
     ' . productionMethod('plugin/Live/Objects/Live_schedule.php', 'userCanSeeTransmition') . '
 }
 class Live {
+    public static function iskeyOnline($key) { return in_array($key, Fixture::$onlineKeys, true); }
+    public static ' . productionMethod('plugin/Live/Live.php', 'getValidNotOnlineLiveIndex') . '
     public function getDataObject() { return (object) ["playLiveInFullScreen" => false]; }
     public static function prerollPosterExists(...$arguments) { return false; }
     public static function postrollPosterExists(...$arguments) { return false; }
@@ -236,6 +280,7 @@ class Live {
     public static function isLiveAndIsReadyFromKey(...$arguments) { return false; }
     public static ' . productionMethod('plugin/Live/Live.php', 'getLiveParametersFromKey') . '
     public static ' . productionMethod('plugin/Live/Live.php', 'getLiveKeyFromRequest') . '
+    public static ' . productionMethod('plugin/Live/Live.php', 'getLinkToLiveFromChannelNameAndLiveServer') . '
     public static ' . productionMethod('plugin/Live/Live.php', 'cleanUpKey') . '
     public static ' . productionMethod('plugin/Live/Live.php', 'isAdaptiveTransmition') . '
     public static ' . productionMethod('plugin/Live/Live.php', 'isPlayListTransmition') . '
@@ -308,6 +353,7 @@ class LiveOpenGraphSourceTest extends TestCase
         Fixture::$hideUserGroups = false;
         Fixture::$liveLink = false;
         Fixture::$liveServersId = 0;
+        Fixture::$onlineKeys = [];
         Fixture::$keys = [
             'groupkey' => ['id' => 10, 'users_id' => self::OWNER, 'title' => 'Group live', 'description' => 'Group live text', 'live_schedule_id' => 0],
             'openkey' => ['id' => 11, 'users_id' => 4, 'title' => 'Open live', 'description' => 'Open live text', 'live_schedule_id' => 0],
@@ -596,6 +642,268 @@ class LiveOpenGraphSourceTest extends TestCase
         $this->assertSame($live, isLive());
         $this->assertPageKeepsTheKey(self::renderPage(), $live);
         $this->assertSame(0, Fixture::$groupChecks);
+    }
+
+    /** the string value the browser gives webSocketLiveKey, which script.js sends back to getEncryptedInfo() */
+    private function webSocketLiveKey($html)
+    {
+        // one single-quoted literal on its own line, closed only by the quote before the semicolon
+        $this->assertSame(1, preg_match('/^\s*var webSocketLiveKey = \'((?:[^\'\\\\<>&\r\n]|\\\\.)*)\';\r?$/m', $html, $matches), 'webSocketLiveKey is not one closed string');
+        $value = preg_replace_callback('/\\\\(?:u([0-9a-fA-F]{4})|(.))/', function ($escape) {
+            return empty($escape[2]) ? json_decode('"\\u' . $escape[1] . '"') : $escape[2];
+        }, $matches[1]);
+        return json_decode($value, true);
+    }
+
+    /**
+     * GHSA-g6q5-2wp5-x2rr: live_index comes from the request and isLive() is printed inside a JavaScript string.
+     */
+    public function testRequestedLiveIndexKeepsOnlyIndexCharactersInThePage()
+    {
+        foreach (["2'\"<b>&\\", "'studio2'", 'studio 2'] as $live_index) {
+            // selected by the request, and set by the page itself (MobileManager/MobileYPT ?key=)
+            foreach ([['live_transmitions_id' => 11], []] as $request) {
+                $this->request($request + ['live_index' => $live_index]);
+                $this->livePage('openkey');
+                $live = isLive();
+                $this->assertSame(preg_replace('/[^0-9a-z-]/i', '', $live_index), $live['live_index']);
+                $this->assertSame('openkey-' . $live['live_index'], $live['key']);
+                $html = self::renderPage();
+                $this->assertStringNotContainsString($live_index, $html);
+                $this->assertSame($live, $this->webSocketLiveKey($html));
+            }
+        }
+        $this->request(['live_index' => ['2']]);
+        $this->assertSame('1', setLiveKey('openkey-1', 0, $_REQUEST['live_index'])['live_index']);
+    }
+
+    /** The footer stays inside its string even when something else fills the live key array. */
+    public function testFooterEncodesTheLiveKeyForItsJavaScriptString()
+    {
+        $this->livePage('openkey');
+        $GLOBALS['getLiveKey']['live_index'] = "a'b<c>&d";
+        $this->assertSame(isLive(), $this->webSocketLiveKey(self::renderPage()));
+        $GLOBALS['getLiveKey']['live_index'] = "studio \"B\" \\ east";
+        $this->assertSame(isLive(), $this->webSocketLiveKey(self::renderPage()));
+    }
+
+    public function testPageAndEmbedUseTheSameNormalizedStreamName()
+    {
+        foreach ([
+            ['false', '0', ''],
+            ['   ', 'none', ''],
+            [str_repeat('a', 101), '0012', '-' . str_repeat('a', 100) . '_12'],
+            ['studio-b', '12 extra 3', '-studio-b_12'],
+            [['2'], ['12'], ''],
+            [2, 12, '-2_12'],
+        ] as [$index, $playlist, $suffix]) {
+            $this->request(['live_index' => $index, 'playlists_id_live' => $playlist]);
+            $live = setLiveKey('openkey', 0, $index);
+            $this->assertSame('openkey' . $suffix, $live['key']);
+            $this->assertSame($live['key'], LiveTransmition::keyNameFix('openkey'));
+            $this->assertSame($live['key'], Live::getLiveKeyFromRequest('openkey'));
+            $this->assertSame(LiveStreamTitle::normalizeIndex($index), $live['live_index']);
+        }
+        $this->request(['live_index' => 'other', 'playlists_id_live' => '12']);
+        foreach (['studio-b', 'RB-12-abc', 'ps-9'] as $index) {
+            $key = 'openkey-' . $index . '_4';
+            $this->assertSame($key, LiveTransmition::keyNameFix($key));
+            $this->assertSame($key, setLiveKey($key, 0)['key']);
+            $this->assertSame($index, setLiveKey($key, 0)['live_index']);
+        }
+    }
+
+    /** MobileYPT/MobileManager ?key=<key>-1&live_index=false: the page must not point to another stream of the user. */
+    public function testIndexWithoutValidCharactersKeepsTheIndexOfTheKey()
+    {
+        foreach (['false', '!!', ' ', ['2'], null, false] as $index) {
+            $this->request(['live_index' => $index]);
+            foreach (['openkey-1', 'openkey-studio-b_4'] as $key) {
+                $live = setLiveKey($key, 0, $index);
+                $this->assertSame($key, $live['key']);
+                $this->assertSame(Live::getLiveParametersFromKey($key)['live_index'], $live['live_index']);
+                $this->assertSame($key, (new RequestedStream($key, 0, $index))->getKeyWithIndex());
+            }
+            // without an index in the key there is still none
+            $this->assertSame('', setLiveKey('openkey', 0, $index)['live_index']);
+            $this->assertSame('openkey', (new RequestedStream('openkey', 0, $index))->getKeyWithIndex());
+        }
+    }
+
+    public function testPlaylistSuffixStaysLastWhenAddingAnIndex()
+    {
+        $this->request(['live_index' => 'studio-b', 'playlists_id_live' => 9]);
+        $expected = 'openkey-studio-b_4';
+        $this->assertSame($expected, (new RequestedStream('openkey_4'))->getKeyWithIndex());
+        $this->assertSame($expected, setLiveKey('openkey_4', 0)['key']);
+        $this->assertSame($expected, LiveTransmition::keyNameFix('openkey_4'));
+        $this->assertSame($expected, LiveTransmition::keyNameFix($expected));
+    }
+
+    public function testMobileIndexDescribesTheSelectedKey()
+    {
+        $this->request(['live_index' => '2']);
+        $live = setLiveKey('openkey-studio-b_4', 0, $_REQUEST['live_index']);
+        $this->assertSame('openkey-studio-b_4', $live['key']);
+        $this->assertSame('studio-b', $live['live_index']);
+    }
+
+    public function testForcedIndexKeepsTheStreamObjectConsistent()
+    {
+        // The recording controls pass the same index to the constructor and then to getKeyWithIndex().
+        foreach (['false', '!!', ['2'], 'studio b', 2] as $index) {
+            $this->request(['live_index' => $index]);
+            $stream = new RequestedStream('openkey-1_4', 0, $index);
+            $expected = LiveStreamTitle::normalizeIndex($index) ?: '1';
+            $this->assertSame("openkey-{$expected}_4", $stream->getKeyWithIndex($index, true));
+            $this->assertSame($expected, $stream->getLive_index());
+        }
+    }
+
+    public function testSuggestedStreamKeyIsStillAvailableAfterIndexNormalization()
+    {
+        $index = str_repeat('a', LiveStreamTitle::MAX_INDEX_LENGTH);
+        Fixture::$onlineKeys = ['openkey-' . $index, 'openkey-1', 'openkey-studio-b'];
+        $next = Live::getValidNotOnlineLiveIndex('openkey', $index);
+        $stream = new RequestedStream('openkey');
+        $key = $stream->getKeyWithIndex($next);
+        $this->assertNotContains($key, Fixture::$onlineKeys);
+        $this->assertSame('openkey-' . $next, $key);
+        $this->assertSame('studio-bNew', Live::getValidNotOnlineLiveIndex('openkey', 'studio-b'));
+    }
+
+    public function testPreviewUsesThePlayerKeyForTheImageCacheAndSource()
+    {
+        $source = file_get_contents($GLOBALS['global']['systemRootPath'] . 'plugin/Live/getImage.php');
+        $this->assertSame(1, preg_match('/^\$f = md5\(.*?;/ms', $source, $hash));
+        $this->request(['live_index' => ['2'], 'playlists_id_live' => ['12']]);
+        eval('namespace ' . __NAMESPACE__ . '; ' . $hash[0]);
+        $this->assertSame(md5('___'), $f);
+        $this->assertSame(1, preg_match('/^\$uuid = .*?^\$name = "getLiveImage_.*?;/ms', $source, $block));
+        $livet = ['key' => 'openkey'];
+        foreach ([['studio_b', '0012'], ['studio-b', '13'], ['false', 4], [['2'], ['12']]] as [$index, $playlist]) {
+            $this->request(['format' => 'jpg', 'live_index' => $index, 'playlists_id_live' => $playlist]);
+            eval('namespace ' . __NAMESPACE__ . '; ' . $block[0]);
+            $expected = setLiveKey($livet['key'], 0, $index)['key'];
+            $this->assertSame($expected, $uuid);
+            $this->assertSame("getLiveImage_{$expected}_jpg", $name);
+        }
+    }
+
+    public function testMobileChatClassMatchesTheSocketStreamName()
+    {
+        $source = file_get_contents($GLOBALS['global']['systemRootPath'] . 'plugin/MobileYPT/index.php');
+        $this->assertSame(1, preg_match('/^    if \(!empty\(\$key\)\).*?^        }(?=\s*if \(AVideoPlugin::isEnabledByName\(\'LiveUsers\'\))/ms', $source, $block));
+        Fixture::$enabledPlugins = ['Chat2'];
+        $users_id = self::OWNER;
+        $live_servers_id = 3;
+        foreach ([['openkey-studio-b_4', 'studio-b'], ['openkey-2', 'false'], ['openkey', ''], ['openkey', 'abc-1']] as [$key, $live_index]) {
+            $this->request(['live_index' => $live_index], $live_servers_id);
+            $GLOBALS['isLive'] = 1;
+            eval('namespace ' . __NAMESPACE__ . '; ' . $block[0] . '}');
+            $this->assertStringContainsString('class="yptchat2IframeClass_' . getLiveKey()['key'] . '_3"', $html);
+        }
+    }
+
+    /** The title block of the live page and the EPG button read the same playlist id that the stream name uses. */
+    public function testLivePageAndEpgButtonUseTheSameNumericPlaylist()
+    {
+        $root = $GLOBALS['global']['systemRootPath'];
+        $page = str_replace("\r\n", "\n", file_get_contents($root . 'plugin/Live/view/modeYoutubeLive.php'));
+        $this->assertSame(1, preg_match('/^(?:\$playlists_id_live = [^\n]+\n)?if \(!empty\([^\n]*playlists_id_live[^\n]*\n.*?^}/ms', $page, $block));
+        $button = str_replace("\r\n", "\n", file_get_contents($root . 'plugin/PlayLists/actionButtonLive.php'));
+        foreach ([['12', 12], ['0012', 12], ['12 extra', 12], ['none', 0], ['-3', 0], [['12'], 0], [null, 0]] as [$requested, $id]) {
+            $this->request(['playlists_id_live' => $requested]);
+            $liveTitle = $liveDescription = 'channel';
+            eval('namespace ' . __NAMESPACE__ . '; ' . $block[0]);
+            $this->assertSame($id ? 'playlist 12' : 'channel', $liveTitle);
+            $this->assertSame($id ? 'about 12' : 'channel', $liveDescription);
+            $html = self::capture(function () use ($button) { eval('namespace ' . __NAMESPACE__ . '; ?>' . $button); });
+            $this->assertSame($id ? 1 : 0, substr_count($html, "url: 'epg-12'"));
+            $this->assertSame($id !== 0, $html !== '');
+        }
+    }
+
+    public function testStreamObjectAndShareLinkUseNormalizedRequestDefaults()
+    {
+        $this->request(['live_index' => 'studio b', 'playlists_id_live' => '0012']);
+        $stream = new RequestedStream('openkey');
+        $this->assertSame(12, $stream->getPlaylists_id_live());
+        $this->assertSame('openkey-studiob_12', $stream->getKeyWithIndex());
+        $url = 'https://site.example.test/live/0/owner';
+        $this->assertSame($url . '/studiob?playlists_id_live=12', Live::getLinkToLiveFromChannelNameAndLiveServer('owner', 0));
+        $this->assertSame($url . '?playlists_id_live=12', Live::getLinkToLiveFromChannelNameAndLiveServer('owner', 0, ''));
+        $this->request(['live_index' => ['x'], 'playlists_id_live' => ['12']]);
+        $stream = new RequestedStream('openkey');
+        $this->assertSame('', $stream->getLive_index());
+        $this->assertSame(0, $stream->getPlaylists_id_live());
+        $this->assertSame('openkey', $stream->getKeyWithIndex());
+        $this->assertSame($url, Live::getLinkToLiveFromChannelNameAndLiveServer('owner', 0));
+    }
+
+    public function testTvFooterUsesTheSameNumericPlaylistForChecksAndLink()
+    {
+        foreach (['12', '12 extra "edition"', '09', '7', ['12']] as $id) {
+            $this->request(['playlists_id_live' => $id]);
+            $this->livePage();
+            $html = self::capture(function () { return (new PlayLists())->getFooterCode(); });
+            if (!is_scalar($id) || intval($id) !== 12) {
+                $this->assertStringNotContainsString('var liveLink = ', $html);
+                continue;
+            }
+            $this->assertSame(1, preg_match('/var liveLink = (.*?);/', $html, $match));
+            $this->assertSame('https://site.example.test/plugin/PlayLists/playProgramsLive.json.php?playlists_id=12', json_decode($match[1]));
+        }
+    }
+
+    public function testOrdinaryLiveIndexesAreUnchanged()
+    {
+        foreach (['2', '10', 'abc-1', 'studio-b', 'RB-12-abc'] as $live_index) {
+            $this->request(['live_transmitions_id' => 11, 'live_index' => $live_index]);
+            $live = isLive();
+            $this->assertSame($live_index, $live['live_index']);
+            $this->assertSame('openkey-' . $live_index, $live['key']);
+            $html = self::renderPage();
+            $this->assertStringContainsString("var webSocketLiveKey = '" . json_encode($live) . "';", $html);
+            $this->assertSame($live, $this->webSocketLiveKey($html));
+            $this->assertSame('openkey-' . $live_index, LiveTransmition::keyNameFix('openkey'));
+            // the index inside the key is used when the request has none
+            $this->request([]);
+            $this->assertSame($live_index, setLiveKey('openkey-' . $live_index, 0)['live_index']);
+        }
+        $this->request(['live_index' => '3', 'playlists_id_live' => '12']);
+        $this->assertSame('openkey-3_12', LiveTransmition::keyNameFix('openkey'));
+        $this->assertSame('openkey-1_12', LiveTransmition::keyNameFix('openkey-1'));
+        $this->assertSame('openkey-1_4', LiveTransmition::keyNameFix('openkey-1_4'));
+        $this->request(['live_index' => 'false']);
+        $this->assertSame('openkey', LiveTransmition::keyNameFix('openkey'));
+        $this->request([]);
+        $this->assertSame('openkey', LiveTransmition::keyNameFix('openkey'));
+    }
+
+    /** videoEmbeded.php and videoEmbededV2.php give this key to onlineLabel.php as $streamName. */
+    public function testEmbedStreamNameKeepsOnlyKeyCharacters()
+    {
+        $this->request(['live_index' => "2'\"<b>", 'playlists_id_live' => "12'\"<b>"]);
+        $this->assertSame('openkey-2b_12', LiveTransmition::keyNameFix('openkey'));
+        $this->request(['live_index' => "'\"", 'playlists_id_live' => "'\""]);
+        $this->assertSame('openkey', LiveTransmition::keyNameFix('openkey'));
+        foreach (['videoEmbeded.php', 'videoEmbededV2.php'] as $file) {
+            $source = file_get_contents($GLOBALS['global']['systemRootPath'] . 'plugin/Live/view/' . $file);
+            $this->assertStringContainsString("\$uuid = LiveTransmition::keyNameFix(\$livet['key']);", $source, $file);
+        }
+    }
+
+    /** Pages that copy the request value themselves, outside setLiveKey(). */
+    public function testPagesThatCopyTheRequestedLiveIndexCleanIt()
+    {
+        $root = $GLOBALS['global']['systemRootPath'];
+        $panel = file_get_contents($root . 'plugin/Live/index.php');
+        $this->assertStringContainsString("\$getLiveKey['live_index'] = LiveStreamTitle::normalizeIndex(@\$_REQUEST['live_index']);", $panel);
+        $mobile = file_get_contents($root . 'plugin/MobileYPT/index.php');
+        $this->assertStringContainsString("class=\"' . htmlspecialchars(\$iframeClass, ENT_QUOTES, 'UTF-8') . '\"", $mobile);
+        // setLiveKey() and keyNameFix() use the helper, so the class file that defines keyNameFix() must load it
+        $this->assertStringContainsString("/LiveStreamTitle.php';", file_get_contents($root . 'plugin/Live/Objects/LiveTransmition.php'));
     }
 
     public function testSocketInspectorIsOnlyRenderedForAdmins()

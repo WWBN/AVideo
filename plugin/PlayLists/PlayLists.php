@@ -181,13 +181,10 @@ class PlayLists extends PluginAbstract
         }
 
         if (isLive() && self::showTVFeatures()) {
-            if (
-                !empty($_REQUEST['playlists_id_live']) &&
-                !self::isPlaylistLive($_REQUEST['playlists_id_live']) &&
-                self::canManagePlaylist($_REQUEST['playlists_id_live'])
-            ) {
-                $liveLink = PlayLists::getLiveLink($_REQUEST['playlists_id_live']);
-                $js .= '<script>var liveLink = "' . $liveLink . '";' . file_get_contents("{$global['systemRootPath']}plugin/PlayLists/goLiveNow.js") . '</script>';
+            $playlists_id = getLivePlaylistId();
+            if ($playlists_id && !self::isPlaylistLive($playlists_id) && self::canManagePlaylist($playlists_id)) {
+                $liveLink = PlayLists::getLiveLink($playlists_id);
+                $js .= '<script>var liveLink = ' . json_encode((string) $liveLink, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';' . file_get_contents("{$global['systemRootPath']}plugin/PlayLists/goLiveNow.js") . '</script>';
             }
         }
 

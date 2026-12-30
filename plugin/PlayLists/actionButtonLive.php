@@ -1,5 +1,5 @@
 <?php
-$playlists_id = intval(@$_REQUEST['playlists_id_live']);
+$playlists_id = getLivePlaylistId();
 if(empty($playlists_id)){
     return "";
 }

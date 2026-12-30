@@ -22,7 +22,9 @@ if (empty($_REQUEST['format'])) {
 }
 
 // SECURITY REVIEW (2026-12-01, GHSA-rhv6-q8cw-66rp): shared, user-less cache on purpose — see the comment after getFromRequest() below.
-$f = md5(@$_REQUEST['u'] . '_' . @$_REQUEST['live_servers_id'] . '_' . @$_REQUEST['live_index'] . '_' . @$_REQUEST['playlists_id_live']);
+$f = md5(@$_REQUEST['u'] . '_' . @$_REQUEST['live_servers_id'] . '_'
+    . (is_scalar($_REQUEST['live_index'] ?? null) ? $_REQUEST['live_index'] : '') . '_'
+    . (is_scalar($_REQUEST['playlists_id_live'] ?? null) ? $_REQUEST['playlists_id_live'] : ''));
 $cacheFileImageName = dirname(__FILE__) . "/../../videos/cache/liveImage_{$f}.{$_REQUEST['format']}";
 $cacheFileImageNameResized = dirname(__FILE__) . "/../../videos/cache/liveImage_{$f}_{$facebookSizeRecomendationW}X{$facebookSizeRecomendationH}.{$_REQUEST['format']}";
 if (empty($_REQUEST['debug']) && file_exists($cacheFileImageName) && (time() - $lifetime <= filemtime($cacheFileImageName))) {
@@ -130,11 +132,7 @@ if (Live::isLiveThumbsDisabled()) {
     }
 }
 
-$uuid = $livet['key'];
-
-if (!empty($_REQUEST['live_index']) && $_REQUEST['live_index'] !== 'false') {
-    $uuid = "{$uuid}-{$_REQUEST['live_index']}";
-}
+$uuid = LiveTransmition::keyNameFix($livet['key']);
 
 $name = "getLiveImage_{$uuid}_{$_REQUEST['format']}";
 if(empty($_REQUEST['debug'])){
@@ -149,7 +147,6 @@ if (!empty($result) && !Live::isDefaultImage($result)) {
     }
     echo file_get_contents($cacheFileImageNameResized);
 } else {
-    //$uuid = LiveTransmition::keyNameFix($livet['key']);
     $p = AVideoPlugin::loadPlugin("Live");
     $video = Live::getM3U8File($uuid);
 

@@ -4248,14 +4248,22 @@ function getLiveKey()
     return $getLiveKey;
 }
 
+function getLivePlaylistId()
+{
+    $id = $_REQUEST['playlists_id_live'] ?? 0;
+    return is_scalar($id) ? max(0, intval($id)) : 0;
+}
+
 function setLiveKey($key, $live_servers_id, $live_index = '')
 {
     global $getLiveKey;
     $parameters = Live::getLiveParametersFromKey($key);
     $key = $parameters['key'];
     $cleanKey = $parameters['cleanKey'];
+    // An indexed key is already complete. Its page and socket metadata must describe that same stream.
+    $live_index = LiveStreamTitle::normalizeIndex($parameters['live_index'] ?: $live_index);
     if (empty($live_index)) {
-        $live_index = $parameters['live_index'];
+        $live_index = LiveStreamTitle::normalizeIndex($_REQUEST['live_index'] ?? '');
     }
     $key = Live::getLiveKeyFromRequest($key, $live_index, $parameters['playlists_id_live']);
     $lt = LiveTransmition::getFromKey($key);
