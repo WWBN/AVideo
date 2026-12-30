@@ -10,3 +10,52 @@
     background-color: #FFFF0088 !important;
     transform-origin: bottom;
 }
+
+.vjs-progress-holder .avideo-chapter-tick {
+    position: absolute;
+    top: 0;
+    width: 3px;
+    height: 100%;
+    transform: translateX(-50%);
+    background: #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, .75);
+    z-index: 5;
+    pointer-events: none;
+}
+
+.vjs-progress-holder .avideo-chapter-tip {
+    position: absolute;
+    bottom: calc(100% + 3rem);
+    transform: translateX(-50%);
+    z-index: 10;
+    pointer-events: none;
+    width: max-content;
+    max-width: min(60vw, 100%);
+    box-sizing: border-box;
+    padding: .35em .65em;
+    border-radius: .3em;
+    color: #fff;
+    background: rgba(0, 0, 0, .9);
+    font: 600 13px/1.4 sans-serif;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bookmark-chapter-item {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    padding: .2em .5em;
+    border-inline-start: 3px solid transparent;
+}
+
+.bookmark-chapter-item.active {
+    font-weight: bold;
+    border-inline-start-color: currentColor;
+}
+
+.bookmark-chapter-item .Chapter:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}

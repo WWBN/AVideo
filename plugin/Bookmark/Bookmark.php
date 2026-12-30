@@ -80,18 +80,37 @@ class Bookmark extends PluginAbstract
         return $result;
     }
 
+    private static function getPlayerChapters($rows)
+    {
+        // BookmarkTable returns rows ordered by timeInSeconds.
+        $chapters = [];
+        foreach ($rows as $row) {
+            $start = $row['timeInSeconds'] ?? null;
+            if (!is_numeric($start) || !is_finite((float) $start) || $start < 0) {
+                continue;
+            }
+            $chapters[] = [
+                'start' => (float) $start,
+                'title' => html_entity_decode((string) ($row['name'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8')
+            ];
+        }
+        return $chapters;
+    }
+
     static function generateChaptersHTML($videos_id)
     {
-        $ChaptersData = BookmarkTable::getAllFromVideo($videos_id);
+        $ChaptersData = self::getPlayerChapters(BookmarkTable::getAllFromVideo($videos_id));
         if (empty($ChaptersData)) {
             return '';
         }
         $html = '<div class="Chapters">';
         foreach ($ChaptersData as $index => $item) {
-            $time = secondsToTime($item["timeInSeconds"], '%02d');
-            $html .= '<a href="#" id="Chapter-' . $index . '" class="Chapter" data-timestamp="' . $time . '" onclick="playChapter(' . $item["timeInSeconds"] . ');return false;">'
+            $start = json_encode($item['start']);
+            $time = htmlspecialchars(secondsToTime($item['start'], '%02d'), ENT_QUOTES, 'UTF-8');
+            $html .= '<span class="bookmark-chapter-item" data-chapter-start="' . $start . '">'
+                . '<a href="#" id="Chapter-' . $index . '" class="Chapter" data-timestamp="' . $time . '" onclick="playChapter(' . $start . ');return false;">'
                 . $time . '</a> '
-                . $item["name"] . '<br>';
+                . htmlspecialchars($item['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</span><br>';
         }
         $html .= '</div>';
 
