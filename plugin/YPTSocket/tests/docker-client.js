@@ -23,7 +23,7 @@ jq.ajax = options => {
     });
     request.on('timeout', () => request.destroy()); request.on('error', options.error);
 };
-const context = { console: { log: noop, debug: noop, error: noop }, $: jq, window: {},
+const context = { console: { log: noop, debug: noop, error: noop }, $: jq, window: {}, URL,
     document: { title: 'Socket client regression', dispatchEvent: event => { if (event.type === 'YPTSocketReady') readyCount++; } },
     CustomEvent: function (type, options) { this.type = type; this.detail = options?.detail; },
     setTimeout: (callback, delay) => { const timer = setTimeout(() => { timers.delete(timer); callback(); }, delay); timers.add(timer); return timer; },
