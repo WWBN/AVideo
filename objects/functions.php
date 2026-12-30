@@ -8801,9 +8801,11 @@ function getIframePaths()
 {
     global $global;
     $modeYoutube = false;
-    if (!empty($_GET['videoName']) || !empty($_GET['v']) || !empty($_GET['playlist_id']) || !empty($_GET['liveVideoName']) || !empty($_GET['evideo'])) {
+    if (!empty($_GET['videoName']) || !empty($_GET['v']) || !empty($_GET['playlist_id']) || !empty($_GET['liveVideoName'])) {
         $modeYoutube = true;
         $relativeSRC = 'view/modeYoutube.php';
+    } elseif (!empty($_GET['evideo'])) {
+        $relativeSRC = 'view/videoEmbeded.php';
     } else {
         $relativeSRC = 'view/index_firstPage.php';
     }
