@@ -21,6 +21,12 @@ function getSocketLiveKeyFreeMessage(json) {
     });
 }
 
+// The streamer chooses part of the stream name: its punctuation must stay literal in a selector. In a class attribute a
+// name with spaces is several classes. Only ASCII spaces separate classes: \s and trim() would also split a name at others.
+function getLiveClassSelector(className) {
+    return '.' + String(className).split(/[ \t\n\f\r]+/).filter(Boolean).map(name => $.escapeSelector(name)).join('.');
+}
+
 // The shared snapshot omits user-group restricted lives. For the right menu, add back the restricted rows this viewer
 // got at page load (socketLiveMenuRows, menuRight.php) whose card is still on the page, so those cards are neither
 // removed nor changed: restricted lives are updated in the menu only on page reload. A card removed by the OFF of the
@@ -71,20 +77,20 @@ document.addEventListener('socketLiveONCallback', function(event) {
         processLiveStats(getSocketLiveStats(json.stats));
     }
 
-    let selector = '.live_' + json.live_servers_id + "_" + json.key;
+    let selector = getLiveClassSelector('live_' + json.live_servers_id + "_" + json.key);
     // A reconnect can send ON again while the notification filter is still off.
     $(selector).not('.userNotificationsFilteredOut').slideDown();
 
     if (typeof onlineLabelOnline == 'function') {
-        selector = '#liveViewStatusID_' + json.key + '_' + json.live_servers_id;
-        selector += ', .liveViewStatusClass_' + json.key + '_' + json.live_servers_id;
-        selector += ', .liveViewStatusClass_' + json.key;
-        selector += ', .liveViewStatusClass_' + json.cleanKey;
+        selector = '#' + $.escapeSelector('liveViewStatusID_' + json.key + '_' + json.live_servers_id);
+        selector += ', ' + getLiveClassSelector('liveViewStatusClass_' + json.key + '_' + json.live_servers_id);
+        selector += ', ' + getLiveClassSelector('liveViewStatusClass_' + json.key);
+        selector += ', ' + getLiveClassSelector('liveViewStatusClass_' + json.cleanKey);
         // console.log('[Live] Updating online status for:', json.key);
         onlineLabelOnline(selector);
     }
 
-    let IframeClass = ".yptchat2IframeClass_" + json.key + "_" + json.live_servers_id;
+    let IframeClass = getLiveClassSelector("yptchat2IframeClass_" + json.key + "_" + json.live_servers_id);
     if ($(IframeClass).length) {
         let src = $(IframeClass).attr('src');
         if (src) {
@@ -163,21 +169,21 @@ document.addEventListener('socketLiveOFFCallback', function(event) {
         json = Object.assign({}, json, { cleanKey: json.key });
     }
 
-    let selector = '.live_' + json.live_servers_id + "_" + json.key;
-    selector += ', .liveVideo_live_' + json.live_servers_id + "_" + json.key;
+    let selector = getLiveClassSelector('live_' + json.live_servers_id + "_" + json.key);
+    selector += ', ' + getLiveClassSelector('liveVideo_live_' + json.live_servers_id + "_" + json.key);
     if (!sameKeyElsewhere) {
-        selector += ', .live_' + json.key;
+        selector += ', ' + getLiveClassSelector('live_' + json.key);
     }
     $(selector).slideUp("fast", function () {
         $(this).remove();
     });
 
     if (typeof onlineLabelOffline == 'function') {
-        selector = '#liveViewStatusID_' + json.key + '_' + json.live_servers_id;
-        selector += ', .liveViewStatusClass_' + json.key + '_' + json.live_servers_id;
+        selector = '#' + $.escapeSelector('liveViewStatusID_' + json.key + '_' + json.live_servers_id);
+        selector += ', ' + getLiveClassSelector('liveViewStatusClass_' + json.key + '_' + json.live_servers_id);
         if (!sameKeyElsewhere) {
-            selector += ', .liveViewStatusClass_' + json.key;
-            selector += ', .liveViewStatusClass_' + json.cleanKey;
+            selector += ', ' + getLiveClassSelector('liveViewStatusClass_' + json.key);
+            selector += ', ' + getLiveClassSelector('liveViewStatusClass_' + json.cleanKey);
         }
         onlineLabelOffline(selector);
     }

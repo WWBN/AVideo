@@ -740,6 +740,9 @@ test('LiveUsers heartbeat updates only the matching public total with an integer
     assert.deepEqual(updates, [['[data-live-views="' + id + '_2"]', 0]]);
 });
 
+// jQuery.escapeSelector() for the names used here (they start with a letter)
+const escapeSelector = value => String(value).replace(/[^\w\u0080-\uFFFF-]/g, '\\$&');
+
 function liveSocketPage(elements, publicKeys, extra = {}) {
     const listeners = {}, calls = [];
     const $ = selector => {
@@ -748,6 +751,7 @@ function liveSocketPage(elements, publicKeys, extra = {}) {
         return { length: matched.length, not() { return this; }, slideDown: () => calls.push(['slideDown', matched]),
             slideUp: () => calls.push(['slideUp', matched]), attr: () => '' };
     };
+    $.escapeSelector = escapeSelector;
     const c = { console: { log() {}, error() {} }, window: { socketLivePublicKeys: publicKeys }, $,
         document: { addEventListener: (name, fn) => { listeners[name] = fn; } },
         setTimeout: () => 0, clearTimeout() {},
@@ -845,7 +849,7 @@ function liveMenuPage() {
             slideDown() { names.forEach(n => { cards.get(n).hidden = false; }); return element; }, text() { return element; }, attr() { return ''; }
         };
         return element;
-    }, {ajax: c.$.ajax});
+    }, {ajax: c.$.ajax, escapeSelector});
     c.document.addEventListener = (name, fn) => { listeners[name] = fn; };
     c.document.getElementsByClassName = name => (cards.has(name) ? [cards.get(name)] : []);
     Object.assign(c, {
@@ -926,14 +930,14 @@ test('a fresh snapshot can restore a Live Link even during the old card animatio
     c.processViewerLiveStats(stats);
     advance(250);
     const select = c.$;
-    c.$ = selector => {
+    c.$ = Object.assign(selector => {
         const elements = select(selector);
         // jQuery keeps the old node (and its id) in the DOM until slideUp completes.
         if (selector === '.liveLink_5') {
             elements.slideUp = () => c.setTimeout(() => elements.remove(), 200);
         }
         return elements;
-    };
+    }, {escapeSelector});
     c.processSocketJson({type: 'MSG_TO_ALL', callback: 'socketRemoveLiveLinks', msg: {liveLinks_id: 5}});
     advance(100);
     fire('ON', {key: 'new', live_servers_id: 1, stats});
@@ -1201,6 +1205,141 @@ test('the live menu puts the exact Live Link class on the notification wrapper',
         assert.equal(classes.includes('liveLink_5'), id === 5);
         assert.ok(classes.includes('liveLink_' + id));
     }
+});
+
+test('the live menu keeps a stream name inside the notification attributes', () => {
+    const { c } = notificationBrowser();
+    const menu = fs.readFileSync(path.join(__dirname, '../../Live/view/menuRight.php'), 'utf8');
+    const start = menu.indexOf('function processUserNotificationFromApplication(');
+    vm.runInContext(menu.slice(start, menu.indexOf('<?php', start)), c);
+    let html;
+    c.addTemplateFromArray = fields => { html = c.getTemplateFromArray(fields); };
+    const encoded = 'live_1_key-x&quot;&gt;&lt;u&gt;&#39;y';
+    // raw from the page or a poll, and already encoded by sanitizeSocketLiveCards()
+    for (const [className, expected] of [['live_1_key-2', 'live_1_key-2'], ['live_1_key-x"><u>\'y', encoded], [encoded, encoded]]) {
+        c.processUserNotificationFromApplication({className, type: 'live', title: 'Live'});
+        const wrapper = html.match(/^<div class="([^"]*)" id="([^"]*)">/);
+        assert.ok(wrapper[1].includes(expected + ' live_app stats_app'));
+        assert.equal(wrapper[2], expected);
+    }
+});
+
+test('live notifications match the decoded DOM id on both polls and socket updates', () => {
+    const { c } = notificationBrowser();
+    const menu = fs.readFileSync(path.join(__dirname, '../../Live/view/menuRight.php'), 'utf8');
+    const start = menu.indexOf('function processUserNotificationFromApplication(');
+    vm.runInContext(menu.slice(start, menu.indexOf('<?php', start)), c);
+    const id = "live_1_key-Ann's Cam.1";
+    const existing = { marked: true };
+    c.document.getElementById = value => value === id ? existing : null;
+    let added = 0;
+    c.$ = target => ({
+        length: target === existing ? 1 : 0,
+        removeClass(name) { if (target === existing && name === 'notificationLiveItemRemoveThis') existing.marked = false; },
+        append() { added++; }
+    });
+    c.updateUserNotificationCount = () => {};
+    for (const className of [id, c.socketEscapeHtml(id)]) {
+        existing.marked = true;
+        c.processUserNotificationFromApplication({className, type: 'live', title: 'Live'});
+        assert.equal(added, 0, 'an existing notification must not be added again');
+        assert.equal(existing.marked, false);
+    }
+});
+
+test('published stream selectors keep punctuation literal and spaces on the same card', () => {
+    const key = "abc-Ann's Cam.1";
+    const classSelector = ".live_1_abc-Ann\\'s.Cam\\.1";
+    const page = liveSocketPage([classSelector, ".liveViewStatusClass_abc-Ann\\'s.Cam\\.1_1"], {});
+    const message = {key, cleanKey: 'abc', live_servers_id: 1};
+    page.fire('socketLiveONCallback', message);
+    page.fire('socketLiveOFFCallback', message);
+    for (const action of ['slideDown', 'slideUp']) {
+        assert.deepEqual(page.calls.find(call => call[0] === action)[1], [classSelector]);
+    }
+    for (const action of ['online', 'offline']) {
+        assert.ok(page.calls.find(call => call[0] === action)[1].includes(".liveViewStatusClass_abc-Ann\\'s.Cam\\.1_1"));
+    }
+    assert.ok(page.calls.some(call => call[0] === 'play'));
+    assert.equal(message.key, key);
+});
+
+test('the live menu uses a stream name only as a literal class or id in its selectors', () => {
+    const { c } = notificationBrowser();
+    c.document.addEventListener = () => {};
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../../Live/view/socket.js'), 'utf8'), c);
+    const menu = fs.readFileSync(path.join(__dirname, '../../Live/view/menuRight.php'), 'utf8');
+    vm.runInContext(menu.slice(menu.indexOf('async function processApplicationLive('), menu.indexOf('function insertClearfix('))
+        .replace(/<\?php[\s\S]*?\?>/g, ''), c);
+    let selectors = [];
+    c.$ = Object.assign(value => {
+        const isCard = String(value).startsWith('<');
+        if (!isCard) selectors.push(value);
+        const id = isCard && value.match(/id="([^"]*)"/)[1];
+        return new Proxy({}, { get: (_, name) => name === 'length' ? 0 : name === 'attr' ? () => id : () => c.$('#chained') });
+    }, {escapeSelector});
+    Object.assign(c, {_serverTime: 1, onlineLabelOnline: selector => selectors.push(selector), amILive() {}, mouseEffect() {},
+        insertClearfix() {}, animateChilds() {}, avideoSocket() {}, processUserNotificationFromApplication() {}});
+    const run = (key, className = 'live_1_' + key) => {
+        selectors = [];
+        const html = '<div id="videoList_live_1_' + key + '"></div>';
+        c.processApplicationLive({applications: [{key, live_cleanKey: 'abc', className, type: 'Live', html, htmlExtra: html,
+            htmlExtraVideoPage: html, htmlExtraVideoListItem: html, users: {online: 1, views: 2, transmition_key: key, live_servers_id: 1}}]});
+        return selectors;
+    };
+    const plain = run('abc-2');
+    for (const selector of ['.live_abc-2', '#live_1_abc-2', '#videoList_live_1_abc-2', '#videoList_live_1_abc-2_notification',
+        '.liveViewStatusClass_abc-2', '.views_on_total_on_live_abc-2_1']) {
+        assert.ok(plain.includes(selector), selector);
+    }
+    const literal = run('abc-x,main');
+    assert.equal(literal.length, plain.length, 'every step still runs');
+    for (const selector of literal) {
+        assert.ok(!selector.replace(/\\./g, '').includes(','), selector);
+    }
+    const named = run("abc-Ann's Cam.1", 'live_1_abc-Ann&#39;s Cam.1');
+    assert.ok(named.includes(".live_abc-Ann\\'s.Cam\\.1"));
+    assert.ok(named.includes("#live_1_abc-Ann\\'s\\ Cam\\.1"), 'the encoded class of a socket message finds the decoded id');
+    assert.ok(named.includes("#videoList_live_1_abc-Ann\\'s\\ Cam\\.1"));
+    // Only ASCII spaces separate classes in HTML
+    assert.ok(run('abc-Main\u3000cam\u00a0').includes('.live_abc-Main\u3000cam\u00a0'));
+});
+
+test('the active restream list displays literal stream names without reinterpreting template fields', () => {
+    const { c } = browser();
+    const read = file => fs.readFileSync(path.join(__dirname, '../../Live/view/', file), 'utf8');
+    const globals = fs.readFileSync(path.join(__dirname, '../../../view/js/script.js'), 'utf8');
+    vm.runInContext(globals.match(/function arrayToTemplate\([\s\S]*?\r?\n\}/)[0], c);
+    const page = read('Live_restreams/activeLives.php');
+    vm.runInContext(page.slice(page.indexOf('function activeLivesToTable('), page.indexOf('function loadIfRestreamIsActive('))
+        .replace(/<\?php[\s\S]*?\?>/g, '"No live streams"'), c);
+    c.activeLiveTemplate = read('getActiveLives.template.html');
+    c.activeLiveRestreamTemplate = read('getActiveLivesRestreams.template.html');
+    c.activeLivesLabels = {};
+    c.empty = value => !value;
+    const rendered = [];
+    c.$ = html => {
+        const node = c.document.createElement('div');
+        return {
+            empty() {}, toggleClass() { return this; },
+            text(value) { node.textContent = value; return this; }, html() { return node.innerHTML; },
+            append(row) { rendered.push(typeof row === 'string' ? row : row.markup); },
+            markup: html,
+            find(selector) {
+                assert.equal(selector, '.restream-key');
+                return {text: value => {
+                    node.textContent = value;
+                    this.markup = html.replace(/(<dd class="restream-key">).*?(<\/dd>)/, (_, start, end) => start + node.innerHTML + end);
+                }};
+            }
+        };
+    };
+    const keys = ['abc-2', 'abc-Cam <B>', 'abc-$$', 'abc-{total_viewers}'];
+    const rows = keys.map(key => ({id: 1, key, total_viewers: 5, restream: []}));
+    c.activeLivesToTable(rows);
+    assert.deepEqual(rendered.map(html => html.match(/<dd class="restream-key">(.*?)<\/dd>/)[1]),
+        ['abc-2', 'abc-Cam &lt;B&gt;', 'abc-$$', 'abc-{total_viewers}']);
+    assert.deepEqual(rows.map(row => row.key), keys);
 });
 
 test('a removed or deactivated Live Link removes only its own cards and invalid ids are ignored', () => {

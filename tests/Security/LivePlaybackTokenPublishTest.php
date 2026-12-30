@@ -182,6 +182,15 @@ PHP;
         $this->assertSame("200 PUBLISHED {$name}", $this->publish('s', "{$tokens['s']}/{$name}", ''));
     }
 
+    /** The pages encode the name (LiveStreamNameOutputEncodingTest), so names in use must not be refused or changed here. */
+    public function testEveryPublisherNameInUseIsAcceptedUnchanged()
+    {
+        $token = $this->tokens()['s'];
+        foreach (['-2', '-Cam.1', '-Main stage', '_12', '-1_12', '-ps-7', '-RB-15-1'] as $suffix) {
+            $this->assertSame('200 PUBLISHED ' . self::KEY . $suffix, $this->publish('s', $token, self::KEY . $suffix), $suffix);
+        }
+    }
+
     public function testAPlaybackPayloadDoesNotMatchAStreamNamedLikeIt()
     {
         $payload = '{"m3u8":"abc"}';

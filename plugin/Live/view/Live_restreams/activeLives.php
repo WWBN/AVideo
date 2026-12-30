@@ -209,7 +209,9 @@ $_page->setExtraStyles(array('plugin/Live/view/Live_restreams/activeLives.css'))
             live['noDestinationsClass'] = restream ? 'hidden' : '';
             live['statusClass'] = empty(live.finished) ? 'label-success' : 'label-default';
             live['class'] = '';
-            var liveHTML = arrayToTemplate(live, liveTemplate);
+            // The streamer chooses part of the stream name: insert it as text, after the template fields are replaced
+            var liveHTML = $(arrayToTemplate(Object.assign({}, live, {key: ''}), liveTemplate));
+            liveHTML.find('.restream-key').text(live.key || '');
             $('#livesRestreamList').append(liveHTML);
         }
     }

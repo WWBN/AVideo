@@ -156,6 +156,11 @@ class Live {
         return empty($row["live_schedule"]) ? new LiveTransmition($row["id"]) : new Live_schedule($row["id"]);
     }
     public static ' . productionMethod('plugin/Live/Live.php', 'canSeeLiveFromLiveKey') . '
+    public static ' . productionMethod('plugin/Live/Live.php', 'getLiveParametersFromKey') . '
+    public static ' . productionMethod('plugin/Live/Live.php', 'cleanUpKey') . '
+    public static ' . productionMethod('plugin/Live/Live.php', 'isAdaptiveTransmition') . '
+    public static ' . productionMethod('plugin/Live/Live.php', 'isPlayListTransmition') . '
+    public static ' . productionMethod('plugin/Live/Live.php', 'isSubTransmition') . '
 }');
 
 function renderPreamble($relativePath, $query = [])

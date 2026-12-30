@@ -386,8 +386,10 @@ class Live extends PluginAbstract
         if (empty($imgJPG)) {
             $imgJPG = getURL(Live::getPosterThumbsImage($users_id, 0, $comingsoon));
         }
+        // uid and class carry the stream name chosen by the streamer. Only the markup is encoded: className stays as
+        // published because socket.js and menuRight.php compare it with the decoded DOM class.
         $replace = [
-            $uid,
+            htmlspecialchars((string) $uid, ENT_QUOTES, 'UTF-8'),
             $UserPhoto,
             $title,
             $u->getNameIdentificationBd(),
@@ -395,7 +397,7 @@ class Live extends PluginAbstract
             (!empty($imgJPG) ? '<img src="' . ImagesPlaceHolders::getVideoAnimationLandscape(ImagesPlaceHolders::$RETURN_URL) . '" data-src="' . $imgJPG . '" class="thumbsJPG img-responsive" height="130">' : ''),
             (!empty($imgGIF) ? ('<img src="' . ImagesPlaceHolders::getVideoAnimationLandscape(ImagesPlaceHolders::$RETURN_URL) . '" data-src="' . $imgGIF . '" style="position: absolute; top: 0px; height: 0px; width: 0px; display: none;" class="thumbsGIF img-responsive" height="130">') : ''),
             $LiveUsersLabelLive,
-            $class,
+            htmlspecialchars((string) $class, ENT_QUOTES, 'UTF-8'),
         ];
 
         // Do not expand template placeholders that occur in a title or another replacement.
@@ -767,7 +769,7 @@ Click <a href=\"{link}\">here</a> to join our live.";
                 . 'var liveImgCloseTimeInSecondsPostroll_' . $live['cleanKey'] . ' = ' . $liveImgCloseTimeInSecondsPostroll . ';'
                 . 'var liveImgTimeInSecondsPostroll_' . $live['cleanKey'] . ' = ' . $liveImgTimeInSecondsPostroll . ';'
                 . 'var liveImageBGTemplate = ' . json_encode($liveImageBGTemplate) . ';'
-                . 'var isLive = ' . json_encode(isLive()) . ';'
+                . 'var isLive = ' . json_encode(isLive(), JSON_HEX_TAG | JSON_HEX_AMP) . ';'
                 . '</script>';
         }
         $js .= '<link href="' . getURL('plugin/Live/view/live.css') . '" rel="stylesheet" type="text/css"/>';
@@ -1030,7 +1032,15 @@ Click <a href=\"{link}\">here</a> to join our live.";
     {
         global $global;
         outputAndContinueInBackground();
-        $command = get_php() . " {$global['systemRootPath']}plugin/Live/controlRecording.php '$key' '$live_servers_id' '$start'";
+        if (isWindowsServer()) {
+            // cmd.exe does not keep the arguments escaped below: synchronous call, as in restreamInBackground()
+            return self::controlRecording($key, $live_servers_id, $start);
+        }
+        // The streamer chooses part of the key.
+        $command = get_php() . " {$global['systemRootPath']}plugin/Live/controlRecording.php"
+            . ' ' . escapeshellarg((string) $key)
+            . ' ' . escapeshellarg((string) $live_servers_id)
+            . ' ' . escapeshellarg((string) $start);
 
         _error_log("NGINX Live::controlRecordingAsync start  ($command)");
         $pid = execAsync($command);

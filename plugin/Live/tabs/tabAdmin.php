@@ -30,7 +30,7 @@
                     ?>
                     <tr>
                         <td><?php echo $item['title'] ?></td>
-                        <td><?php echo $item['key'] ?></td>
+                        <td><?php echo htmlspecialchars((string) $item['key'], ENT_QUOTES, 'UTF-8'); ?></td>
                         <td>
                             <img src="<?php echo User::getPhoto($users_id_live); ?>" class="img img-thumbnail img-responsive pull-left" style="max-height: 100px; margin: 0 10px;" alt="User Photo" />
                             <a href="<?php echo User::getChannelLink($users_id_live); ?>" class="btn btn-default">

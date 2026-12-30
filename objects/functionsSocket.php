@@ -113,9 +113,10 @@ function getSocketVideoClassName($videos_id)
     return 'total_on_videos_id_' . $videos_id;
 }
 
+/** Encoded for the class attribute: the streamer chooses part of the stream name. */
 function getSocketLiveClassName($key, $live_servers_id)
 {
-    return 'total_on_live_' . $key . '_' . intval($live_servers_id);
+    return 'total_on_live_' . htmlspecialchars((string) $key, ENT_QUOTES, 'UTF-8') . '_' . intval($live_servers_id);
 }
 
 /**

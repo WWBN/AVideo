@@ -40,16 +40,23 @@ function getTemplateFromArray(itemsArray) {
     return template.replace(/<img src="" class="media-object">/g, '');
 }
 
+// element_id goes into the template as attribute markup, so it can be encoded; the id in the DOM is the decoded value.
+function decodeNotificationElementId(element_id) {
+    return String(element_id).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&');
+}
+
 function addTemplateFromArray(itemsArray, prepend) {
     if (typeof itemsArray === 'function') {
         return false;
     }
     //console.log('addTemplateFromArray', itemsArray);
     //console.trace('processApplication addTemplateFromArray ', itemsArray);
-    if (!empty(itemsArray.element_id) && $('#' + (itemsArray.element_id)).length) {
-        var selector = '#' + (itemsArray.element_id);
-        $(selector).removeClass('notificationLiveItemRemoveThis');
-        return false;
+    if (!empty(itemsArray.element_id)) {
+        var existing = $(document.getElementById(decodeNotificationElementId(itemsArray.element_id)));
+        if (existing.length) {
+            existing.removeClass('notificationLiveItemRemoveThis');
+            return false;
+        }
     }
     var template = getTemplateFromArray(itemsArray);
 

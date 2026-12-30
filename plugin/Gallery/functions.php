@@ -576,7 +576,9 @@ function createGalleryLiveSectionVideo($video, $zindex, $screenColsLarge = 0, $s
     // GHSA-h76m-5xfg-rj28 / GHSA-75v5-gj76-crfw): the key is the selector plugin/Live/view/socket.js updates and is in
     // the socketLiveONCallback broadcast to every visitor, see objects/notifications.json.php.
     if (!empty($video['className'])) {
-        $colsClass .= " {$video['className']}";
+        // The streamer chooses part of the stream name. The browser decodes the attribute, so the socket.js selectors
+        // still match.
+        $colsClass .= ' ' . htmlspecialchars($video['className'], ENT_QUOTES, 'UTF-8');
         // A user-group restricted live is announced by public id instead of the key (Live::notifySocketStats()).
         if (preg_match('/^live_([0-9]+)_(.+)$/', $video['className'], $matches)) {
             $publicId = getSocketLivePublicId($matches[2]);

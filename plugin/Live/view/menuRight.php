@@ -286,15 +286,19 @@ if (User::canStream()) {
                         continue;
                     }
                     processApplication(response.applications[i]);
-                    $('#' + response.applications[i].className).removeClass('notificationLiveItemRemoveThis');
+                    var notificationID = response.applications[i].className;
+                    if (typeof decodeNotificationElementId === 'function') {
+                        notificationID = decodeNotificationElementId(notificationID);
+                    }
+                    $('#' + $.escapeSelector(notificationID)).removeClass('notificationLiveItemRemoveThis');
                     if (!response.applications[i].comingsoon) {
                         //console.log('processApplicationLive', response.applications[i]);
                         if (typeof response.applications[i].live_cleanKey !== 'undefined') {
-                            selector = '.liveViewStatusClass_' + response.applications[i].live_cleanKey;
+                            selector = getLiveClassSelector('liveViewStatusClass_' + response.applications[i].live_cleanKey);
                             onlineLabelOnline(selector);
                         }
                         if (typeof response.applications[i].key !== 'undefined') {
-                            selector = '.liveViewStatusClass_' + response.applications[i].key;
+                            selector = getLiveClassSelector('liveViewStatusClass_' + response.applications[i].key);
                             onlineLabelOnline(selector);
                         }
                     }
@@ -387,9 +391,9 @@ if (User::canStream()) {
             var notificationHTML = $(application.html);
             var notificatioID = (notificationHTML.attr('id') + '_notification').replace(/[&=]/g, '');
             if (typeof key !== 'undefined') {
-                $('.live_' + key).remove();
+                $(getLiveClassSelector('live_' + key)).remove();
             }
-            var selector = '#' + notificatioID;
+            var selector = '#' + $.escapeSelector(notificatioID);
             $(selector).removeClass('notificationLiveItemRemoveThis');
 
             if (!$(selector).length) {
@@ -418,7 +422,7 @@ if (User::canStream()) {
             <?php } ?>
 
             var id = $(html).attr('id').replace(/[&=]/g, '');
-            var selector = '#' + id;
+            var selector = '#' + $.escapeSelector(id);
             $(selector).removeClass('notificationLiveItemRemoveThis');
 
             if ($(selector).length) {
@@ -465,7 +469,7 @@ if (User::canStream()) {
         }, 500);
 
         if (application.users && typeof application.users.views !== 'undefined') {
-            $('.views_on_total_on_live_' + application.users.transmition_key + '_' + application.users.live_servers_id).text(application.users.views);
+            $(getLiveClassSelector('views_on_total_on_live_' + application.users.transmition_key + '_' + application.users.live_servers_id)).text(application.users.views);
         }
     }
 
@@ -498,8 +502,11 @@ if (User::canStream()) {
         itemsArray.image = application.poster;
         itemsArray.title = application.title;
         itemsArray.href = application.href;
-        itemsArray.element_class = application.className + ' ' + application.type + '_app' + ' stats_app';
-        itemsArray.element_id = application.className;
+        // The template puts these in quoted attributes. "&" is not encoded: stream names never have it, and the class of a
+        // socket message is already encoded (sanitizeSocketLiveCards()).
+        var className = String(application.className).replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        itemsArray.element_class = className + ' ' + application.type + '_app' + ' stats_app';
+        itemsArray.element_id = className;
         itemsArray.icon = 'fas fa-video';
         itemsArray.type = 'info';
         itemsArray.html = '<span class="label label-danger liveNow faa-flash faa-slow animated" style="display:inline-block; float:right;">LIVE NOW</span>';
@@ -565,7 +572,8 @@ if (User::canStream()) {
             if (User::isLogged()) {
                 $_menuRightStats['applications'] = Live::getSocketLiveMenuRows($_menuRightStats['applications']);
             }
-            echo 'processViewerLiveStats(' . json_encode($_menuRightStats) . ');';
+            // className and key keep the published name as sent, so a tag inside it must not reach this script block
+            echo 'processViewerLiveStats(' . json_encode($_menuRightStats, JSON_HEX_TAG | JSON_HEX_AMP) . ');';
         }
         if (isLive()) {
             if ($liveInfo['isLive']) {

@@ -1,8 +1,9 @@
 function isInLive(json) {
-    selector1 = '#liveViewStatusID_' + json.key + '_' + json.live_servers_id;
-    selector2 = '.liveViewStatusClass_' + json.key + '_' + json.live_servers_id;
-    selector3 = '#liveViewStatusID_' + json.cleanKey + '_' + json.live_servers_id;
-    selector4 = '.liveViewStatusClass_' + json.cleanKey + '_' + json.live_servers_id;
+    // getLiveClassSelector() is in socket.js, the only caller
+    selector1 = '#' + $.escapeSelector('liveViewStatusID_' + json.key + '_' + json.live_servers_id);
+    selector2 = getLiveClassSelector('liveViewStatusClass_' + json.key + '_' + json.live_servers_id);
+    selector3 = '#' + $.escapeSelector('liveViewStatusID_' + json.cleanKey + '_' + json.live_servers_id);
+    selector4 = getLiveClassSelector('liveViewStatusClass_' + json.cleanKey + '_' + json.live_servers_id);
     //console.log('isInLive 1', json);
     //console.log('isInLive 2', selector1, selector2, selector3, selector4);
     var _isInLive = $(selector1).length || $(selector2).length || $(selector3).length || $(selector4).length;

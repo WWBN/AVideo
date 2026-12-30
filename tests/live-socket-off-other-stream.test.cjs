@@ -45,7 +45,7 @@ test('the same stream on another server keeps shared labels and cards', () => {
     let cards, labels;
     vm.runInNewContext(source, {
         document: {addEventListener(type, fn) { listeners[type] = fn; }},
-        window: {}, setTimeout() {}, $: selector => ({slideUp() { cards = selector; }}),
+        window: {}, setTimeout() {}, $: Object.assign(selector => ({slideUp() { cards = selector; }}), {escapeSelector: value => value}),
         onlineLabelOffline(value) { labels = value; }, isInLive() { return false; }
     });
     listeners.socketLiveOFFCallback({detail: {key: 'abc-2', cleanKey: 'abc', live_servers_id: 1,
@@ -61,7 +61,7 @@ test('the ended player still uses the base key for its postroll', () => {
     let poster, selectors, playerKey;
     vm.runInNewContext(source, {
         document: {addEventListener(type, fn) { listeners[type] = fn; }},
-        window: {}, setTimeout() {}, $: () => ({slideUp() {}}),
+        window: {}, setTimeout() {}, $: Object.assign(() => ({slideUp() {}}), {escapeSelector: value => value}),
         onlineLabelOffline(value) { selectors = value; },
         isInLive(value) { playerKey = value.cleanKey; return true; },
         showImage(type, key) { poster = [type, key]; }
@@ -75,7 +75,7 @@ test('the ended player still uses the base key for its postroll', () => {
 
 test('the OFF handler uses it before building the selectors', () => {
     const handler = source.slice(source.indexOf("addEventListener('socketLiveOFFCallback'"));
-    assert.ok(handler.indexOf('liveCleanKeyHasOtherStream(json)') < handler.indexOf("let selector = '.live_'"));
+    assert.ok(handler.indexOf('liveCleanKeyHasOtherStream(json)') < handler.indexOf("let selector = getLiveClassSelector('live_'"));
 });
 
 test('socket reconnects coalesce during a slow panel read and still refresh afterwards', () => {

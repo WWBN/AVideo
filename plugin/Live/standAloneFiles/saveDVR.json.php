@@ -145,7 +145,8 @@ if (!$isAdaptive) {
                     setLastSegments($indexFile, $howManySegments);
                 }
                 $endLine = PHP_EOL . '#EXT-X-ENDLIST';
-                $appendCommand = "echo \"{$endLine}\" >> {$indexFile}";
+                // The copied directories are named after the published stream, and the streamer chooses part of that name.
+                $appendCommand = "echo \"{$endLine}\" >> " . escapeshellarg($indexFile);
                 error_log("saveDVR: append [{$appendCommand}]");
                 exec($appendCommand, $output, $return_var);
                 if ($return_var !== 0) {

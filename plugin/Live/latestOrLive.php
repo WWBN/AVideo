@@ -408,7 +408,7 @@ if (!empty($isLiveLink)) {
              console.log(event.data);
              });
              */
-        parent.postMessage(<?php echo _json_encode($objectToReturnToParentIframe); ?>, "*");
+        parent.postMessage(<?php echo json_encode(_utf8_encode_recursive($objectToReturnToParentIframe), JSON_HEX_TAG | JSON_HEX_AMP); ?>, "*");
 
         function pausePlayer() {
             player.pause();

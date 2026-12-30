@@ -9,6 +9,9 @@ if (empty($streamName)) {
 if(empty($streamName)){
     //return false;
 }
+// The embed pages pass the stream key as stored, plus the clean index. The name is printed below in HTML, in JavaScript
+// strings and in function names: keep only the characters isLive() keeps.
+$streamName = Live::getLiveParametersFromKey($streamName)['key'];
 $liveViewStatusID = str_replace('-', '_', "liveViewStatusID_{$streamName}_{$live_servers_id}");
 $liveViewStatusClass = "liveViewStatusClass liveViewStatusClass_{$streamName} liveViewStatusClass_{$streamName}_{$live_servers_id}";
 // This page already has the key; socket.js maps the public id of a user-group restricted live back to it.

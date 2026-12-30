@@ -521,12 +521,40 @@ class LiveOpenGraphSourceTest extends TestCase
     /** the page outputs of a viewer the live page accepts: today's isLive() value, key and source */
     private function assertPageKeepsTheKey($html, array $live)
     {
-        $this->assertStringContainsString('var isLive = ' . json_encode($live) . ';', $html);
+        $this->assertStringContainsString('var isLive = ' . json_encode($live, JSON_HEX_TAG | JSON_HEX_AMP) . ';', $html);
         $this->assertStringContainsString("var webSocketLiveKey = '" . json_encode($live) . "';", $html);
         $this->assertStringContainsString("total_on_live_{$live['key']}_{$live['live_servers_id']}", $html);
         $this->assertStringContainsString("liveViewStatusClass_{$live['key']}_{$live['live_servers_id']}", $html);
         if (empty($live['live_schedule'])) {
             $this->assertHasSource($live['cleanKey'], $html);
+        }
+    }
+
+    public function testTheRequestedLiveIndexStaysInsideTheScriptValues()
+    {
+        $this->viewer(self::MEMBER);
+        foreach (['2', "Ann's <b>cam</b> & \"two\""] as $index) {
+            $this->request(['live_transmitions_id' => 10, 'live_index' => $index]);
+            $this->livePage('groupkey');
+            $normalized = LiveStreamTitle::normalizeIndex($index);
+            $this->assertSame($normalized, isLive()['live_index']);
+            // the second round has no selector in the request: the script values stay encoded even when something else
+            // fills the live key array
+            foreach ([$normalized, $index] as $round => $live_index) {
+                if ($round === 1) {
+                    $_REQUEST = [];
+                    $GLOBALS['getLiveKey']['live_index'] = $live_index;
+                }
+                $live = isLive();
+                $this->assertSame($live_index, $live['live_index']);
+                $html = self::renderPage();
+                $this->assertStringNotContainsString("Ann's <b>", $html);
+                $this->assertSame(1, preg_match('/var isLive = (.*?);<\/script>/', $html, $match));
+                $this->assertDoesNotMatchRegularExpression('/[<>&]/', $match[1]);
+                $this->assertSame($live, json_decode($match[1], true));
+                // script.js sends this text to getWebSocket.json.php, which decodes it
+                $this->assertSame($live, $this->webSocketLiveKey($html));
+            }
         }
     }
 
