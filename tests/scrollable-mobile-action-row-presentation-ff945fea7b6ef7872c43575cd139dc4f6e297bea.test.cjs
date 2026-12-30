@@ -5,7 +5,18 @@ const { resolve } = require('node:path');
 
 test("Mobile watch actions declare a nonwrapping row with horizontal overflow and hidden scrollbars", () => {
     const source = readFileSync(resolve(__dirname, '..', "view/css/videoDetails.css"), 'utf8');
-    assert.ok(source.includes("@media (max-width: 767px) {\n    .videoDetailsPanel { --video-details-gap: 14px; }\n    .videoDetailsCreator { flex-basis: 100%; }\n    .videoDetailsAdminActions { justify-content: flex-start; }\n    .videoDetailsActionButtons {\n        flex-wrap: nowrap;\n        overflow-x: auto;\n        scrollbar-width: none;\n    }"));
+    const mobile = source.match(/^@media \(max-width: 767px\) \{([\s\S]*?)^\}/m);
+    assert.ok(mobile, "Missing phone styles");
+    assert.ok(mobile[1].includes(".videoDetailsPanel { --video-details-gap: 14px; }"));
+    assert.ok(mobile[1].includes(".videoDetailsCreator { flex-basis: 100%; }"));
+    assert.ok(mobile[1].includes(".videoDetailsAdminActions { justify-content: flex-start; }"));
+
+    // The same rule also contains the edge fade that hints at more actions.
+    const row = mobile[1].match(/^[ \t]*\.videoDetailsActionButtons\s*\{([^{}]*)\}/m);
+    assert.ok(row, "Missing mobile action row");
+    assert.match(row[1], /^\s*flex-wrap:\s*nowrap;/m);
+    assert.match(row[1], /^\s*overflow-x:\s*auto;/m);
+    assert.match(row[1], /^\s*scrollbar-width:\s*none;/m);
 });
 
 test("Watch action row includes a WebKit scrollbar hiding rule", () => {
