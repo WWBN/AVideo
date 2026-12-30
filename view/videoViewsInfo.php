@@ -6,10 +6,13 @@ if (!isset($global['systemRootPath'])) {
 
 // SECURITY REVIEW (2026-08-21): see videoViewsInfo.json.php - hash branch intentionally skips
 // Video::canEdit(), it is the no-login "Share link" capability URL. DO NOT FIX here.
-if (!empty($_REQUEST['hash'])) {
-    $string = decryptString($_REQUEST['hash']);
-    $obj = json_decode($string);
-    $_videos_id = intval($obj->videos_id);
+// The hash must be signed for this link and this video (isVideoViewsInfoShareHashValid()).
+if (array_key_exists('hash', $_REQUEST) && $_REQUEST['hash'] !== '') {
+    $obj = is_string($_REQUEST['hash']) ? json_decode(decryptString($_REQUEST['hash'])) : null;
+    if (!isVideoViewsInfoShareHashValid($obj)) {
+        forbiddenPage("You cannot see this info");
+    }
+    $_videos_id = $obj->videos_id;
 } else {
     $_videos_id = intval(@$_REQUEST['videos_id']);
     if (!Video::canEdit($_videos_id)) {
@@ -21,13 +24,15 @@ if (empty($_videos_id)) {
 }
 $v = new Video('', '', $_videos_id);
 require_once $global['systemRootPath'] . 'objects/AVideoEditor.php';
-// SECURITY REVIEW (2026-08-21): this bare {videos_id} blob was reported as reusable
+// SECURITY REVIEW (2026-08-21): this {videos_id, signature} blob was reported as reusable
 // as an encoder video_id_hash (full owner login). NOT reproducible - Video::getVideoIdFromHash()
 // requires a timeout+ownerFingerprint that this blob doesn't carry, so it decrypts fine here
 // but is rejected wherever video_id_hash is used for auth (useVideoHashOrLogin(), canEncoderEdit()).
 // Do not "fix" by adding those fields here - that would just make this link an auth credential.
+// The signature only proves that this site issued this link for this video's statistics.
 $obj = new stdClass();
 $obj->videos_id = $_videos_id;
+$obj->signature = getVideoViewsInfoShareSignature($_videos_id);
 $hash = encryptString($obj);
 // Use the share hash built above, never the request value: decryptString() ignores characters outside
 // the base64 alphabet, so a request hash with extra characters still opens this page.

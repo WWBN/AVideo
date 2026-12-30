@@ -22,13 +22,13 @@ class EvideoTokenFieldsEncodingTest extends TestCase
             return;
         }
         $helpers = [
-            'objects/functions.php' => ['encrypt_decrypt', 'encryptString', 'decryptString', 'isValidURL', 'cleanString', 'safeString', 'getSEOTitle', 'getHTMLTitle', 'fixURL', 'appendParams', 'parseVideos'],
+            'objects/functions.php' => ['encrypt_decrypt', 'encryptString', 'decryptString', 'isValidURL', 'cleanString', 'safeString', 'getSEOTitle', 'fixURL', 'appendParams', 'parseVideos', 'getIframePaths', 'addQueryStringParameter', 'fixURLQuery'],
             'objects/functionsSecurity.php' => ['xss_esc_back', 'xss_esc_once'],
             'objects/functionsPHP.php' => ['_json_decode', '_strlen', '_substr'],
             'objects/functionsFile.php' => ['mime_content_type_per_filename'],
             'locale/function.php' => ['__', 'textToLink'],
         ];
-        $code = 'function _error_log($message, $type = "") {} function getSEOComplement($options) { return ""; }';
+        $code = 'function _error_log($message, $type = "") {}';
         foreach ($helpers as $file => $names) {
             foreach ($names as $name) {
                 $code .= self::extract($file, "/^function {$name}\(.*?^\}/ms");
@@ -67,7 +67,7 @@ class Video {
     public static $videoTypeLinkVideo = 'linkVideo', $videoTypeEmbed = 'embed', $videoTypeLinkAudio = 'linkAudio';
     public static $typeOptions = ['audio', 'video', 'embed', 'article'];
     public static $iframeAllowAttributes = 'allowfullscreen';
-    public static $videoTypeVideo = 'video';
+    public static $videoTypeVideo = 'video', $videoTypeNotfound = 'notfound';
     public static $urlTypeFriendly = 'URLFriendly', $urlTypeShort = 'URLShort';
     public function __construct($title = '', $filename = '', $id = 0) {}
     public function getType() { return 'video'; }
@@ -117,37 +117,59 @@ PHP;
         $this->assertDoesNotMatchRegularExpression('/[<>"\']/', $value, $label);
     }
 
-    private static function pageTitle($v)
+    public function testIndexRoutesExternalTokensToEmbedAndKeepsLocalWatchSelectors()
     {
-        $line = self::extract('view/modeYoutube.php', '/^\/\/ make sure the title tag.*?(?=^if \(!empty\(\$video\[.users_id.\]\) && User::hasBlockedUser)/ms');
-        $evideo = $v['evideo'];
-        $video = $v['video'];
-        eval('namespace ' . __NAMESPACE__ . '; ' . $line);
-        return $titleTag;
+        global $global;
+        $global['webSiteRootURL'] = 'https://site.test/tube/';
+        self::decode(['videoLink' => 'https://vimeo.com/76979871']);
+        $token = $_GET['evideo'];
+        $_GET = ['evideo' => $token, 'autoplay' => '1'];
+        $paths = getIframePaths();
+        $this->assertSame($global['systemRootPath'] . 'view/videoEmbeded.php', $paths['path']);
+        $this->assertFalse($paths['modeYoutube']);
+        parse_str(parse_url($paths['url'], PHP_URL_QUERY), $query);
+        $this->assertSame($_GET, $query);
+
+        foreach (['v' => '31', 'videoName' => 'title', 'playlist_id' => '3', 'liveVideoName' => 'live'] as $key => $value) {
+            $_GET = [$key => $value, 'evideo' => $token];
+            $this->assertSame('view/modeYoutube.php', getIframePaths()['relative'], $key);
+        }
+        $_GET = [];
+        $this->assertSame('view/index_firstPage.php', getIframePaths()['relative']);
     }
 
-    public function testWatchPageTitlePreservesVisiblePunctuation()
+    public function testLocalWatchOptionsIgnoreAnExternalToken()
     {
-        global $config, $t, $t_insensitive;
-        $saved = [$config, $t, $t_insensitive, $_REQUEST];
+        global $video;
+        $saved = $video;
         try {
-            $config = new class {
-                public function getWebSiteTitle() { return 'Site'; }
-                public function getPageTitleSeparator() { return ' - '; }
-            };
-            $t = $t_insensitive = $_REQUEST = [];
-            foreach (['A "live" Q&A <Part 2>', 'A &quot;live&quot; Q&amp;A &lt;Part 2&gt;'] as $title) {
-                $v = self::decode(['title' => $title]);
-                // Page::getHead() translates each value before handing it to getHTMLTitle().
-                $html = getHTMLTitle([__(self::pageTitle($v))]);
-                $this->assertSame('<title>A &quot;live&quot; Q&amp;A &lt;Part 2&gt; - Site</title>', $html);
-            }
-            $prefix = str_repeat('á', 116) . '&';
-            $v = self::decode(['title' => $prefix . ' Live']);
-            $this->assertSame(htmlspecialchars($prefix . '...', ENT_QUOTES, 'UTF-8'), self::pageTitle($v));
+            $video = ['id' => 31, 'type' => 'video'];
+            self::decode(['videoLink' => 'https://vimeo.com/76979871']);
+            $this->assertTrue(Video::showYoutubeModeOptions());
+            $video = ['id' => 31, 'type' => Video::$videoTypeNotfound];
+            self::decode(['views_count' => 12]);
+            $this->assertFalse(Video::showYoutubeModeOptions());
         } finally {
-            [$config, $t, $t_insensitive, $_REQUEST] = $saved;
+            $video = $saved;
         }
+    }
+
+    public function testParseVideosConvertsOldLinksToPlayableEmbedLinks()
+    {
+        $expected = self::decode(['videoLink' => 'https://vimeo.com/76979871']);
+        $site = 'https://site.test/tube';
+        $url = parseVideos($site . '/evideo/' . $_GET['evideo'], 1);
+        $this->assertStringStartsWith($site . '/evideoEmbed/', $url);
+        $_GET['evideo'] = basename(parse_url($url, PHP_URL_PATH));
+        $this->assertSame($expected['video'], Video::decodeEvideo()['video']);
+    }
+
+    public function testOrdinaryVideoTitlePathIsUnchanged()
+    {
+        $video = ['title' => 'A &amp; B | ' . str_repeat('long', 35)];
+        $line = self::extract('view/modeYoutube.php', '/^\/\/ make sure the title tag.*?(?=^if \(!empty\(\$video\[.users_id.\]\) && User::hasBlockedUser)/ms');
+        eval('namespace ' . __NAMESPACE__ . '; ' . $line);
+        $this->assertSame(getSEOTitle($video['title']), $titleTag);
     }
 
     public function testTokenTextPreservesLiteralNumbersAndOneLevelOfHtmlEntities()
@@ -155,7 +177,7 @@ PHP;
         $original = 'Session #039; Fran&ccedil;ais &amp; HTML &amp;amp;';
         $visible = 'Session #039; Français & HTML &amp;';
         $v = self::decode(['title' => $original, 'description' => $original, 'creator' => $original]);
-        foreach ([$v['video']['title'], self::pageTitle($v), $v['evideo']->description, $v['video']['creator']] as $encoded) {
+        foreach ([$v['video']['title'], $v['evideo']->description, $v['video']['creator']] as $encoded) {
             $this->assertSame($visible, html_entity_decode($encoded, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         }
     }
@@ -419,7 +441,6 @@ PHP;
         // Encoded, not lost, and never the raw HTML branch of htmlDescription().
         $this->assertSame(self::MARKUP, htmlspecialchars_decode($v['video']['title'], ENT_QUOTES));
         $this->assertStringNotContainsString('<', Video::htmlDescription($v['video']['description']));
-        $this->assertStringNotContainsString('<', self::pageTitle($v));
     }
 
     public function testAlreadyEncodedMarkupIsNotDecoded()
@@ -429,7 +450,6 @@ PHP;
             $v = self::decode(['title' => $title, 'description' => $title]);
             $this->assertInert($v['video']['title'], $title);
             $this->assertInert($v['video']['description'], $title);
-            $this->assertStringNotContainsString('<', self::pageTitle($v));
         }
     }
 
@@ -517,7 +537,6 @@ PHP;
         foreach (["Tom & Jerry - Don't stop", 'Tom &amp; Jerry - Don&#39;t stop'] as $title) {
             $v = self::decode(['title' => $title, 'videoLink' => 'https://www.youtube.com/embed/abcDEF12345']);
             $this->assertSame("Tom & Jerry - Don't stop", html_entity_decode($v['video']['title'], ENT_QUOTES, 'UTF-8'));
-            $this->assertSame("Tom & Jerry - Don't stop", html_entity_decode(self::pageTitle($v), ENT_QUOTES, 'UTF-8'));
         }
         // Token of view/url2Embed.json.php: no title, description or image.
         $v = self::decode(['videos_id' => 0, 'videoLink' => 'https://vimeo.com/76979871', 'title' => '', 'description' => '', 'webSiteRootURL' => 'https://example.test/', 'thumbnails' => false, 'poster' => false, 'filename' => '', 'type' => 'embed', 'users_id' => 1]);
@@ -525,12 +544,5 @@ PHP;
         $this->assertSame('', $v['video']['title']);
         $this->assertSame('', $v['video']['description']);
         $this->assertEmpty($v['evideo']->thumbnails);
-    }
-
-    public function testOrdinaryVideoTitlePathIsUnchanged()
-    {
-        $video = ['title' => 'A &amp; B'];
-        $titleTag = self::pageTitle(['video' => $video, 'evideo' => false]);
-        $this->assertSame(getSEOTitle('A &amp; B'), $titleTag);
     }
 }

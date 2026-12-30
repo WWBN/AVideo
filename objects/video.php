@@ -7419,7 +7419,7 @@ if (!class_exists('Video')) {
         {
             global $video;
             /** @var array<string, mixed>|null $video */
-            if (!empty($_GET['evideo'])) {
+            if (empty($video['id']) && !empty($_GET['evideo'])) {
                 $v = self::decodeEvideo();
                 if (empty($v['video']['views_count'])) {
                     return false;

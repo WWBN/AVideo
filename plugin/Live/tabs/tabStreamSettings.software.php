@@ -45,8 +45,74 @@ if (empty($GLOBALS['liveSignalPanelAssets'])) {
             <label for="streamkey"><i class="fa fa-key"></i> <?php echo __("Stream name/key"); ?>: </label>
             <div class="input-group">
                 <span class="input-group-btn">
-                    <a class="btn btn-warning" href="<?php echo $global['webSiteRootURL']; ?>plugin/Live/?resetKey=1" data-toggle="tooltip" title="<?php echo __("This also reset the Chat and views counter"); ?>"><i class="fa fa-refresh"></i> <?php echo __("Reset Key"); ?></a>
+                    <a class="btn btn-warning liveResetKeyLink" href="<?php echo htmlspecialchars($global['webSiteRootURL'], ENT_QUOTES, 'UTF-8'); ?>plugin/Live/?resetKey=1" data-toggle="tooltip" title="<?php echo htmlspecialchars(__('This also reset the Chat and views counter'), ENT_QUOTES, 'UTF-8'); ?>"><i class="fa fa-refresh"></i> <?php echo htmlspecialchars(__('Reset Key'), ENT_QUOTES, 'UTF-8'); ?></a>
                 </span>
+                <script>
+                    (function () {
+                        if (window.liveResetKeyBound) {
+                            return;
+                        }
+                        window.liveResetKeyBound = true;
+                        var reminder = 'liveResetKeyReminder';
+                        var message = [
+                            <?php echo json_encode(__('Reset your stream key?'), JSON_HEX_TAG); ?>,
+                            <?php echo json_encode(__('Your old stream key will stop working immediately.'), JSON_HEX_TAG); ?>,
+                            <?php echo json_encode(__('Update every encoder, including OBS, with the new key.'), JSON_HEX_TAG); ?>,
+                            <?php echo json_encode(__('This will also reset the chat and view counters.'), JSON_HEX_TAG); ?>
+                        ].join('\n');
+                        var confirming = false;
+
+                        $(document).on('keydown keyup', '.liveResetKeyLink', function (event) {
+                            if (event.key !== ' ' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+                                typeof avideoConfirm !== 'function') {
+                                return;
+                            }
+                            event.preventDefault();
+                            if (event.type === 'keyup') {
+                                this.click();
+                            }
+                        });
+
+                        $(document).on('click', '.liveResetKeyLink', async function (event) {
+                            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0 ||
+                                typeof avideoConfirm !== 'function') {
+                                return;
+                            }
+                            event.preventDefault();
+                            if (confirming) {
+                                return;
+                            }
+                            confirming = true;
+                            try {
+                                if (!(await avideoConfirm(message))) {
+                                    return;
+                                }
+                                try {
+                                    sessionStorage.setItem(reminder, '1');
+                                } catch (error) {
+                                    // Storage may be blocked. The confirmed reset can still proceed.
+                                }
+                                window.location.href = this.href;
+                            } finally {
+                                confirming = false;
+                            }
+                        });
+
+                        $(function () {
+                            try {
+                                if (sessionStorage.getItem(reminder) !== '1') {
+                                    return;
+                                }
+                                sessionStorage.removeItem(reminder);
+                            } catch (error) {
+                                return;
+                            }
+                            if (typeof avideoToastSuccess === 'function') {
+                                avideoToastSuccess(<?php echo json_encode(__('Stream key reset. Copy your new key and update your encoder.'), JSON_HEX_TAG); ?>);
+                            }
+                        });
+                    })();
+                </script>
                 <?php
                 getInputCopyToClipboard('streamkey', $keyForStreamSettingTab);
                 ?>

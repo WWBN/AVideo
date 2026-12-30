@@ -4,10 +4,13 @@ header('Content-Type: application/json');
 
 // SECURITY REVIEW (2026-08-21): see videoViewsInfo.json.php - hash branch intentionally skips
 // Video::canEdit(), it is the no-login "Share link" capability URL. DO NOT FIX here.
-if (!empty($_REQUEST['hash'])) {
-    $string = decryptString($_REQUEST['hash']);
-    $obj = json_decode($string);
-    $videos_id = intval($obj->videos_id);
+// The hash must be signed for this link and this video (isVideoViewsInfoShareHashValid()).
+if (array_key_exists('hash', $_REQUEST) && $_REQUEST['hash'] !== '') {
+    $obj = is_string($_REQUEST['hash']) ? json_decode(decryptString($_REQUEST['hash'])) : null;
+    if (!isVideoViewsInfoShareHashValid($obj)) {
+        forbiddenPage("You cannot see this info");
+    }
+    $videos_id = $obj->videos_id;
 } else {
     $videos_id = intval(@$_REQUEST['videos_id']);
     if (!Video::canEdit($videos_id)) {

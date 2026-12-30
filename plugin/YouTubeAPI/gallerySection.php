@@ -46,7 +46,7 @@ if (showThis($sectionName)) {
         </h3>
         <?php
         foreach ($object->videos as $video) {
-            $youtubeEmbedLink = "{$global['webSiteRootURL']}evideo/".  encryptString(json_encode($video));
+            $youtubeEmbedLink = "{$global['webSiteRootURL']}evideoEmbed/".  encryptString(json_encode($video));
             $youtubeTitle = htmlspecialchars($video->title, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             $youtubeThumbs = htmlspecialchars($video->thumbnails, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             ?>

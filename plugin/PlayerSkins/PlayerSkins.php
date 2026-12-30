@@ -128,7 +128,7 @@ class PlayerSkins extends PluginAbstract
         $html = '';
         if (empty($htmlMediaTag)) {
             if ($filename === false && !empty($_GET['evideo'])) {
-                // An external embed has no local row. Use the same validated fields as the watch page.
+                // An external embed has no local row. Use the same validated fields as the embed page.
                 $external = Video::decodeEvideo();
                 $video = $external['video'];
                 if (empty($video['videoLink'])) {

@@ -33,7 +33,8 @@ $evideo->type = 'embed';
 $evideo->users_id = User::getId();
 $evideo->thumbnails = false;
 
-$obj->playLink = "{$global['webSiteRootURL']}evideo/" . encryptString(json_encode($evideo));
 $obj->playEmbedLink = "{$global['webSiteRootURL']}evideoEmbed/" . encryptString(json_encode($evideo));
+// The external video watch page was removed. Keep this field for the clients that read it.
+$obj->playLink = $obj->playEmbedLink;
 
 die(json_encode($obj));

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function report() {
+function report(params = {}) {
     const controls = {}, requests = [], messages = [], charts = {};
     const window = {location: {href: ''}};
     const form = '#VideoViewsInfoFilters';
@@ -40,7 +40,7 @@ function report() {
         if (!stopped) for (const fn of $(form).events.change) fn.call($(form), event);
         return stopped;
     }
-    Object.assign($, {extend: Object.assign, ajax: config => requests.push(config), param: () => 'export'});
+    Object.assign($, {extend: Object.assign, ajax: config => requests.push(config), param: data => new URLSearchParams(data).toString()});
     const context = {
         $, window, webSiteRootURL: '/', avideoToastError: text => messages.push(text),
         avideoEditor: {extend() {}, plain: value => value},
@@ -50,7 +50,7 @@ function report() {
         }
     };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../view/js/videoViewsInfo.js'), 'utf8'), context);
-    context.videoViewsInfo({texts: {invalidDates: 'invalid dates'}});
+    context.videoViewsInfo({params, texts: {invalidDates: 'invalid dates'}});
     return {requests, messages, charts, window, change, click(selector) {
         $(selector).events.click[0].call($(selector));
         return $(selector).addedClass;
@@ -72,7 +72,22 @@ test('a reversed range also blocks changing another filter and exporting until c
     assert.equal(page.requests.length, before + 1);
     assert.equal(page.click('#viewsInfoMetric'), 'active');
     page.click('#videoViewsInfoCSV');
-    assert.equal(page.window.location.href, '/view/videoViewsInfo.csv.php?export');
+    assert.equal(page.window.location.href, '/view/videoViewsInfo.csv.php?dateFrom=2026-12-12&dateTo=2026-12-12');
+});
+
+test('changing dates preserves the full share hash in the summary and CSV', () => {
+    const params = {videos_id: 7, hash: 'c2hhcmU='};
+    const page = report(params);
+    page.change('#viewsInfoFrom', '2026-12-01');
+    page.change('#viewsInfoTo', '2026-12-31');
+    const filters = {dateFrom: '2026-12-01', dateTo: '2026-12-31'};
+    const summary = page.requests.at(-1);
+    assert.equal(summary.url, '/view/videoViewsInfo.json.php');
+    assert.deepEqual({...summary.data}, {summary: 1, ...params, ...filters});
+    page.click('#videoViewsInfoCSV');
+    const url = new URL(page.window.location.href, 'https://example.com');
+    assert.equal(url.pathname, '/view/videoViewsInfo.csv.php');
+    assert.deepEqual(Object.fromEntries(url.searchParams), {...params, videos_id: '7', ...filters});
 });
 
 test('one second of watch time does not turn into an empty chart', () => {
