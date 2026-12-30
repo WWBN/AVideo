@@ -16,6 +16,11 @@ if (!Video::canEdit($videos_id)) {
 
 
 $video = Video::getVideo($videos_id, "", true);
+$bookmarkVideoId = intval($videos_id);
+$chapterDuration = intval($video['duration_in_seconds'] ?? 0);
+if ($chapterDuration <= 0 && !empty($video['duration'])) {
+    $chapterDuration = max(0, intval(parseDurationToSeconds($video['duration'])));
+}
 $poster = Video::getPathToFile("{$video['filename']}.jpg");
 $isModeYouTube = true;
 $_page = new Page(array('Edit Bookmark'));
@@ -34,7 +39,31 @@ $_page->setExtraScripts(
     )
 );
 ?>
-<div class="container">
+<style>
+    .chapter-editor-page { max-width: 100%; overflow-x: hidden; }
+    .chapter-editor-page video, .chapter-editor-page img, .chapter-editor-page iframe { max-width: 100%; }
+    #suggestedChapters { overflow-wrap: anywhere; max-width: 100%; }
+    #suggestedChapters [hidden] { display: none; }
+    .chapter-draft-row, .chapter-draft-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .75em;
+        margin-top: .75em;
+    }
+    .chapter-draft-row input { flex: 1 1 12em; min-width: 0; }
+    #chapterDuration { max-width: 12em; }
+    #suggestedChapters .btn { white-space: normal; max-width: 100%; }
+    @media (max-width: 599px) {
+        .chapter-draft-row input, #suggestedChapters .btn { flex-basis: 100%; width: 100%; }
+        #suggestedChapters .btn { min-height: 44px; }
+        #chapterDuration { max-width: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        #suggestedChapters .btn, #suggestedChapters input { transition: none; }
+    }
+</style>
+<div class="container chapter-editor-page">
     <?php
    include $global['systemRootPath'] . 'view/include/video.php';
     ?>
@@ -56,6 +85,23 @@ $_page->setExtraScripts(
                                 </span>
                             </div>
                         </div>
+                    </div>
+                    <div id="suggestedChapters">
+                        <div id="chapterSuggestionControls" class="chapter-draft-actions" hidden>
+                            <?php if ($chapterDuration <= 0) { ?>
+                                <label for="chapterDuration"><?php echo htmlspecialchars(__('Duration'), ENT_QUOTES, 'UTF-8'); ?> (<?php echo htmlspecialchars(__('Seconds'), ENT_QUOTES, 'UTF-8'); ?>)</label>
+                                <input type="number" class="form-control" id="chapterDuration" min="1" max="2147483647" step="1" required disabled>
+                            <?php } ?>
+                            <button type="button" id="suggestChaptersButton" class="btn btn-default"><?php echo htmlspecialchars(__('Suggest chapters'), ENT_QUOTES, 'UTF-8'); ?></button>
+                        </div>
+                        <div id="chapterDraft" hidden>
+                            <div id="chapterDraftRows"></div>
+                            <div class="chapter-draft-actions">
+                                <button type="button" id="acceptChapters" class="btn btn-primary"><?php echo htmlspecialchars(__('Accept'), ENT_QUOTES, 'UTF-8'); ?></button>
+                                <button type="button" id="cancelChapters" class="btn btn-default"><?php echo htmlspecialchars(__('Cancel'), ENT_QUOTES, 'UTF-8'); ?></button>
+                            </div>
+                        </div>
+                        <div id="chapterStatus" role="status" aria-live="polite" tabindex="-1"></div>
                     </div>
                     <hr>
                     <div class="row">
@@ -96,21 +142,164 @@ $_page->setExtraScripts(
         setTime(time);
     }
 
-    function addBookmark() {
-        modal.showPleaseWait();
-        $.ajax({
+    function saveBookmark(time, name) {
+        return $.ajax({
             url: webSiteRootURL+'plugin/Bookmark/page/bookmarkSave.json.php',
             data: {
-                "videos_id": <?php echo intval($_GET['videos_id']); ?>,
-                "timeInSeconds": timeToSeconds($('#currentTime').val()),
-                "name": $('#subtitle').val()
+                videos_id: <?php echo $bookmarkVideoId; ?>,
+                timeInSeconds: time,
+                name: name
             },
-            type: 'post',
-            success: function(response) {
+            dataType: 'json',
+            type: 'post'
+        });
+    }
+
+    function addBookmark() {
+        if ($('#addBookmarkButton').prop('disabled')) {
+            return;
+        }
+        $('#chapterSuggestionControls').prop('hidden', true);
+        $('#chapterStatus').empty();
+        modal.showPleaseWait();
+        saveBookmark(timeToSeconds($('#currentTime').val()), $('#subtitle').val())
+            .done(function(response) {
+                if (response && response.error === false) {
+                    loadBookmark();
+                } else {
+                    bookmarkRequestFailed(response);
+                }
+            }).fail(function(xhr) {
+                bookmarkRequestFailed(xhr.responseJSON);
+            });
+    }
+
+    function bookmarkRequestFailed(response) {
+        modal.hidePleaseWait();
+        $('#chapterStatus').text(response?.msg || __('Request failed'));
+        updateChapterControls();
+    }
+
+    function suggestedChapterTimes(duration) {
+        if (!Number.isSafeInteger(duration) || duration <= 0 || duration > 2147483647) {
+            return [];
+        }
+        var step = [10, 15, 30, 60, 120, 300, 600].find(function(seconds) {
+            return duration <= seconds * 10;
+        }) || Math.ceil(duration / 10);
+        var times = [];
+        for (var time = 0; time < duration; time += step) {
+            times.push(time);
+        }
+        return times;
+    }
+
+    function updateChapterControls() {
+        var drafting = !$('#chapterDraft').prop('hidden');
+        var available = <?php echo json_encode(AVideoPlugin::isEnabledByName('Bookmark') ? true : false); ?> &&
+            Array.isArray(allBookmarksArray.rows) && !bookmarksArray.length && !drafting;
+        $('#chapterSuggestionControls').prop('hidden', !available);
+        $('#chapterDuration').prop('disabled', !available);
+        $('#addBookmarkButton, #subtitle').prop('disabled', drafting);
+    }
+
+    function closeChapterDraft() {
+        $('#chapterDraftRows').empty();
+        $('#chapterDraft').prop('hidden', true);
+        $('#chapterStatus').empty();
+        updateChapterControls();
+        if ($('#chapterSuggestionControls').prop('hidden')) {
+            $('#addBookmarkButton').trigger('focus');
+        } else {
+            $('#suggestChaptersButton').trigger('focus');
+        }
+    }
+
+    function suggestChapters() {
+        if (!Array.isArray(allBookmarksArray.rows) || bookmarksArray.length || !$('#chapterDraft').prop('hidden')) {
+            return;
+        }
+        var durationInput = document.getElementById('chapterDuration');
+        if (durationInput && !durationInput.reportValidity()) {
+            return;
+        }
+        var duration = durationInput ? durationInput.valueAsNumber : <?php echo intval($chapterDuration); ?>;
+        var times = suggestedChapterTimes(duration);
+        if (!times.length) {
+            $('#chapterStatus').text(__('Invalid duration'));
+            return;
+        }
+        var rows = $('#chapterDraftRows').empty();
+        times.forEach(function(time, index) {
+            var stamp = Math.floor(time / 60) + ':' + String(time % 60).padStart(2, '0');
+            var row = $('<div>').addClass('chapter-draft-row').data('time', time).appendTo(rows);
+            $('<span>').addClass('chapter-draft-time').text(stamp).appendTo(row);
+            $('<input type="text" required>').addClass('form-control')
+                .attr('aria-label', __('Chapter') + ' ' + stamp)
+                .val(__('Part') + ' ' + (index + 1)).appendTo(row);
+            $('<button type="button">').addClass('btn btn-default').text(__('Remove'))
+                .attr('aria-label', __('Remove') + ' ' + stamp).appendTo(row);
+        });
+        $('#chapterStatus').empty();
+        $('#chapterDraft').prop('hidden', false);
+        updateChapterControls();
+        rows.find('input').first().trigger('focus');
+    }
+
+    function removeChapterDraftRow() {
+        var row = $(this).closest('.chapter-draft-row');
+        var next = row.next().length ? row.next() : row.prev();
+        row.remove();
+        if (next.length) {
+            next.find('input').trigger('focus');
+        } else {
+            closeChapterDraft();
+        }
+    }
+
+    async function acceptChapters() {
+        var rows = $('#chapterDraftRows .chapter-draft-row').toArray();
+        if (!rows.length || $('#acceptChapters').prop('disabled')) {
+            return;
+        }
+        for (var row of rows) {
+            var input = row.querySelector('input');
+            if (!input.value.trim()) {
+                $('#chapterStatus').text(__('Enter a chapter name'));
+                input.focus();
+                return;
+            }
+        }
+        $('#chapterDraft').find('button, input').prop('disabled', true);
+        $('#chapterStatus').empty();
+        modal.showPleaseWait();
+        var saved = 0;
+        try {
+            for (var item of rows) {
+                var response = await saveBookmark($(item).data('time'), item.querySelector('input').value.trim());
+                if (!response || response.error !== false) {
+                    throw new Error(response?.msg || __('Request failed'));
+                }
+                saved++;
+            }
+            $('#chapterDraftRows').empty();
+            $('#chapterDraft').prop('hidden', true);
+            $('#chapterStatus').text(__('Saved'));
+            loadBookmark();
+        } catch (error) {
+            // Each successful POST is permanent. Keep only the unsaved rows editable for retry.
+            rows.slice(0, saved).forEach(function(item) { item.remove(); });
+            var message = error.responseJSON?.msg || error.message || __('Request failed');
+            $('#chapterStatus').text((saved ? __('Saved') + ' ' + saved + '. ' : '') + message);
+            if (saved) {
                 loadBookmark();
+            } else {
                 modal.hidePleaseWait();
             }
-        });
+        } finally {
+            $('#chapterDraft').find('button, input').prop('disabled', false);
+            $('#chapterStatus').trigger('focus');
+        }
     }
 
     function createList() {
@@ -162,14 +351,25 @@ $_page->setExtraScripts(
 
 
     function loadBookmark() {
+        allBookmarksArray = [];
+        updateChapterControls();
         modal.showPleaseWait();
         $.ajax({
-            url: webSiteRootURL+'plugin/Bookmark/getBookmarks.json.php?videos_id=<?php echo $_GET['videos_id'] ?>',
+            url: webSiteRootURL+'plugin/Bookmark/getBookmarks.json.php?videos_id=<?php echo $bookmarkVideoId; ?>',
+            dataType: 'json',
             success: function(response) {
+                if (!response || response.error || !Array.isArray(response.rows)) {
+                    bookmarkRequestFailed(response);
+                    return;
+                }
                 allBookmarksArray = response;
-                bookmarksArray = (allBookmarksArray.rows);
+                bookmarksArray = response.rows;
                 createList();
+                updateChapterControls();
                 modal.hidePleaseWait();
+            },
+            error: function(xhr) {
+                bookmarkRequestFailed(xhr.responseJSON);
             }
         });
     }
@@ -178,6 +378,20 @@ $_page->setExtraScripts(
     $(document).ready(function() {
 
         loadBookmark();
+
+        $('#suggestChaptersButton').on('click', suggestChapters);
+        $('#cancelChapters').on('click', closeChapterDraft);
+        $('#acceptChapters').on('click', acceptChapters);
+        $('#chapterDraftRows').on('click', 'button', removeChapterDraftRow);
+        $('#suggestedChapters').on('keydown', 'input', function(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                event.stopPropagation();
+                if (this.id === 'chapterDuration') {
+                    suggestChapters();
+                }
+            }
+        });
 
         $('#addBookmarkButton').click(function() {
             addBookmark();
