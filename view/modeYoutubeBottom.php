@@ -433,8 +433,9 @@ $videoDetails['menus'] = _ob_get_clean();
                 </div>
                 <?php
             }
+            $showVideoDescription = $video['type'] !== Video::$videoTypeNotfound && $video['type'] !== Video::$videoTypeArticle && !isHTMLEmpty($video['description'] ?? '');
             if (AVideoPlugin::isEnabledByName('Bookmark')) {
-                $Chapters = Bookmark::generateChaptersHTML($video['id']);
+                $Chapters = Bookmark::generateChaptersHTML($video['id'], $showVideoDescription ? ($video['description'] ?? null) : null);
                 if (!empty($Chapters)) {
                 ?>
                     <div class="clearfix"></div>
@@ -451,7 +452,7 @@ $videoDetails['menus'] = _ob_get_clean();
                 <?php
                 }
             }
-            if ($video['type'] !== Video::$videoTypeNotfound && $video['type'] !== Video::$videoTypeArticle && !isHTMLEmpty($video['description'])) {
+            if ($showVideoDescription) {
                 ?>
                 <div class="clearfix"></div>
                 <div class="col-xs-4 col-sm-2 col-lg-2 text-right"><strong><?php echo __("Description"); ?>:</strong></div>
