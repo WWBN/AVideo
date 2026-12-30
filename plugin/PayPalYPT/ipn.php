@@ -56,6 +56,7 @@ if (empty($_POST["recurring_payment_id"])) {
     $paypalTxnId = (string) ($_POST['txn_id'] ?? '');
     $paypalAmount = empty($_POST['mc_gross']) ? ($_POST['amount'] ?? '') : $_POST['mc_gross'];
     $paypalCurrency = empty($_POST['mc_currency']) ? ($_POST['currency_code'] ?? '') : $_POST['mc_currency'];
+    $paypalPaymentDate = $_POST['payment_date'] ?? ($_POST['time_created'] ?? '');
     if ($paypalTxnType === 'recurring_payment_profile_created' && ($_POST['initial_payment_status'] ?? '') === 'Completed'
         && !empty($_POST['initial_payment_txn_id'])) {
         // The agreement's first payment (setup fee): same sale ID as the webhook and the checkout return.
@@ -77,7 +78,7 @@ if (empty($_POST["recurring_payment_id"])) {
 
     // check for the recurrement payment
     $subscription = AVideoPlugin::loadPluginIfEnabled("Subscription");
-    if (!empty($subscription)) {
+    if (!empty($subscription) || !empty(AVideoPlugin::loadPluginIfEnabled('FansSubscriptions'))) {
         $owner = PayPalPaymentProcessor::findAgreementOwner($_POST["recurring_payment_id"]);
         $users_id = $owner['users_id'] ?? 0;
         _error_log("PayPalIPN: user found from recurring_payment_id (users_id = {$users_id}) ");
@@ -88,6 +89,8 @@ if (empty($_POST["recurring_payment_id"])) {
             if (empty($users_id)) {
                 // not an AVideo subscription: acknowledge it so PayPal does not resend it
                 _error_log("PayPalIPN: ignored, no AVideo subscription for this agreement {$logContext}", AVideoLog::$WARNING);
+            } elseif (PayPalPaymentProcessor::isFirstFansPayment($owner, $paypalPaymentDate)) {
+                _error_log("PayPalIPN: acknowledged, first payment of the fan plan was credited on the return {$logContext}");
             } else {
                 try {
                     // IPNcheck() verified this server-to-server delivery; the wallet ledger serializes this payment.
@@ -102,7 +105,7 @@ if (empty($_POST["recurring_payment_id"])) {
                                 || (!empty($_POST['verify_sign']) && WalletLog::hasProcessedPayment('paypal',
                                     [(string) $_POST['verify_sign']], $plugin->getOrCreateWallet($users_id)->getId(),
                                     ['legacyDescriptions' => PayPalPaymentProcessor::LEGACY_DESCRIPTIONS]));
-                        });
+                        }, $owner['fans_plans_id'] ?? 0);
                     $obj->error = false;
                     PayPalYPT::recordDelivery('ipn', $paypalTxnType);
                 } catch (\Throwable $error) {

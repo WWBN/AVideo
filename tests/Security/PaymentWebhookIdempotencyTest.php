@@ -251,6 +251,14 @@ class FansSubscriptions {
         ++self::$renewals;
         return false; // no redirect, so the handler's exit is never reached
     }
+    // Recurring charges confirmed by PayPal: the real method refuses a payment below the plan price.
+    public static $recurring = [];
+    public static function renewFromRecurringPayment($subscriber, $plan, $amountPaid) {
+        if ($amountPaid < 10) { return (object) ['error' => true, 'msg' => 'Payment is below the plan price']; }
+        self::$recurring[] = [$subscriber, $plan, $amountPaid];
+        Payments::transferBalance($subscriber, 8, 10, 'Fans Subscription', true);
+        return (object) ['error' => false, 'msg' => ''];
+    }
 }
 class PayPalYPT {
     public static $deliveries = [];
@@ -281,6 +289,8 @@ class PayPalYPT {
     }
 }
 class PayPalYPT_log {
+    public static $approval = false; // the row ipnV2.php saved when the fan approved the agreement
+    public static function getFirstFromAgreement($id) { return self::$approval; }
     private $user, $paymentId, $value, $json, $token;
     public function __construct($id) {}
     public function setUsers_id($id) { $this->user = $id; }
@@ -385,6 +395,8 @@ class PaymentWebhookIdempotencyTest extends TestCase
         PayPalDelivery::$failRenewal = PayPalDelivery::$ignoreLegacy = false;
         PayPalDelivery::$filterRequest = false;
         FansSubscriptions::$renewals = 0;
+        FansSubscriptions::$recurring = [];
+        PayPalYPT_log::$approval = false;
         User::$logged = false;
         PayPalDelivery::$tokenAgreement = null;
         PayPalDelivery::$lastAgreement = null;
@@ -536,6 +548,81 @@ class PaymentWebhookIdempotencyTest extends TestCase
         $this->deliverPayPalIpn();
         $this->assertSame(1, $this->db->renewals);
         $this->assertSame(1, $this->db->commits);
+    }
+    /** The agreement belongs to no Subscription plan: ipnV2.php started it for a fan plan 30 days ago. */
+    private function approveFansAgreement($type = 'FansSubscriptions') {
+        PayPalDelivery::$agreement = false;
+        $request = json_encode(['users_id' => 7, 'type' => $type, 'Fsubscriptions_plan_id' => 4]);
+        PayPalYPT_log::$approval = ['users_id' => 7, 'created_time' => time() - 30 * 86400, 'json' => json_encode(['get' => ['json' => $request]])];
+    }
+    public function fansProviders() { return [[true], [false]]; }
+    /** @dataProvider fansProviders */
+    public function testFansRecurringChargeRenewsTheFanOnceForWebhookAndIpn($subscriptionEnabled) {
+        $this->approveFansAgreement();
+        AVideoPlugin::$subscriptionEnabled = $subscriptionEnabled;
+        $this->deliverPayPalWebhook();
+        $this->deliverPayPalIpn();
+        $this->deliverPayPalWebhook();
+        $this->assertSame([[7, 4, 10.0]], array_map(function ($call) { return [$call[0], $call[1], (float) $call[2]]; }, FansSubscriptions::$recurring));
+        $this->assertEquals([7 => 0, 8 => 10], $this->db->balances);
+        $this->assertSame(0, $this->db->renewals, 'A fan charge never renews a Subscription plan');
+    }
+    public function testFansRecurringIpnAloneAlsoRenews() {
+        $this->approveFansAgreement();
+        $this->deliverPayPalIpn();
+        $this->assertCount(1, FansSubscriptions::$recurring);
+        $this->assertSame(200, PayPalDelivery::$status);
+    }
+    public function testFirstFansPaymentCreditedOnTheReturnIsNotCreditedAgain() {
+        $this->approveFansAgreement();
+        PayPalYPT_log::$approval['created_time'] = time() - 60;
+        $this->deliverPayPalWebhook();
+        $this->deliverPayPalIpn();
+        $this->assertSame([], FansSubscriptions::$recurring);
+        $this->assertEquals([7 => 0, 8 => 0], $this->db->balances);
+        $this->assertSame([], $this->db->logs);
+        $this->assertSame(200, PayPalDelivery::$status);
+    }
+    public function testDelayedNotificationOfTheFirstFansPaymentUsesThePaymentDate() {
+        $this->approveFansAgreement();
+        PayPalDelivery::$webhook->webhook_event->resource->create_time = gmdate('Y-m-d\TH:i:s\Z', PayPalYPT_log::$approval['created_time'] + 30);
+        $this->deliverPayPalWebhook();
+        $_POST['payment_date'] = gmdate('H:i:s M d, Y', PayPalYPT_log::$approval['created_time'] + 30) . ' UTC';
+        $this->deliverPayPalIpn();
+        $this->assertSame([], FansSubscriptions::$recurring);
+        $this->assertSame([], $this->db->logs);
+    }
+    public function testFansPaymentBelowThePlanPriceStaysInTheWallet() {
+        $this->approveFansAgreement();
+        PayPalDelivery::$webhook->webhook_event->resource->amount->total = '4.00';
+        $this->deliverPayPalWebhook();
+        $this->assertSame([], FansSubscriptions::$recurring);
+        $this->assertEquals([7 => 4, 8 => 0], $this->db->balances);
+    }
+    public function testAgreementOfAnotherPurchaseTypeIsNotAFanRenewal() {
+        $this->approveFansAgreement('Subscription');
+        $this->deliverPayPalWebhook();
+        $this->deliverPayPalIpn();
+        $this->assertSame([], FansSubscriptions::$recurring);
+        $this->assertSame([], $this->db->logs);
+        $this->assertSame(200, PayPalDelivery::$status);
+    }
+    /** PayPal posts the renewals of a V2 agreement to ipnV2.php, its notify_url. */
+    public function testPayPalV2NotifyUrlForwardsTheNotificationToIpn() {
+        $source = $this->payPalHandlerSource('ipnV2.php');
+        $source = str_replace("require __DIR__ . '/ipn.php';", "throw new PayPalDeliveryStopped('ipn.php');", $source, $count);
+        $this->assertSame(1, $count);
+        $run = function () use ($source) {
+            $global =& $GLOBALS['global'];
+            $code = str_replace('die(', 'throw new PayPalDeliveryStopped(', $source);
+            try { eval('namespace ' . __NAMESPACE__ . '; use RuntimeException; use Throwable; use stdClass;' . $code); }
+            catch (PayPalDeliveryStopped $stop) { return $stop->getMessage(); }
+        };
+        $this->assertSame('ipn.php', $run());
+        // the browser return keeps its own flow
+        $_GET = ['json' => '{"users_id":7}'];
+        $_REQUEST = ['success' => 1];
+        $this->assertStringContainsString('Invalid request', $run());
     }
     public function tokenReturnSessions() { return [[false], [true]]; }
     /**

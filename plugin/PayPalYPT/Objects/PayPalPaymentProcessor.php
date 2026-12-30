@@ -11,6 +11,9 @@ class PayPalPaymentProcessor
     const PROVIDER = 'paypal';
     // Pre-ledger PayPal credits are recognized by these wallet descriptions.
     const LEGACY_DESCRIPTIONS = ['Paypal recurrent%', 'PayPal Subscription from token%'];
+    // ipnV2.php already credited the first payment of a fan agreement (its log has the token, not the sale ID).
+    // The next charge is at least one day later, on PayPal's billing hour.
+    const FIRST_PAYMENT_WINDOW = 21600;
 
     /** Provider callbacks have no browser origin; model saves must still be allowed for this delivery only. */
     public static function withoutBrowserOrigin(callable $work)
@@ -99,18 +102,20 @@ class PayPalPaymentProcessor
     /**
      * One completed payment of a billing agreement (first payment or renewal), confirmed by the caller.
      * The wallet ledger keys it by the sale ID, which is the IPN txn_id and the webhook resource.id.
+     * $fansPlansId: the agreement pays a FansSubscriptions plan instead of a Subscription plan.
      */
-    public static function processSubscriptionSale($wallet, $users_id, $plans_id, $agreementId, array $paymentIds, $amount, $description, $json, array $logFields = [], ?callable $legacyCheck = null)
+    public static function processSubscriptionSale($wallet, $users_id, $plans_id, $agreementId, array $paymentIds, $amount, $description, $json, array $logFields = [], ?callable $legacyCheck = null, $fansPlansId = 0)
     {
         $logContext = 'agreement=' . $agreementId . ' payment_ids=' . implode(',', $paymentIds)
-            . ' users_id=' . intval($users_id) . ' plans_id=' . intval($plans_id) . ' amount=' . floatval($amount);
+            . ' users_id=' . intval($users_id) . ' plans_id=' . intval($plans_id) . ' amount=' . floatval($amount)
+            . (empty($fansPlansId) ? '' : ' fans_plans_id=' . intval($fansPlansId));
         $options = ['legacyDescriptions' => self::LEGACY_DESCRIPTIONS];
         if ($legacyCheck !== null) {
             $options['legacyCheck'] = $legacyCheck;
         }
-        return self::withoutBrowserOrigin(function () use ($wallet, $users_id, $plans_id, $agreementId, $paymentIds, $amount, $description, $json, $logFields, $logContext, $options) {
+        return self::withoutBrowserOrigin(function () use ($wallet, $users_id, $plans_id, $agreementId, $paymentIds, $amount, $description, $json, $logFields, $logContext, $options, $fansPlansId) {
             return $wallet->processPaymentOnce(self::PROVIDER, $paymentIds, $users_id,
-                function () use ($wallet, $users_id, $plans_id, $agreementId, $paymentIds, $amount, $description, $json, $logFields, $logContext) {
+                function () use ($wallet, $users_id, $plans_id, $agreementId, $paymentIds, $amount, $description, $json, $logFields, $logContext, $fansPlansId) {
                     $pp = new PayPalYPT_log(0);
                     $pp->setUsers_id($users_id);
                     $pp->setAgreement_id($agreementId);
@@ -127,10 +132,10 @@ class PayPalPaymentProcessor
                         throw new RuntimeException("Cannot save the PayPal log {$logContext}");
                     }
                     $wallet->addBalance($users_id, $amount, $description, is_string($json) ? $json : json_encode($json));
-                    $renewed = $wallet->runPaymentStep(function () use ($users_id, $plans_id, $logContext) {
-                        $renew = Subscription::renew($users_id, $plans_id);
+                    $renewed = $wallet->runPaymentStep(function () use ($users_id, $plans_id, $logContext, $fansPlansId, $amount) {
+                        $renew = empty($fansPlansId) ? Subscription::renew($users_id, $plans_id) : self::renewFansPlan($users_id, $fansPlansId, $amount);
                         if (!isset($renew->error) || $renew->error) {
-                            _error_log('PayPal: Subscription::renew failed: ' . ($renew->msg ?? '') . " {$logContext}", AVideoLog::$ERROR);
+                            _error_log('PayPal: ' . (empty($fansPlansId) ? 'Subscription' : 'FansSubscriptions') . '::renew failed: ' . ($renew->msg ?? '') . " {$logContext}", AVideoLog::$ERROR);
                             return false;
                         }
                         return true;
@@ -148,20 +153,64 @@ class PayPalPaymentProcessor
         });
     }
 
-    /** Finds the AVideo buyer of a billing agreement: the Subscription row, else the checkout that created it. */
+    /**
+     * Finds the AVideo buyer of a billing agreement: the Subscription row, else the checkout that created it,
+     * else the fan plan (FansSubscriptions) whose first payment was approved through ipnV2.php.
+     */
     public static function findAgreementOwner($agreementId)
     {
-        $row = Subscription::getFromAgreement($agreementId);
-        if (!empty($row['users_id'])) {
-            return ['users_id' => intval($row['users_id']), 'plans_id' => intval($row['subscriptions_plans_id'])];
+        if (!empty(AVideoPlugin::loadPluginIfEnabled('Subscription'))) {
+            $row = Subscription::getFromAgreement($agreementId);
+            if (!empty($row['users_id'])) {
+                return ['users_id' => intval($row['users_id']), 'plans_id' => intval($row['subscriptions_plans_id'])];
+            }
+            // A buyer who re-subscribes keeps the old agreement in the Subscription row; payments of the new
+            // agreement are still identified by the checkout that started it.
+            $checkout = PayPalYPT_checkout::isInstalled() ? PayPalYPT_checkout::getByAgreementId($agreementId) : false;
+            if (!empty($checkout) && !empty($checkout['selection']['plans_id'])) {
+                return ['users_id' => intval($checkout['users_id']), 'plans_id' => intval($checkout['selection']['plans_id'])];
+            }
         }
-        // A buyer who re-subscribes keeps the old agreement in the Subscription row; payments of the new
-        // agreement are still identified by the checkout that started it.
-        $checkout = PayPalYPT_checkout::isInstalled() ? PayPalYPT_checkout::getByAgreementId($agreementId) : false;
-        if (!empty($checkout) && !empty($checkout['selection']['plans_id'])) {
-            return ['users_id' => intval($checkout['users_id']), 'plans_id' => intval($checkout['selection']['plans_id'])];
+        return self::findFansAgreementOwner($agreementId);
+    }
+
+    private static function findFansAgreementOwner($agreementId)
+    {
+        if (empty(AVideoPlugin::loadPluginIfEnabled('FansSubscriptions'))) {
+            return false;
         }
-        return false;
+        $log = PayPalYPT_log::getFirstFromAgreement($agreementId);
+        if (empty($log['users_id'])) {
+            return false;
+        }
+        // Saved from the browser return, so the plan in it is not proof of anything: renewFansPlan() never
+        // spends more than the payment that is being processed.
+        $saved = _json_decode($log['json']);
+        $request = $saved->get->json ?? null;
+        $request = is_string($request) ? _json_decode($request) : $request;
+        if (($request->type ?? '') !== 'FansSubscriptions' || empty($request->Fsubscriptions_plan_id)) {
+            return false;
+        }
+        return ['users_id' => intval($log['users_id']), 'plans_id' => 0, 'fans_plans_id' => intval($request->Fsubscriptions_plan_id),
+            'first_payment_time' => intval($log['created_time'])];
+    }
+
+    /** True for the payment that ipnV2.php already credited when the fan came back from PayPal. */
+    public static function isFirstFansPayment(array $owner, $paymentDate)
+    {
+        if (empty($owner['fans_plans_id'])) {
+            return false;
+        }
+        $time = strtotime((string) $paymentDate);
+        return ($time === false ? time() : $time) < $owner['first_payment_time'] + self::FIRST_PAYMENT_WINDOW;
+    }
+
+    private static function renewFansPlan($users_id, $fansPlansId, $amount)
+    {
+        if (!method_exists(FansSubscriptions::class, 'renewFromRecurringPayment')) {
+            return (object) ['error' => true, 'msg' => 'Update the FansSubscriptions plugin to renew fan plans'];
+        }
+        return FansSubscriptions::renewFromRecurringPayment($users_id, $fansPlansId, $amount);
     }
 
     private static function logContext($checkout, $sale, $source)

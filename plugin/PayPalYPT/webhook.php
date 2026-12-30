@@ -26,13 +26,15 @@ try {
         _error_log('Paypal:Webhook verified event=' . preg_replace('/[^A-Z0-9-]/i', '', $token) . ' type=' . preg_replace('/[^A-Z0-9._-]/i', '', $eventType)
             . ' resource=' . preg_replace('/[^A-Z0-9_-]/i', '', (string) ($resource->id ?? '')));
         if ($eventType === 'PAYMENT.SALE.COMPLETED' && !empty($resource->billing_agreement_id)) {
-            if (!empty(AVideoPlugin::loadPluginIfEnabled('Subscription'))) {
+            if (!empty(AVideoPlugin::loadPluginIfEnabled('Subscription')) || !empty(AVideoPlugin::loadPluginIfEnabled('FansSubscriptions'))) {
                 $agreementId = (string) $resource->billing_agreement_id;
                 $owner = PayPalPaymentProcessor::findAgreementOwner($agreementId);
                 $payment_amount = empty($resource->amount->total) ? $resource->transaction_fee->value : $resource->amount->total;
                 $payment_currency = empty($resource->amount->currency) ? $resource->transaction_fee->currency : $resource->amount->currency;
                 if (empty($owner)) {
                     _error_log("Paypal:Webhook ignored, no AVideo subscription for agreement={$agreementId}", AVideoLog::$WARNING);
+                } elseif (PayPalPaymentProcessor::isFirstFansPayment($owner, $resource->create_time ?? '')) {
+                    _error_log("Paypal:Webhook acknowledged, first payment of the fan plan was credited on the return agreement={$agreementId}");
                 } elseif ($walletObject->currency !== $payment_currency) {
                     _error_log("Paypal:Webhook FAIL currency check $walletObject->currency===$payment_currency ");
                 } else {
@@ -40,6 +42,8 @@ try {
                     if (!empty($owner['plans_id'])) {
                         $plan = new SubscriptionPlansTable($owner['plans_id']);
                         $description .= " " . $plan->getName();
+                    } elseif (!empty($owner['fans_plans_id'])) {
+                        $description .= " Fans Subscription";
                     }
                     $paymentId = (string) ($resource->id ?? $token);
                     $saleRecord = ['event_id' => $token, 'event_type' => $eventType, 'sale_id' => $paymentId, 'agreement_id' => $agreementId];
@@ -48,7 +52,7 @@ try {
                         [$paymentId, $token], $payment_amount, $description, $saleRecord, ['token' => $token],
                         function () use ($token, $paymentId) {
                             return PayPalYPT::isTokenUsed($token) || PayPalYPT::isRecurringPaymentIdUsed($paymentId);
-                        });
+                        }, $owner['fans_plans_id'] ?? 0);
                 }
             }
         } elseif (in_array($eventType, ['PAYMENT.SALE.COMPLETED', 'PAYMENT.SALE.PENDING', 'PAYMENT.SALE.DENIED'], true)

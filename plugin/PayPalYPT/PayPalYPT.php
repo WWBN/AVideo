@@ -1796,8 +1796,10 @@ class PayPalYPT extends PluginAbstract
             $status['continue_url'] = $eventURL;
             if ($done && $checkout['fulfillment'] === 'live_ready') {
                 $started = strtotime(($selection['live_starts'] ?? '') . ' UTC') <= time();
-                $status['access_until'] = (string) ($selection['live_ends'] ?? '') . ' UTC';
-                $status['live_starts'] = (string) ($selection['live_starts'] ?? '') . ' UTC';
+                // The selection is in UTC: show the buyer's own time zone (this request comes from the buyer's browser)
+                $timezone = date_default_timezone_get();
+                $status['access_until'] = convertDateFromToTimezone((string) ($selection['live_ends'] ?? ''), 'UTC', $timezone) . " ({$timezone})";
+                $status['live_starts'] = convertDateFromToTimezone((string) ($selection['live_starts'] ?? ''), 'UTC', $timezone) . " ({$timezone})";
                 $status['live_started'] = $started;
                 if ($started && class_exists('Live')) {
                     $status['continue_url'] = Live::getLinkToLiveFromUsers_id(intval($selection['live_owner'] ?? 0));

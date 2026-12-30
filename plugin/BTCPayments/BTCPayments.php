@@ -836,8 +836,10 @@ class BTCPayments extends PluginAbstract
             $public['continue_url'] = $eventURL;
             if ($credited && $fulfillment === 'live_ready') {
                 $started = strtotime(($selection['live_starts'] ?? '') . ' UTC') <= time();
-                $public['access_until'] = (string) ($selection['live_ends'] ?? '') . ' UTC';
-                $public['live_starts'] = (string) ($selection['live_starts'] ?? '') . ' UTC';
+                // The selection is in UTC: show the buyer's own time zone (this request comes from the buyer's browser)
+                $timezone = date_default_timezone_get();
+                $public['access_until'] = convertDateFromToTimezone((string) ($selection['live_ends'] ?? ''), 'UTC', $timezone) . " ({$timezone})";
+                $public['live_starts'] = convertDateFromToTimezone((string) ($selection['live_starts'] ?? ''), 'UTC', $timezone) . " ({$timezone})";
                 $public['live_started'] = $started;
                 if ($started && class_exists('Live')) {
                     $public['continue_url'] = Live::getLinkToLiveFromUsers_id(intval($selection['live_owner'] ?? 0));

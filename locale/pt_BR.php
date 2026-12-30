@@ -1318,6 +1318,7 @@ $t['Enter Database Password'] = 'Inserir Senha do Banco de Dados';
 $t['Enter gift code here'] = 'Digite o código de presente aqui';
 $t['Enter System Admin password'] = 'Inserir Senha do Administrador do Sistema';
 $t['Enter text'] = 'Digite o texto';
+$t['Enter the code from your OTP app first'] = 'Digite primeiro o código do seu aplicativo de OTP';
 $t['Enter the code shown above using your TV remote'] = 'Digite o código mostrado acima usando o controle remoto da TV';
 $t['Enter your CPF (11 digits)'] = 'Digite seu CPF (11 dígitos)';
 $t['Enter your full name as it appears on your documents'] = 'Digite seu nome completo como aparece em seus documentos';

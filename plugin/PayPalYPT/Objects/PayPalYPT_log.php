@@ -148,6 +148,17 @@ class PayPalYPT_log extends ObjectYPT
         return $row;
     }
 
+    /** The approval of an agreement (ipnV2.php saves its token); created_time is a Unix time. */
+    public static function getFirstFromAgreement($agreement_id)
+    {
+        $sql = "SELECT *, UNIX_TIMESTAMP(created) as created_time FROM " . static::getTableName()
+            . " WHERE agreement_id = ? AND token != '' ORDER BY id ASC LIMIT 1";
+        $res = sqlDAL::readSql($sql, "s", [(string) $agreement_id], true);
+        $row = sqlDAL::fetchAssoc($res);
+        sqlDAL::close($res);
+        return $row;
+    }
+
     public static function getAllFromUser($users_id)
     {
         global $global;

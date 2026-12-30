@@ -1271,6 +1271,7 @@ $t['Enter Database Password'] = 'Enter Database Password';
 $t['Enter gift code here'] = 'Enter gift code here';
 $t['Enter System Admin password'] = 'Enter System Admin password';
 $t['Enter text'] = 'Enter text';
+$t['Enter the code from your OTP app first'] = 'Enter the code from your OTP app first';
 $t['Enter the code shown above using your TV remote'] = 'Enter the code shown above using your TV remote';
 $t['Enter your CPF (11 digits)'] = 'Enter your CPF (11 digits)';
 $t['Enter your full name as it appears on your documents'] = 'Enter your full name as it appears on your documents';

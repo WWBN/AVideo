@@ -8972,7 +8972,9 @@ function canAdminUsers()
         return true;
     }
     if (AVideoPlugin::isEnabledByName('PayPerView')) {
-        if (PayPerView::canSeePPVManagementInfo()) {
+        // Only the "search PPV users info" permission (support staff). usersCanCreatePPVPlans lets every uploader
+        // manage plans, and this function opens the full user list (e-mail, phone, address).
+        if (PayPerView::canSearchInfo()) {
             return true;
         }
     }

@@ -1271,6 +1271,7 @@ $t['Enter Database Password'] = 'رمز عبور پایگاه داده را وا
 $t['Enter gift code here'] = 'کد هدیه را اینجا وارد کنید';
 $t['Enter System Admin password'] = 'رمز عبور مدیر سیستم را وارد کنید';
 $t['Enter text'] = 'متن را وارد کنید';
+$t['Enter the code from your OTP app first'] = 'ابتدا کد برنامهٔ OTP خود را وارد کنید';
 $t['Enter the code shown above using your TV remote'] = 'کد نمایش داده شده در بالا را با کنترل تلویزیون وارد کنید';
 $t['Enter your CPF (11 digits)'] = 'CPF خود را وارد کنید (۱۱ رقم)';
 $t['Enter your full name as it appears on your documents'] = 'نام کامل خود را همان‌طور که در مدارک شما آمده وارد کنید';

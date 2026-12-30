@@ -1,5 +1,11 @@
 <?php
 // check recurrent payments
+if (empty($_REQUEST['success']) && !empty($_POST['recurring_payment_id'])) {
+    // The V2 agreements use this file as notify_url too. ipn.php verifies the notification with PayPal and finds
+    // the buyer by the agreement; load it before configuration.php, it reads the raw IDs first.
+    require __DIR__ . '/ipn.php';
+    exit;
+}
 header('Content-Type: application/json');
 
 if (empty($global['systemRootPath'])) {
@@ -84,7 +90,7 @@ if (!empty($_GET['token'])) {
     //exit;
 } else {
     // GHSA-5gg3-9jhh-xf86: only PayPal's browser return (with its token) is handled here. PayPal sends the
-    // agreement's IPNs to the notify_url, which has no "success" and is redirected above, so a notification
+    // agreement's IPNs to the notify_url, which has no "success" and goes to ipn.php above, so a notification
     // only reached this point in a crafted request. Crediting the unsigned $_GET['json'] user from it let any
     // PayPal-verified IPN, even one sent to another merchant, mint wallet balance.
     _error_log('PayPalIPN V2: ignored a request without a PayPal token', AVideoLog::$SECURITY);

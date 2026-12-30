@@ -378,6 +378,9 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `/v1/notifications/verify-webhook-signature` (`VerifyWebhookSignature` does not exist in SDK 1.6.4). Never
   create, list-to-create or delete webhooks from a payment path: only the admin tool (`configuration.php`) does,
   and it never deletes. The default `ClientID` is a shared public sandbox app with other sites' webhooks.
+  Fan plans (FansSubscriptions) have no checkout row: `ipnV2.php` credits only the first payment; later sales find the
+  buyer in the first `PayPalYPT_log` row of the agreement, skip that first sale (`isFirstFansPayment()`) and renew with
+  `renewFromRecurringPayment()`, which never spends more than the payment (the plan ID there came from the browser).
   Covered by `tests/Unit/PayPalCheckoutTest.php`, `PayPalConfigurationTest.php`,
   `tests/Security/PayPalConfigurationEndpointTest.php` and `PaymentWebhookIdempotencyTest.php`.
 - **BTCPayments (`plugin/BTCPayments/`)** never calls BTCPay directly: invoices are created (`invoice.json.php`) and
@@ -542,6 +545,8 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   the unfiltered API-secret listing is cached under the anonymous key (`tests/Security/ApiBearerSecretListCacheTest.php`).
   Likewise, an API method whose cache key is built from `$parameters` must check `isAPISecretValid()`/login BEFORE
   reading that cache (see `get_api_plugin_parameters()`): a Bearer secret is not part of `$parameters`.
+- `canAdminUsers()` opens the full user list of `objects/users.json.php` (e-mail, phone, address): never grant it through
+  a permission that ordinary creators have, such as `PayPerView::canCreatePPV()` (`tests/Security/PpvCreatorUserListTest.php`).
 - Any request carrying `user`+`pass` is already logged in before the endpoint code runs:
   `AVideoPlugin::getStart()` (every request) → `CustomizeUser::getStart()` → `User::loginFromRequest()`.
   So `User::isLogged()` cannot tell "this request's credentials" from "an ambient cookie session"; use
