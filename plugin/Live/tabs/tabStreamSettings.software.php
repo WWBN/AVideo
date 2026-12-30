@@ -42,7 +42,7 @@ if (empty($GLOBALS['liveSignalPanelAssets'])) {
             ?>
         </div>
         <div class="form-group" id="ServerName">
-            <label for="streamkey"><i class="fa fa-key"></i> <?php echo __("Stream name/key"); ?>: </label>
+            <label for="streamkey" class="text-warning"><i class="fa fa-key"></i> <i class="fa fa-lock" aria-hidden="true"></i> <?php echo __("Stream name/key"); ?>: </label>
             <div class="input-group">
                 <span class="input-group-btn">
                     <a class="btn btn-warning liveResetKeyLink" href="<?php echo htmlspecialchars($global['webSiteRootURL'], ENT_QUOTES, 'UTF-8'); ?>plugin/Live/?resetKey=1" data-toggle="tooltip" title="<?php echo htmlspecialchars(__('This also reset the Chat and views counter'), ENT_QUOTES, 'UTF-8'); ?>"><i class="fa fa-refresh"></i> <?php echo htmlspecialchars(__('Reset Key'), ENT_QUOTES, 'UTF-8'); ?></a>
