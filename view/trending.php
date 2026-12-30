@@ -57,52 +57,25 @@ $trendingArgs = [Video::SORT_TYPE_VIEWABLE, false, !isToHidePrivateVideos()];
 if (isset($trendingFilters['type'])) {
     $trendingArgs['type'] = $trendingFilters['type'] === 'audio' ? Video::$videoTypeAudio : Video::$videoTypeVideo;
 }
-$total = Video::getTotalVideos(...$trendingArgs);
-if (!isset($trendingFilters['range'])) {
-    $videos = Video::getAllVideos(...$trendingArgs) ?: [];
-} else {
-    // Keep the normal visibility and trending order when counting recent matches.
-    $days = $trendingDays[$trendingFilters['range']];
-    $res = sqlDAL::readSql('SELECT id FROM videos WHERE created >= DATE_SUB(NOW(), INTERVAL ? DAY)', 'i', [$days]);
-    $recentIds = $res ? array_fill_keys(array_column(sqlDAL::fetchAllAssoc($res) ?: [], 'id'), true) : [];
-    sqlDAL::close($res);
-
-    $trendingPage = $_REQUEST['current'];
-    $trendingPageSize = $_REQUEST['rowCount'];
-    $trendingOffset = ($trendingPage - 1) * $trendingPageSize;
-    // One match on the last displayed page establishes every link in this window.
-    $trendingWindowLimit = ($trendingPage + $trendingPageRadius - 1) * $trendingPageSize + 1;
-    $trendingTotal = $total;
-    $total = 0;
+if (isset($trendingFilters['range'])) {
+    $trendingHadCreated = array_key_exists('created', $_GET);
+    $trendingSavedCreated = $_GET['created'] ?? null;
+    // The shared video queries count days from CURDATE(), so Today starts at yesterday's midnight.
+    $_GET['created'] = (string) $trendingDays[$trendingFilters['range']];
+}
+try {
+    $total = Video::getTotalVideos(...$trendingArgs);
     $videos = [];
-    $batchSize = 100;
-    $savedGet = $_GET;
-    try {
-        $_GET['rowCount'] = $_REQUEST['rowCount'] = $batchSize;
-        for ($batch = 1; !empty($recentIds) && ($batch - 1) * $batchSize < $trendingTotal; $batch++) {
-            $_GET['current'] = $_GET['page'] = $_REQUEST['current'] = $batch;
-            $rows = Video::getAllVideos(...$trendingArgs) ?: [];
-            if (empty($rows)) {
-                break;
-            }
-            foreach ($rows as $row) {
-                if (!isset($recentIds[$row['id']])) {
-                    continue;
-                }
-                unset($recentIds[$row['id']]);
-                if ($total >= $trendingOffset && count($videos) < $trendingPageSize) {
-                    $videos[] = $row;
-                }
-                $total++;
-                if ($total >= $trendingWindowLimit) {
-                    break 2;
-                }
-            }
+    if (!isset($trendingFilters['range']) || $total > ($_REQUEST['current'] - 1) * $_REQUEST['rowCount']) {
+        $videos = Video::getAllVideos(...$trendingArgs) ?: [];
+    }
+} finally {
+    if (isset($trendingFilters['range'])) {
+        if ($trendingHadCreated) {
+            $_GET['created'] = $trendingSavedCreated;
+        } else {
+            unset($_GET['created']);
         }
-    } finally {
-        $_GET = $savedGet;
-        $_REQUEST['current'] = $trendingPage;
-        $_REQUEST['rowCount'] = $trendingPageSize;
     }
 }
 $pages = ceil($total / $_REQUEST['rowCount']);
