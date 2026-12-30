@@ -7,7 +7,7 @@ class Tags_subscriptions extends ObjectYPT {
     protected $id, $tags_id, $users_id, $notify;
 
     static function getSearchFieldsNames() {
-        return array();
+        return array(self::getRelatedSearchField('users', 'user', 'users_id'), self::getRelatedSearchField('tags', 'name', 'tags_id'));
     }
 
     static function getTableName() {
@@ -39,7 +39,7 @@ class Tags_subscriptions extends ObjectYPT {
     }
     
     public function getNotify() {
-        if(empty($notify)){
+        if(empty($this->notify)){
             return 0;
         }else{
             return 1;
@@ -57,7 +57,6 @@ class Tags_subscriptions extends ObjectYPT {
     static function getTotalFromTag($tags_id){
         global $global;
         $tags_id = intval($tags_id);
-        $users_id = intval($users_id);
         $sql = "SELECT count(id) as total FROM " . static::getTableName() . " WHERE tags_id = ? LIMIT 1";
         $res = sqlDAL::readSql($sql, "i", [$tags_id]);
         $data = sqlDAL::fetchAssoc($res);
@@ -97,10 +96,8 @@ class Tags_subscriptions extends ObjectYPT {
     static function getAllTagsIdsFromUsers_id($users_id){
         $fullData = self::getAllFromUsers_id($users_id);
         $rows = [];
-        if ($res !== false) {
-            foreach ($fullData as $row) {
-                $rows[] = $row['tags_id'];
-            }
+        foreach ($fullData as $row) {
+            $rows[] = $row['tags_id'];
         }
         return $rows;
     }

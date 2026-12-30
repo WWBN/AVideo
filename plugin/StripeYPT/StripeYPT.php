@@ -1250,6 +1250,67 @@ class StripeYPT extends PluginAbstract
             });
     }
 
+    /** Stripe status => label of the subscriptions page. */
+    public static function getListSubscriptionsStatus()
+    {
+        return array('active' => __('Active'), 'trialing' => __('Trial'));
+    }
+
+    private static function getIntervalText($interval, $count)
+    {
+        $texts = array(
+            'day' => array(__('Every day'), __('Every %d days')),
+            'week' => array(__('Every week'), __('Every %d weeks')),
+            'month' => array(__('Every month'), __('Every %d months')),
+            'year' => array(__('Every year'), __('Every %d years')),
+        );
+        return isset($texts[$interval]) ? sprintf($texts[$interval][$count > 1 ? 1 : 0], $count) : $interval;
+    }
+
+    /** Row of listSubscriptions.json.php from a Stripe subscription. */
+    public static function getListSubscriptionsRow($subscription, $hasPlans)
+    {
+        $metadata = $subscription->metadata;
+        $users_id = intval($metadata->users_id ?? 0);
+        $plans_id = intval($metadata->plans_id ?? 0);
+        $stripePlans = array();
+        $values = array();
+        $intervals = array();
+        $total = 0;
+        foreach ($subscription->items->data as $item) {
+            // addDot splits the last two digits. Keep both cent digits for small unit prices.
+            $unitAmount = str_pad((string) $item->plan->amount, 3, '0', STR_PAD_LEFT);
+            $amount = self::addDot($unitAmount) * max(1, intval($item->quantity ?? 1));
+            $total += $amount;
+            $stripePlans[] = $item->plan->nickname;
+            $values[] = number_format($amount, 2) . ' ' . strtoupper($item->plan->currency);
+            $intervals[] = self::getIntervalText($item->plan->interval, intval($item->plan->interval_count));
+        }
+        $metadataText = array();
+        foreach ($metadata instanceof \Stripe\StripeObject ? $metadata->toArray() : (array) $metadata as $key => $value) {
+            $metadataText[] = "{$key}: {$value}";
+        }
+        $user = empty($users_id) ? '' : User::getNameIdentificationById($users_id);
+        $planName = $hasPlans && !empty($plans_id) ? (new SubscriptionPlansTable($plans_id))->getName() : '';
+        return array(
+            'id' => $subscription->id,
+            'users_id' => $users_id,
+            'user' => empty($user) ? __('User not found') : $user,
+            'email' => empty($user) ? '' : User::getEmailDb($users_id),
+            'photo' => empty($user) ? '' : User::getPhoto($users_id),
+            'plan' => empty($planName) ? __('Plan not found') : $planName,
+            'stripe_plan' => implode(', ', array_filter($stripePlans)),
+            'value' => $total,
+            'value_text' => implode(' + ', $values),
+            'interval' => implode(', ', array_unique($intervals)),
+            'found' => intval($hasPlans && !empty($users_id) && !empty($plans_id) && !empty(SubscriptionTable::getSubscription($users_id, $plans_id))),
+            'created' => $subscription->created,
+            // the end of the trial, or of the period already paid
+            'next_charge' => empty($subscription->cancel_at_period_end) ? ($subscription->current_period_end ?? 0) : 0,
+            'metadata' => implode(', ', $metadataText),
+        );
+    }
+
     function getAllSubscriptions($status = 'active')
     {
         if (!User::isAdmin()) {
@@ -1275,7 +1336,7 @@ class StripeYPT extends PluginAbstract
         return $subscriptions;
     }
 
-    function getAllSubscriptionsSearch($users_id, $plans_id)
+    function getAllSubscriptionsSearch($users_id, $plans_id, $status = 'active')
     {
         if (!User::isLogged()) {
             _error_log("getAllSubscriptions: User not logged");
@@ -1296,7 +1357,7 @@ class StripeYPT extends PluginAbstract
             $metadataquery .= " AND metadata['plans_id']:'{$plans_id}'";
         }
 
-        $subscriptions = \Stripe\Subscription::search(['limit' => $limit, 'query' => "status:'active' {$metadataquery}"]);
+        $subscriptions = \Stripe\Subscription::search(['limit' => $limit, 'query' => "status:'{$status}' {$metadataquery}"]);
 
         return $subscriptions;
     }

@@ -10,7 +10,7 @@ class Btc_invoices extends ObjectYPT
 
     static function getSearchFieldsNames()
     {
-        return array('invoice_identification', 'currency', 'json');
+        return array('invoice_identification', 'currency', 'json', self::getRelatedSearchField('users', 'user', 'users_id'));
     }
 
     static function getTableName()

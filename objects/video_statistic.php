@@ -68,7 +68,7 @@ class VideoStatistic extends ObjectYPT
 
     public static function getSearchFieldsNames()
     {
-        return ['json', 'ip', 'when', 'user', 'name', 'email', 'channelName'];
+        return ['json', 'ip', 'when', 'user', 'name', 'email', 'channelName', 'app'];
     }
 
     public static function getTableName()
@@ -728,7 +728,121 @@ class VideoStatistic extends ObjectYPT
         $this->json = $json;
     }
 
-    public static function getAllFromVideos_id($videos_id)
+    const VIEWER_USERS = 'users';
+    const VIEWER_GUESTS = 'guests';
+    /** Filter value of the views saved without a device. */
+    const APP_UNKNOWN = '-';
+
+    /** Time of the view in the time zone of the browser: older rows have only `when`. The parameter is the offset in seconds. */
+    const VIEW_TIME_SQL = '(COALESCE(NULLIF(vs.created_php_time, 0), UNIX_TIMESTAMP(vs.`when`)) + ?)';
+
+    /**
+     * Filters of view/videoViewsInfo.php, from the request. Anything invalid is ignored.
+     * @return array dateFrom and dateTo (Y-m-d), viewer, app and utcOffset (seconds)
+     */
+    public static function getViewsFilters()
+    {
+        $filters = array('utcOffset' => max(-50400, min(50400, intval($_REQUEST['utcOffset'] ?? 0))));
+        foreach (array('dateFrom', 'dateTo') as $name) {
+            $value = $_REQUEST[$name] ?? '';
+            if (is_string($value) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $parts) && checkdate($parts[2], $parts[3], $parts[1])) {
+                $filters[$name] = $value;
+            }
+        }
+        if (in_array($_REQUEST['viewer'] ?? '', array(self::VIEWER_USERS, self::VIEWER_GUESTS), true)) {
+            $filters['viewer'] = $_REQUEST['viewer'];
+        }
+        if (!empty($_REQUEST['app']) && is_string($_REQUEST['app'])) {
+            $filters['app'] = $_REQUEST['app'];
+        }
+        return $filters;
+    }
+
+    /** @return array SQL to append to a WHERE with the table alias vs, its formats and its values */
+    private static function getViewsFiltersSQL($filters)
+    {
+        $sql = $formats = '';
+        $values = array();
+        $offset = intval($filters['utcOffset'] ?? 0);
+        foreach (array('dateFrom' => array('>=', 0), 'dateTo' => array('<', 86400)) as $name => $rule) {
+            if (!empty($filters[$name])) {
+                $sql .= ' AND ' . self::VIEW_TIME_SQL . " {$rule[0]} ? ";
+                $formats .= 'ii';
+                array_push($values, $offset, strtotime($filters[$name] . ' 00:00:00 UTC') + $rule[1]);
+            }
+        }
+        if (!empty($filters['viewer'])) {
+            $sql .= $filters['viewer'] === self::VIEWER_USERS ? ' AND vs.users_id > 0 ' : ' AND (vs.users_id IS NULL OR vs.users_id = 0) ';
+        }
+        if (!empty($filters['app'])) {
+            if ($filters['app'] === self::APP_UNKNOWN) {
+                $sql .= " AND (vs.app IS NULL OR vs.app = '') ";
+            } else {
+                $sql .= ' AND vs.app = ? ';
+                $formats .= 's';
+                $values[] = $filters['app'];
+            }
+        }
+        return array($sql, $formats, $values);
+    }
+
+    /** Devices that watched the video, the most used first. */
+    public static function getViewsApps($videos_id)
+    {
+        $res = sqlDAL::readSql("SELECT vs.app, COUNT(*) AS views FROM videos_statistics vs WHERE vs.videos_id = ? GROUP BY vs.app ORDER BY views DESC LIMIT 50", 'i', array($videos_id));
+        $rows = sqlDAL::fetchAllAssoc($res);
+        sqlDAL::close($res);
+        return $rows;
+    }
+
+    /**
+     * Totals and chart data of the views of one video, for view/videoViewsInfo.php.
+     * @param int $videos_id
+     * @param array $filters see getViewsFilters()
+     * @param int $duration of the video in seconds, 0 when unknown
+     */
+    public static function getViewsSummary($videos_id, $filters, $duration)
+    {
+        list($where, $formats, $values) = self::getViewsFiltersSQL($filters);
+        $offset = intval($filters['utcOffset'] ?? 0);
+        $seconds = 'COALESCE(vs.seconds_watching_video, 0)';
+        $read = function ($select, $end = '', $selectFormats = '', $selectValues = array()) use ($videos_id, $where, $formats, $values) {
+            $res = sqlDAL::readSql(
+                "SELECT {$select} FROM videos_statistics vs WHERE vs.videos_id = ? {$where} {$end}",
+                $selectFormats . 'i' . $formats,
+                array_merge($selectValues, array($videos_id), $values)
+            );
+            $rows = sqlDAL::fetchAllAssoc($res);
+            sqlDAL::close($res);
+            return $rows;
+        };
+        // a guest is counted once per session; sessions are only counted, never returned
+        $totals = $read("COUNT(*) AS views, SUM({$seconds}) AS seconds, SUM(vs.users_id > 0) AS usersViews,
+            COUNT(DISTINCT CASE WHEN vs.users_id > 0 THEN CONCAT('u', vs.users_id) ELSE CONCAT('s', vs.session_id) END) AS viewers")[0];
+        $summary = array('totals' => array_map('intval', $totals), 'daily' => array(), 'hours' => array_fill(0, 24, 0), 'apps' => array(), 'viewers' => array(), 'watched' => array());
+        foreach ($read('FLOOR(' . self::VIEW_TIME_SQL . " / 86400) AS day, COUNT(*) AS views, SUM({$seconds}) AS seconds", 'GROUP BY day ORDER BY day', 'i', array($offset)) as $row) {
+            $summary['daily'][] = array('date' => gmdate('Y-m-d', intval($row['day']) * 86400), 'views' => intval($row['views']), 'seconds' => intval($row['seconds']));
+        }
+        foreach ($read('FLOOR(MOD(' . self::VIEW_TIME_SQL . ', 86400) / 3600) AS hour, COUNT(*) AS views', 'GROUP BY hour', 'i', array($offset)) as $row) {
+            $summary['hours'][intval($row['hour'])] = intval($row['views']);
+        }
+        foreach ($read('vs.app, COUNT(*) AS views', 'GROUP BY vs.app ORDER BY views DESC LIMIT 8') as $row) {
+            $summary['apps'][] = array('app' => (string) $row['app'], 'views' => intval($row['views']));
+        }
+        foreach ($read("vs.users_id, COUNT(*) AS views, SUM({$seconds}) AS seconds", 'AND vs.users_id > 0 GROUP BY vs.users_id ORDER BY seconds DESC, views DESC LIMIT 8') as $row) {
+            $summary['viewers'][] = array('name' => User::getNameIdentificationById($row['users_id']), 'views' => intval($row['views']), 'seconds' => intval($row['seconds']));
+        }
+        if ($duration > 0) {
+            // 0: did not start, 1 to 4: quarters of the video
+            $summary['watched'] = array_fill(0, 5, 0);
+            foreach ($read("LEAST(4, CEIL({$seconds} * 4 / ?)) AS part, COUNT(*) AS views", 'GROUP BY part', 'i', array($duration)) as $row) {
+                $summary['watched'][intval($row['part'])] = intval($row['views']);
+            }
+        }
+        return $summary;
+    }
+
+    public static function getAllFromVideos_id($videos_id, $filters = array())
     {
         global $global;
         if (!static::isTableInstalled()) {
@@ -746,10 +860,10 @@ class VideoStatistic extends ObjectYPT
         $sql = "SELECT u.name AS user_name, u.user AS user_login, u.channelName AS user_channelName, u.photoURL AS user_photoURL, vs.* FROM  " . static::getTableName() . " vs ";
         $sql .= " LEFT JOIN users u ON vs.users_id = u.id ";
         $sql .= " WHERE videos_id=$videos_id ";
-
-        $sql .= self::getSqlFromPost('', 'vs');
+        list($where, $formats, $values) = self::getViewsFiltersSQL($filters);
+        $sql .= $where . self::getSqlFromPost('', 'vs');
         //var_dump($_POST['searchPhrase'], $_GET['search']['value'], $sql);exit;
-        $res = sqlDAL::readSql($sql);
+        $res = sqlDAL::readSql($sql, $formats, $values);
         $fullData = sqlDAL::fetchAllAssoc($res);
         sqlDAL::close($res);
         $rows = [];
@@ -791,7 +905,7 @@ class VideoStatistic extends ObjectYPT
         return $rows;
     }
 
-    public static function getTotalFromVideos_id($videos_id)
+    public static function getTotalFromVideos_id($videos_id, $filters = array())
     {
         global $global;
         if (!static::isTableInstalled()) {
@@ -805,11 +919,11 @@ class VideoStatistic extends ObjectYPT
         }
 
         $sql = "SELECT count(vs.id) as total FROM  " . static::getTableName() . " vs LEFT JOIN users u ON vs.users_id = u.id WHERE videos_id=$videos_id ";
-
-        $sql .= self::getSqlSearchFromPost('vs');
+        list($where, $formats, $values) = self::getViewsFiltersSQL($filters);
+        $sql .= $where . self::getSqlSearchFromPost('vs');
 
         //echo $sql;//exit;
-        $res = sqlDAL::readSql($sql);
+        $res = sqlDAL::readSql($sql, $formats, $values);
         $result = sqlDAL::fetchAssoc($res);
         if (!empty($result)) {
             return intval($result['total']);

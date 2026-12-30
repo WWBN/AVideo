@@ -33,7 +33,7 @@ $obj->callbackURL = "{$global['webSiteRootURL']}plugin/AutoPostOnSocialMedia/aut
 
 $obj->response = array();
 
-foreach ($_REQUEST['checkedItems'] as $key => $value) {
+foreach ($_REQUEST['checkedItems'] ?? array() as $key => $value) {
 
     $parts = explode('_', $value);
 

@@ -22,8 +22,8 @@ if (empty($name)) {
         var data = <?php echo _json_encode((object) $parameters); ?>;
         data.Playlists_id = $('#<?php echo $id; ?>').val();
         var Playlists_id = data.Playlists_id;
-        console.log('updatePlaylistAutocomplete<?php echo $id; ?>', data.Playlists_id);
         resetPlaylistAutocomplete<?php echo $id; ?>();
+        $('#<?php echo $id; ?>').val(Playlists_id || 0); // keep the id: the request below only loads the name
         if (data.Playlists_id && data.Playlists_id !== '0') {
             if (typeof modal === 'object') {
                 modal.showPleaseWait();
@@ -33,10 +33,12 @@ if (empty($name)) {
                 type: "POST",
                 data: data,
                 success: function (data) {
-                    if (data && data[0]) {
-                        $("#Playlist<?php echo $id; ?>").val(data[0].name);
-                        $("#<?php echo $id; ?>").val(Playlists_id);
+                    var row = data && data[0];
+                    if (row && String(row.id) === Playlists_id && $('#<?php echo $id; ?>').val() === Playlists_id) {
+                        $("#Playlist<?php echo $id; ?>").val(row.name).data('selectedName', row.name);
                     }
+                },
+                complete: function () {
                     if (typeof modal === 'object') {
                         modal.hidePleaseWait();
                     }
@@ -46,7 +48,7 @@ if (empty($name)) {
     }
 
     function resetPlaylistAutocomplete<?php echo $id; ?>() {
-        $("#Playlist<?php echo $id; ?>").val('');
+        $("#Playlist<?php echo $id; ?>").val('').data('selectedName', '');
         $("#<?php echo $id; ?>").val(0);
     }
 
@@ -56,11 +58,13 @@ if (empty($name)) {
             updatePlaylistAutocomplete<?php echo $id; ?>();
         });
 
-        $("#<?php echo $id; ?>").bind("change", function () {
-            updatePlaylistAutocomplete<?php echo $id; ?>();
+        var input = $("#Playlist<?php echo $id; ?>");
+        input.data('selectedName', input.val()).on('blur', function () {
+            if (Number($("#<?php echo $id; ?>").val())) {
+                input.val(input.data('selectedName'));
+            }
         });
-
-        $("#Playlist<?php echo $id; ?>").autocomplete({
+        input.autocomplete({
             minLength: 0,
             source: function (req, res) {
                 var data = <?php echo _json_encode((object) $parameters); ?>;
@@ -70,17 +74,16 @@ if (empty($name)) {
                     type: "POST",
                     data: data,
                     success: function (data) {
-                        console.log(data);
-                        res(data);
-                    }
+                        res(data || []);
+                    },
+                    error: function () { res([]); }
                 });
             },
-            focus: function (event, ui) {
-                $("#Playlist<?php echo $id; ?>").val(ui.item.name);
+            focus: function () {
                 return false;
             },
             select: function (event, ui) {
-                $("#Playlist<?php echo $id; ?>").val(ui.item.name);
+                input.val(ui.item.name).data('selectedName', ui.item.name);
                 $("#<?php echo $id; ?>").val(ui.item.id);
                 <?php
                 if(!empty($jsFunctionForSelectCallback)){

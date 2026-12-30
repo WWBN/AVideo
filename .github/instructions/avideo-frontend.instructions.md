@@ -237,6 +237,8 @@ Any CSS/JS change to shared components (navbar, video card/thumbnail, category r
 
 For core and plugin management pages, reuse the shared components in `view/css/main.css` and `view/css/avideoDataTable.css` wherever applicable. Use `Page::getPanelHeader()` for standard headings, `content-choices` for long option lists, `content-page-header` with `content-heading` and `content-toolbar`, `content-editor` for a form beside a list, `content-tabs` for Bootstrap tabs and `avideo-table-actions` for row commands. Use `avideoDataTable` with `avideoControls` for standard grids or `dom: window.avideoTableLayout` for native DataTables without custom layouts or native scrolling. Extend the shared pattern before adding a local variant.
 
+A form plus a table is printed by `AVideoEditor::printEditor()` (tabs: `printPage()`); add only what the description cannot express with `avideoEditor.extend()`. Its `onReset()` runs after an edit filled the form, so a default value goes in the field's `value`, never in `onReset()`. `objects/security.php` turns every request key ending in `_id` into an integer: post text ids under another name.
+
 Before adding a new class, ID, or inline style, search for an existing equivalent and reuse it:
 
 - Grep the relevant CSS files (`view/css/main.css`, the plugin's own CSS, or the nearest existing view) and `view/js/script.js` for an existing class/selector that already does what you need.

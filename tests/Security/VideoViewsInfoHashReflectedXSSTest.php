@@ -21,19 +21,51 @@ class Video
         return self::$canEdit;
     }
 
-    public static function getVideosListItem($videos_id)
+    public static function getLinkToVideo($videos_id)
     {
         return '';
     }
 
-    public function getViews_count()
+    public function getTitle()
+    {
+        return '';
+    }
+
+    public function getDuration_in_seconds()
     {
         return 0;
     }
+}
 
-    public function getTotal_seconds_watching()
+class VideoStatistic
+{
+    const VIEWER_USERS = 'users';
+    const VIEWER_GUESTS = 'guests';
+    const APP_UNKNOWN = '-';
+
+    public static function getViewsApps($videos_id)
     {
-        return 0;
+        return [];
+    }
+}
+
+class AVideoPlugin
+{
+    public static function isEnabledByName($name)
+    {
+        return false;
+    }
+}
+
+/** The table gets its request parameters from this description. */
+class AVideoEditor
+{
+    const JSON_FLAGS = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+    public static $config;
+
+    public static function printEditor($config)
+    {
+        self::$config = $config;
     }
 }
 
@@ -62,16 +94,6 @@ function __($text)
     return $text;
 }
 
-function number_format_short($n)
-{
-    return (string) $n;
-}
-
-function seconds2human($s)
-{
-    return (string) $s;
-}
-
 /**
  * GHSA-mhp7-95m8-q2c4: view/videoViewsInfo.php printed the raw request `hash` inside the JavaScript
  * strings that build the videoViewsInfo.json.php / videoViewsInfo.csv.php URLs. decryptString() uses a
@@ -79,7 +101,8 @@ function seconds2human($s)
  * opens the page. The page now writes the share hash it builds itself, JSON-encoded for the script.
  *
  * The real page and the real encrypt_decrypt()/encryptString()/decryptString() are executed; only the
- * page dependencies (Video, Page, forbiddenPage, translation/format helpers) are stubbed.
+ * page dependencies (Video, Page, AVideoEditor, forbiddenPage, translation helper) are stubbed. The page sends the
+ * hash in the parameters of its table (AVideoEditor) and of view/js/videoViewsInfo.js (numbers, charts and CSV).
  */
 class VideoViewsInfoHashReflectedXSSTest extends TestCase
 {
@@ -135,7 +158,9 @@ class VideoViewsInfoHashReflectedXSSTest extends TestCase
         $_REQUEST = $request;
         ob_start();
         try {
-            eval('namespace ' . __NAMESPACE__ . '; use stdClass; ?>' . self::$pageSource);
+            $source = str_replace("require_once \$global['systemRootPath'] . 'objects/AVideoEditor.php';", '', self::$pageSource, $count);
+            $this->assertSame(1, $count);
+            eval('namespace ' . __NAMESPACE__ . '; use stdClass; ?>' . $source);
         } finally {
             $html = ob_get_clean();
         }
@@ -148,21 +173,13 @@ class VideoViewsInfoHashReflectedXSSTest extends TestCase
         return $m[1];
     }
 
-    /**
-     * Evaluates `var url = webSiteRootURL + <literal> [+ <literal>];` the way the browser would,
-     * for the function that builds the given endpoint URL.
-     */
-    private function builtURL($script, $endpoint)
+    /** The parameters of the script, which must be the same of the table. */
+    private function sentParams($script)
     {
-        $pattern = '/var url = webSiteRootURL \+ ("view\/' . preg_quote($endpoint, '/') . '[^;\n]*);/';
-        $this->assertSame(1, preg_match($pattern, $script, $m), "URL line for {$endpoint} not found");
-        $url = '';
-        foreach (preg_split('/\s*\+\s*/', $m[1]) as $literal) {
-            $value = json_decode($literal);
-            $this->assertIsString($value, "Not a plain string literal: {$literal}");
-            $url .= $value;
-        }
-        return $url;
+        $this->assertSame(1, preg_match('/videoViewsInfo\((\{.*\})\);/', $script, $m));
+        $params = json_decode($m[1], true, 512, JSON_THROW_ON_ERROR)['params'];
+        $this->assertSame($params, AVideoEditor::$config['data']);
+        return $params;
     }
 
     public function testShareHashIsBase64WithoutPlusOrSlash(): void
@@ -174,13 +191,12 @@ class VideoViewsInfoHashReflectedXSSTest extends TestCase
         }
     }
 
-    public function testLegitimateShareLinkBuildsTheSameURLs(): void
+    public function testLegitimateShareLinkSendsItsHash(): void
     {
         $hash = $this->shareHash();
         $script = $this->scriptBlock($this->renderPage(['hash' => $hash]));
 
-        $this->assertSame("view/videoViewsInfo.json.php?videos_id=7&hash={$hash}", $this->builtURL($script, 'videoViewsInfo.json.php'));
-        $this->assertSame("view/videoViewsInfo.csv.php?videos_id=7&hash={$hash}", $this->builtURL($script, 'videoViewsInfo.csv.php'));
+        $this->assertSame(['videos_id' => 7, 'hash' => $hash], $this->sentParams($script));
     }
 
     public function testOwnerModeKeepsAnEmptyHash(): void
@@ -189,8 +205,7 @@ class VideoViewsInfoHashReflectedXSSTest extends TestCase
         $html = $this->renderPage(['videos_id' => self::VIDEOS_ID]);
         $script = $this->scriptBlock($html);
 
-        $this->assertSame('view/videoViewsInfo.json.php?videos_id=7&hash=', $this->builtURL($script, 'videoViewsInfo.json.php'));
-        $this->assertSame('view/videoViewsInfo.csv.php?videos_id=7&hash=', $this->builtURL($script, 'videoViewsInfo.csv.php'));
+        $this->assertSame(['videos_id' => 7, 'hash' => ''], $this->sentParams($script));
         // The "Share link" button still offers the share hash.
         $this->assertStringContainsString('view/videoViewsInfo.php?hash=' . $this->shareHash() . "'", $html);
     }
@@ -213,9 +228,8 @@ class VideoViewsInfoHashReflectedXSSTest extends TestCase
 
         $this->assertStringNotContainsString(self::EXTRA_CHARS, $html);
         $this->assertStringNotContainsString('"<>', $script);
-        $this->assertStringNotContainsString('&hash=' . $requestHash, $script);
-        $this->assertSame("view/videoViewsInfo.json.php?videos_id=7&hash={$hash}", $this->builtURL($script, 'videoViewsInfo.json.php'));
-        $this->assertSame("view/videoViewsInfo.csv.php?videos_id=7&hash={$hash}", $this->builtURL($script, 'videoViewsInfo.csv.php'));
+        $this->assertStringNotContainsString($requestHash, $script);
+        $this->assertSame(['videos_id' => 7, 'hash' => $hash], $this->sentParams($script));
     }
 
     public function testHashWithoutAVideoIsStillRefused(): void

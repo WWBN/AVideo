@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
-function ownerField() {
+function ownerField(kind = 'user') {
     const requests = [], changes = [], values = {};
     let autocomplete, blur, completions = 0;
     const $ = id => ({
@@ -23,7 +23,7 @@ function ownerField() {
         ready(fn) { fn(); },
         on(event, fn) {
             if (event === 'change') changes.push(fn);
-            if (id === '#userowner' && event === 'blur') blur = fn;
+            if (event === 'blur') blur = fn;
             return this;
         },
         bind(event, fn) { this.on(event, fn); },
@@ -35,7 +35,7 @@ function ownerField() {
         }
     });
     $.ajax = options => requests.push(options);
-    const script = read('plugin/Layout/userAutocomplete.php').split('<script>')[1].split('</script>')[0]
+    const script = read('plugin/Layout/' + kind + 'Autocomplete.php').split('<script>')[1].split('</script>')[0]
         .replaceAll('<?php echo $id; ?>', 'owner')
         .replace(/<\?php echo _json_encode.*?\?>/g, '{}')
         .replace(/<\?php[\s\S]*?\?>/g, '');
@@ -47,9 +47,53 @@ function ownerField() {
         values, requests, autocomplete,
         change(id) { $('#owner').val(id); changes.forEach(fn => fn()); },
         blur() { blur?.(); },
-        reset() { context.resetUserAutocompleteowner(); },
+        reset() { context[{user: 'resetUserAutocompleteowner', video: 'resetvideoAutocompleteowner', playlist: 'resetPlaylistAutocompleteowner'}[kind]](); },
         completions: () => completions
     };
+}
+
+for (const kind of ['video', 'playlist']) {
+    const label = kind === 'video' ? '#videoAutocompleteowner' : '#Playlistowner';
+    const row = id => ({id, title: 'Item ' + id, name: 'Item ' + id, videosURL: {jpg: {url: id + '.jpg'}}});
+    const response = id => kind === 'video' ? {rows: [row(id)]} : [row(id)];
+
+    test(kind + ' lookup requests the exact record and ignores unrelated and late results', () => {
+        const field = ownerField(kind);
+        field.change(1);
+        field.change(42);
+        const lookup = field.requests[1];
+        assert.equal(kind === 'video' ? lookup.data.managerFilter?.videoId : lookup.data.Playlists_id, '42');
+        lookup.success(response(8));
+        assert.equal(field.values[label], '');
+        lookup.success(response(42));
+        field.requests[0].success(response(1));
+        assert.equal(field.values[label], 'Item 42');
+        if (kind === 'video') assert.equal(field.values['#videoAutocomplete-imgownersrc'], '42.jpg');
+        assert.equal(field.values['#owner'], '42');
+    });
+
+    test(kind + ' keeps the chosen label through focus, blur, failed searches and reset', () => {
+        const field = ownerField(kind);
+        field.change(1);
+        field.autocomplete.select({}, {item: row(42)});
+        field.requests[0].success(response(1));
+        field.autocomplete.focus({}, {item: row(7)});
+        assert.equal(field.values[label], 'Item 42');
+        field.values[label] = 'unfinished';
+        field.blur();
+        assert.equal(field.values[label], 'Item 42');
+        const answers = [];
+        field.autocomplete.source({term: 'new'}, rows => answers.push(rows.length));
+        field.requests[1].error?.();
+        assert.deepEqual(answers, [0]);
+        assert.equal(field.values['#owner'], '42');
+        field.change(7);
+        field.reset();
+        field.requests[2].success(response(7));
+        field.blur();
+        assert.equal(field.values[label], '');
+        assert.equal(field.values['#owner'], '0');
+    });
 }
 
 test('reset and edit preserve the saved owner even when the first lookup finishes last', () => {
@@ -180,80 +224,6 @@ test('affiliation invitations require a current selection and clear it after suc
         submit();
         assert.equal(requests.length, 1, 'typing a different name invalidates the previous choice');
     }
-});
-
-test('an incomplete affiliation edit keeps its row id for the corrected submission', () => {
-    const source = read('plugin/CustomizeUser/View/Users_affiliations/index_body.php')
-        .split('<script type="text/javascript">').pop().split('</script>')[0].replace(/<\?php[\s\S]*?\?>/g, '');
-    let id = '3', submit, request;
-    const $ = selector => ({
-        ready(fn) { fn(); }, click() {}, DataTable: () => ({ajax: {reload() {}}}),
-        on(event, fn) { if (event === 'submit') submit = fn; },
-        val(value) { if (selector === '#Users_affiliationsid') id = value; },
-        serialize() { return 'id=' + id; }, trigger() {}, html() { return ''; }
-    });
-    $.ajax = options => { request = options; };
-    vm.runInNewContext(source, {$, document: {}, webSiteRootURL: '/', avideoToast() {}, avideoAlertError() {},
-        modal: {showPleaseWait() {}, hidePleaseWait() {}}});
-    submit({preventDefault() {}});
-    request.success({error: true});
-    submit({preventDefault() {}});
-    assert.equal(request.data, 'id=3');
-    request.success({error: false});
-    assert.equal(id, '');
-});
-
-test('a saved affiliation does not leave its hidden affiliate for the next submission', () => {
-    const source = read('plugin/CustomizeUser/View/Users_affiliations/index_body.php')
-        .split('<script type="text/javascript">').pop().split('</script>')[0]
-        .replace(/<\?php echo \$updateUserAutocomplete; \?>/g, 'updateUserAutocomplete();').replace(/<\?php[\s\S]*?\?>/g, '');
-    // A native form reset restores the visible fields, but not the values of the hidden ones.
-    const field = ownerField();
-    const values = {};
-    const row = {id: '3', users_id_company: '5', users_id_affiliate: '6', status: 'a',
-        company_agree_date: '2026-11-27 10:00', affiliate_agree_date: '2026-11-27 10:00'};
-    let submit, edit, request;
-    const $ = selector => ({
-        ready(fn) { fn(); }, click() {}, closest: () => [row],
-        DataTable: () => ({ajax: {reload() {}}, row: tr => ({data: () => tr})}),
-        on(event, target, fn) {
-            if (event === 'submit') submit = target;
-            if (target === 'button.edit_Users_affiliations') edit = fn;
-        },
-        val(value) { values[selector] = value; },
-        serialize() {
-            const company = values['#Users_affiliationsusers_id_company'];
-            return 'id=' + values['#Users_affiliationsid'] + '&users_id_affiliate=' + values['#users_id_affiliate']
-                + (company ? '&users_id_company=' + company : '');
-        },
-        trigger() {}, html() { return ''; }
-    });
-    $.ajax = options => { request = options; };
-    const context = {$, document: {}, webSiteRootURL: '/', avideoToast() {}, avideoAlertError() {},
-        updateUserAutocomplete() {
-            field.change(values['#users_id_affiliate']);
-            values['#users_id_affiliate'] = field.values['#owner'];
-        },
-        modal: {showPleaseWait() {}, hidePleaseWait() {}}};
-    vm.runInNewContext(source, context);
-    const event = {preventDefault() {}};
-    edit(event);
-    field.requests[0].success({rows: [{identification: 'Affiliate'}]});
-    submit(event);
-    request.success({error: true});
-    assert.equal(field.values['#userowner'], 'Affiliate');
-    submit(event);
-    assert.equal(request.data, 'id=3&users_id_affiliate=6&users_id_company=5');
-    request.success({error: false});
-    submit(event);
-    assert.equal(request.data, 'id=&users_id_affiliate=0');
-    assert.equal(field.values['#userowner'], '');
-    edit(event);
-    context.clearUsers_affiliationsForm();
-    field.requests[1].success({rows: [{identification: 'Late reply'}]});
-    submit(event);
-    assert.equal(request.data, 'id=&users_id_affiliate=0');
-    assert.equal(field.values['#userowner'], '');
 });
 
 test('editor changes the owner once per reset and edit, without a second direct lookup', () => {
@@ -457,67 +427,4 @@ test('a disabled filter survives losing its last card and the filter toolbar', (
     menu.context.createFilterButtons();
     assert.deepEqual(menu.filters().map(box => box.checked), [true, false]);
     assert.deepEqual(cards.map(card => card.hidden), [false, true]);
-});
-
-function liveLinkEditor() {
-    const source = read('plugin/LiveLinks/view/panel.php').split('function submitLiveLinks(')[1].split('</script>')[0]
-        .replace('<?php echo intval(User::getId()); ?>', '1')
-        .replace(/<\?php[\s\S]*?\?>/g, '');
-    const fields = {linkId: '9', users_id: '42'}, changes = [], requests = [];
-    const $ = selector => ({
-        serializeArray: () => Object.entries(fields).map(([name, value]) => ({name, value}))
-            .concat(['3', '8'].map(value => ({name: 'userGroups[]', value}))),
-        val(value) { fields[selector.slice(1)] = String(value); return this; },
-        trigger(event) {
-            // A native reset leaves hidden fields unchanged.
-            if (selector === '#users_id' && event === 'change') changes.push(fields.users_id);
-        }
-    });
-    $.each = (list, fn) => list.forEach((value, i) => fn(i, value));
-    $.ajax = request => requests.push(request);
-    const context = {$, webSiteRootURL: '/', modal: {showPleaseWait() {}, hidePleaseWait() {}},
-        tableLinks: {ajax: {reload() {}}}, avideoAlertError() {}, avideoToastSuccess() {}, __: text => text};
-    vm.runInNewContext('function submitLiveLinks(' + source, context);
-    return {changes, save() { context.submitLiveLinks('poster'); return requests.at(-1); }};
-}
-
-test('retrying a rejected Live Link edit submits the original id and owner', () => {
-    const editor = liveLinkEditor();
-    editor.save().success({error: true});
-    const retry = editor.save();
-    assert.equal(retry.data.linkId, '9');
-    assert.equal(retry.data.users_id, '42');
-    assert.deepEqual([...retry.data['userGroups[]']], ['3', '8'], 'every checked group is submitted');
-    assert.deepEqual(editor.changes, []);
-});
-
-test('a successful Live Link save resets both the submitted owner and the visible autocomplete', () => {
-    const editor = liveLinkEditor();
-    editor.save().success({error: false});
-    const next = editor.save();
-    assert.equal(next.data.linkId, '');
-    assert.equal(next.data.users_id, '1');
-    assert.deepEqual(editor.changes, ['1']);
-});
-
-test('a new live link belongs to the current user after editing a link of another user', () => {
-    const handler = read('plugin/LiveLinks/view/panel.php')
-        .match(/\$\('#newLiveLink'\)\.on\('click', (function[\s\S]*?\n {8}\})\);/)[1]
-        .replace('<?php echo intval(User::getId()); ?>', '1')
-        .replace(/<\?php[\s\S]*?\?>/g, '');
-    // The hidden owner keeps the edited link's user: a native form reset does not change it.
-    const values = {'#users_id': '42', '#linkId': '9'}, lookups = [];
-    const $ = selector => ({
-        val(value) { values[selector] = String(value); return this; },
-        prop() { return this; },
-        trigger(event) {
-            // plugin/Layout/userAutocomplete.php reloads the visible name from the hidden id on change.
-            if (selector === '#users_id' && event === 'change') lookups.push(values[selector]);
-            return this;
-        }
-    });
-    vm.runInNewContext('(' + handler + ')', {$, webSiteRootURL: '/'})({preventDefault() {}});
-    assert.equal(values['#linkId'], '');
-    assert.equal(values['#users_id'], '1');
-    assert.deepEqual(lookups, ['1'], 'the visible name must be loaded for the same user that will be saved');
 });

@@ -1,6 +1,7 @@
 <?php
 require_once '../../../../videos/configuration.php';
 require_once $global['systemRootPath'] . 'plugin/SocialMediaPublisher/Objects/Publisher_schedule.php';
+require_once $global['systemRootPath'] . 'objects/AVideoEditor.php';
 header('Content-Type: application/json');
 
 if (!User::isAdmin()) {
@@ -8,6 +9,7 @@ if (!User::isAdmin()) {
 }
 
 $rows = Publisher_schedule::getAll();
+$rows = AVideoEditor::addNames($rows, array('users_id', 'videos_id'));
 $total = Publisher_schedule::getTotal();
 
 $response = array(

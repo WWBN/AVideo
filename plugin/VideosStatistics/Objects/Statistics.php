@@ -11,7 +11,7 @@ class Statistics extends ObjectYPT
 
     static function getSearchFieldsNames()
     {
-        return array();
+        return array(self::getRelatedSearchField('users', 'user', 'users_id'), 'collected_date');
     }
 
     static function getTableName()

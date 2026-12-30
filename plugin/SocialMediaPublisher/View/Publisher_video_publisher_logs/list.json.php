@@ -9,7 +9,7 @@ if(empty($videos_id) && !User::isAdmin()){
     forbiddenPage('Admin only');
 }
 
-if(!Video::canEdit($videos_id)){
+if(!empty($videos_id) && !Video::canEdit($videos_id)){
     forbiddenPage('You cannot edit this video');
 }
 

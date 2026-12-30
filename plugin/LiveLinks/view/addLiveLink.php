@@ -58,7 +58,7 @@ if(User::isAdmin()){
 if($id = $o->save()){
     $o = new LiveLinksTable($id);
     $o->deleteAllUserGorups();
-    $o->addUserGorups($_POST['userGroups']);
+    $o->addUserGorups($_POST['userGroups'] ?? array());
     $obj->error = false;
 }
 

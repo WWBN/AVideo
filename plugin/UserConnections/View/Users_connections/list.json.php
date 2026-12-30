@@ -1,6 +1,7 @@
 <?php
 require_once '../../../../videos/configuration.php';
 require_once $global['systemRootPath'] . 'plugin/UserConnections/Objects/Users_connections.php';
+require_once $global['systemRootPath'] . 'objects/AVideoEditor.php';
 header('Content-Type: application/json');
 
 if (!User::isAdmin()) {
@@ -8,6 +9,7 @@ if (!User::isAdmin()) {
 }
 
 $rows = Users_connections::getAll();
+$rows = AVideoEditor::addNames($rows, array('users_id1', 'users_id2'));
 $total = Users_connections::getTotal();
 
 $response = array(

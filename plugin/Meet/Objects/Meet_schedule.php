@@ -19,7 +19,7 @@ class Meet_schedule extends ObjectYPT
 
     public static function getSearchFieldsNames()
     {
-        return ['password', 'topic', 'name', 'meet_code'];
+        return ['password', 'topic', 'name', 'meet_code', self::getRelatedSearchField('users', 'user', 'users_id')];
     }
 
     public static function getTableName()

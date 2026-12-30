@@ -16,7 +16,7 @@ class Publisher_video_publisher_logs extends ObjectYPT
 
     static function getSearchFieldsNames()
     {
-        return array('details', 'timezone');
+        return array('details', 'timezone', self::getRelatedSearchField('users', 'user', 'users_id'), self::getRelatedSearchField('videos', 'title', 'videos_id'));
     }
 
     static function getTableName()

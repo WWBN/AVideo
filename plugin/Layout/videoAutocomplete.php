@@ -1,7 +1,7 @@
 <?php
 if (!empty($default_videos_id)) {
     $u = new Video('', '', $default_videos_id);
-    if (!empty($u->getVideo())) {
+    if (!empty($u->getTitle())) {
         $name = $u->getTitle();
         $video_image = Video::getPoster($default_videos_id);
     }
@@ -29,12 +29,13 @@ if (empty($name)) {
 <script>
     function updateVideoAutocomplete<?php echo $id; ?>() {
         var data = <?php echo _json_encode((object) $parameters); ?>;
-        data.videos_id = $('#<?php echo $id; ?>').val();
-        data.rowCount = 10;
-        var videos_id = data.videos_id;
-        console.log('updateVideoAutocomplete<?php echo $id; ?>', data.videos_id);
+        var videos_id = $('#<?php echo $id; ?>').val();
+        data.managerFilter = data.managerFilter || {};
+        data.managerFilter.videoId = videos_id;
+        data.rowCount = 1;
         resetvideoAutocomplete<?php echo $id; ?>();
-        if (data.videos_id && data.videos_id !== '0') {
+        $('#<?php echo $id; ?>').val(videos_id || 0); // keep the id: the request below only loads the name
+        if (videos_id && videos_id !== '0') {
             if (typeof modal === 'object') {
                 modal.showPleaseWait();
             }
@@ -44,12 +45,15 @@ if (empty($name)) {
                 type: "POST",
                 data: data,
                 success: function (data) {
-                    if (data.rows && data.rows[0]) {
-                        $("#videoAutocomplete<?php echo $id; ?>").val(data.rows[0].title);
-                        $("#<?php echo $id; ?>").val(videos_id);
-                        var photoURL = data.rows[0].videosURL.jpg.url;
-                        $("#videoAutocomplete-img<?php echo $id; ?>").attr("src", photoURL);
+                    var row = data && data.rows && data.rows[0];
+                    if (row && String(row.id) === videos_id && $('#<?php echo $id; ?>').val() === videos_id) {
+                        $("#videoAutocomplete<?php echo $id; ?>").val(row.title).data('selectedName', row.title);
+                        if (row.videosURL && row.videosURL.jpg && row.videosURL.jpg.url) {
+                            $("#videoAutocomplete-img<?php echo $id; ?>").attr("src", row.videosURL.jpg.url);
+                        }
                     }
+                },
+                complete: function () {
                     if (typeof modal === 'object') {
                         modal.hidePleaseWait();
                     }
@@ -59,7 +63,7 @@ if (empty($name)) {
     }
 
     function resetvideoAutocomplete<?php echo $id; ?>() {
-        $("#videoAutocomplete<?php echo $id; ?>").val('');
+        $("#videoAutocomplete<?php echo $id; ?>").val('').data('selectedName', '');
         $("#<?php echo $id; ?>").val(0);
         var photoURL = '<?php echo ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHolders::$RETURN_URL); ?>'
         $("#videoAutocomplete-img<?php echo $id; ?>").attr("src", photoURL);
@@ -71,11 +75,13 @@ if (empty($name)) {
             updateVideoAutocomplete<?php echo $id; ?>();
         });
 
-        $("#<?php echo $id; ?>").bind("change", function () {
-            updateVideoAutocomplete<?php echo $id; ?>();
+        var input = $("#videoAutocomplete<?php echo $id; ?>");
+        input.data('selectedName', input.val()).on('blur', function () {
+            if (Number($("#<?php echo $id; ?>").val())) {
+                input.val(input.data('selectedName'));
+            }
         });
-
-        $("#videoAutocomplete<?php echo $id; ?>").autocomplete({
+        input.autocomplete({
             minLength: 0,
             source: function (req, res) {
                 var data = <?php echo _json_encode((object) $parameters); ?>;
@@ -87,19 +93,19 @@ if (empty($name)) {
                     type: "POST",
                     data: data,
                     success: function (data) {
-                        res(data.rows);
-                    }
+                        res((data && data.rows) || []);
+                    },
+                    error: function () { res([]); }
                 });
             },
-            focus: function (event, ui) {
-                $("#videoAutocomplete<?php echo $id; ?>").val(ui.item.title);
+            focus: function () {
                 return false;
             },
             select: function (event, ui) {
-                $("#videoAutocomplete<?php echo $id; ?>").val(ui.item.title);
+                input.val(ui.item.title).data('selectedName', ui.item.title);
                 $("#<?php echo $id; ?>").val(ui.item.id);
                 var photoURL = '<?php echo ImagesPlaceHolders::getVideoPlaceholder(ImagesPlaceHolders::$RETURN_URL); ?>'
-                if (ui.item.videosURL.jpg.url) {
+                if (ui.item.videosURL && ui.item.videosURL.jpg && ui.item.videosURL.jpg.url) {
                     photoURL = ui.item.videosURL.jpg.url;
                 }
                 $("#videoAutocomplete-img<?php echo $id; ?>").attr("src", photoURL);

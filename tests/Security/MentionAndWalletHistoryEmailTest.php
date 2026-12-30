@@ -265,7 +265,7 @@ class MentionAndWalletHistoryEmailTest extends TestCase
         $_GET['users_id'] = $requestedId;
         $source = $this->readSource('plugin/YPTWallet/view/history.php');
         $start = strpos($source, '// Only admins');
-        $end = strpos($source, '$_page =');
+        $end = strpos($source, 'AVideoPlugin::loadPluginIfEnabled(', $start);
         try {
             $actualId = eval('namespace ' . __NAMESPACE__ . ';' . substr($source, $start, $end - $start) . '; return $users_id;');
             $this->assertSame($expectedId, $actualId);

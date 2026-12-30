@@ -1,6 +1,7 @@
 <?php
 require_once '../../../../videos/configuration.php';
 require_once $global['systemRootPath'] . 'plugin/VideosStatistics/Objects/Statistics.php';
+require_once $global['systemRootPath'] . 'objects/AVideoEditor.php';
 header('Content-Type: application/json');
 
 if (!User::isAdmin()) {
@@ -8,6 +9,7 @@ if (!User::isAdmin()) {
 }
 
 $rows = Statistics::getAll();
+$rows = AVideoEditor::addNames($rows);
 $total = Statistics::getTotal();
 
 ?>

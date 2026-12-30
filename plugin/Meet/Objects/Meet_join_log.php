@@ -74,7 +74,7 @@ class Meet_join_log extends ObjectYPT
 
     public static function getSearchFieldsNames()
     {
-        return ['ip', 'user_agent'];
+        return ['ip', 'user_agent', self::getRelatedSearchField('users', 'user', 'users_id')];
     }
 
     public static function getTableName()

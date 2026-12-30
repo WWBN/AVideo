@@ -39,7 +39,7 @@ class Users_connections extends ObjectYPT
 
     static function getSearchFieldsNames()
     {
-        return array('json');
+        return array('json', self::getRelatedSearchField('users', 'user', 'users_id1'), self::getRelatedSearchField('users', 'user', 'users_id2'));
     }
 
     static function getTableName()

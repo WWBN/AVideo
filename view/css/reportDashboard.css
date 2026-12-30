@@ -11,6 +11,7 @@
 .report-tabs .panel-heading p, .report-page-heading p { margin-bottom: 0; }
 .report-tabs .panel-heading.report-page-heading { margin-bottom: 0; }
 .report-filter-grid { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.report-filter-grid::before, .report-filter-grid::after { display: none; } /* the Bootstrap clearfix would take a gap */
 .report-filter-grid .form-group { flex: 1 1 150px; min-width: 0; margin: 0; }
 .report-filter-grid label { display: block; }
 .report-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -216,3 +217,7 @@
     white-space: nowrap;
 }
 .avideo-guided-tour .introjs-tooltiptext { line-height: 1.5; }
+.report-progress { display: block; appearance: none; width: 100%; max-width: 140px; height: 6px; margin-top: 6px; border: 0; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, currentColor 15%, transparent); }
+.report-progress::-webkit-progress-bar { background: transparent; }
+.report-progress::-webkit-progress-value { background: var(--report-accent); }
+.report-progress::-moz-progress-bar { background: var(--report-accent); }

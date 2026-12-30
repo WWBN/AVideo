@@ -14,7 +14,7 @@ class logincontrol_history extends ObjectYPT
 
     public static function getSearchFieldsNames()
     {
-        return ['uniqidV4','ip','user_agent','confirmation_code'];
+        return ['uniqidV4','ip','user_agent','confirmation_code', self::getRelatedSearchField('users', 'user', 'users_id')];
     }
 
     public static function getTableName()

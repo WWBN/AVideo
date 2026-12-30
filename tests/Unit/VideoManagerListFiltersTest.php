@@ -181,6 +181,17 @@ class VideoManagerListFiltersTest extends TestCase
         $this->assertSame(' AND v.only_for_paid = 1 ', Video::getManagerListFiltersSQL());
     }
 
+    public function testAutocompleteCanNarrowTheManagerListToOneVideo(): void
+    {
+        Video::setManagerListFilters(['videoId' => '42', 'paid' => 'yes']);
+        $sql = Video::getManagerListFiltersSQL();
+        $this->assertStringContainsString(' AND v.id = 42 ', $sql);
+        $this->assertStringContainsString(' AND v.only_for_paid = 1 ', $sql);
+        foreach (['0', '-1', '4.2', ['42']] as $invalid) {
+            $this->assertSame([], Video::setManagerListFilters(['videoId' => $invalid]));
+        }
+    }
+
     public function testSuggestedNeedsVideosAdmin(): void
     {
         $this->assertSame([], Video::setManagerListFilters(['suggested' => 'yes']));

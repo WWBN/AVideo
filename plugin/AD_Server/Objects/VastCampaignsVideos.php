@@ -108,6 +108,7 @@ class VastCampaignsVideos extends ObjectYPT
                     $row['poster'] = Video::getImageFromID($row['videos_id']);
                 }
                 $row['data'] = VastCampaignsLogs::getDataFromCampaign($row['vast_campaigns_id']);
+                $row['ad_link'] = $row['link']; // the address opened by a click on the ad
                 $row['link'] = Video::getLink($row['videos_id'], $row['clean_title']);
                 $rows[] = $row;
             }

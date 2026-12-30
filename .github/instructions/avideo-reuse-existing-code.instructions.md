@@ -94,6 +94,8 @@ If you are not sure, **ask or leave a `// TODO: verify this exists` comment** ra
 | `Playlist` | `objects/playlist.php` | Playlist CRUD |
 | `Channel` | `objects/Channel.php` | Channel data |
 | `Page` | `objects/Page.php` | Static pages |
+| `AVideoEditor` | `objects/AVideoEditor.php` + `view/js/avideoEditor.js` | Every page that is a form plus a table (plugin `View/editor.php`, `index_body.php`): describe fields and columns, never copy an old `index_body.php` |
+| `AVideoReports` (JS) | `view/js/reportDashboard.js` | Charts and period filters of report pages, e.g. `view/videoViewsInfo.php` |
 | `Plugin` | `objects/plugin.php` | Plugin entity |
 | `Main` | `objects/mainObject.php` | `dateMySQLToBrString()`, `dateBrStringToMySQL()` |
 | `AVideoPlugin` | `plugin/AVideoPlugin.php` | `loadPlugin()`, `loadPluginIfEnabled()`, `getHeadCode()` |

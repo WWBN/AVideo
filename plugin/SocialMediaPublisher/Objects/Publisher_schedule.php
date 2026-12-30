@@ -7,7 +7,7 @@ class Publisher_schedule extends ObjectYPT {
     protected $id,$scheduled_timestamp,$status,$timezone,$videos_id,$users_id,$publisher_social_medias_id;
     
     static function getSearchFieldsNames() {
-        return array('timezone');
+        return array('timezone', self::getRelatedSearchField('users', 'user', 'users_id'), self::getRelatedSearchField('videos', 'title', 'videos_id'));
     }
 
     static function getTableName() {

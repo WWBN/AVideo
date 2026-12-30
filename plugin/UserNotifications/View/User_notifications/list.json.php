@@ -1,6 +1,7 @@
 <?php
 require_once '../../../../videos/configuration.php';
 require_once $global['systemRootPath'] . 'plugin/UserNotifications/Objects/User_notifications.php';
+require_once $global['systemRootPath'] . 'objects/AVideoEditor.php';
 header('Content-Type: application/json');
 
 if (!User::isAdmin()) {
@@ -8,6 +9,7 @@ if (!User::isAdmin()) {
 }
 
 $rows = User_notifications::getAll();
+$rows = AVideoEditor::addNames($rows);
 $total = User_notifications::getTotal();
 
 ?>

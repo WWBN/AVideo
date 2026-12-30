@@ -102,6 +102,32 @@ class VideoCacheHandler
     public function setCache($videos) { State::$cacheWrites[] = $videos; }
 }
 
+// The shell argument tests capture the command before the queue adds its opaque ticket.
+// The real queue and filesystem run in VideoPathsRefreshTest.
+class VideoPathsRefresh
+{
+    public $file;
+    public $stale;
+    public function __construct(private $filename, private $includeS3)
+    {
+        $this->file = getVideosDir() . "permanentCache" . DIRECTORY_SEPARATOR . "getVideosPaths_{$filename}_" . (int)$includeS3 . ".tmp";
+    }
+    public function cached() { return null; }
+    public function temporary()
+    {
+        $this->stale = time() - State::$tmpModified >= 600;
+        return json_decode((string)State::$tmpCache, true);
+    }
+    public function enqueue($command) { execAsync($command); }
+    public function rebuild($try, $force)
+    {
+        $paths = Video::_getVideosPaths($this->filename, $this->includeS3, $try);
+        (new VideoCacheHandler($this->filename))->setCache($paths);
+        State::$tmpCache = json_encode($paths);
+        return $paths;
+    }
+}
+
 class ObjectYPT
 {
     public static function getLastUsedCacheInfo() { return []; }

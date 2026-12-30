@@ -17,11 +17,16 @@ if(!User::isAdmin()){
 $o = new Scheduler_commands(@$_POST['id']);
 $o->setCallbackURL($_POST['callbackURL']);
 $o->setParameters($_POST['parameters']);
+if ($o->getDate_to_execute() != $_POST['date_to_execute']) {
+    $o->setTime_to_execute(0); // the next line only fills an empty time
+}
 $o->setDate_to_execute($_POST['date_to_execute']);
+if (empty($_POST['date_to_execute'])) {
+    $o->setTime_to_execute('NULL');
+}
 $o->setExecuted_in($_POST['executed_in']);
 $o->setStatus($_POST['status']);
 $o->setCallbackResponse($_POST['callbackResponse']);
-$o->setTimezone($_POST['timezone']);
 $o->setRepeat_minute($_POST['repeat_minute']);
 $o->setRepeat_hour($_POST['repeat_hour']);
 $o->setRepeat_day_of_month($_POST['repeat_day_of_month']);

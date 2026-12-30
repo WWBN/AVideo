@@ -615,7 +615,8 @@ class YPTWallet extends PluginAbstract
         $wallet_id = $wallet->save();
         $description = "Admin set your balance, from {$balance} to {$value}";
         _error_log("saveBalance($users_id, $value) " . json_encode(debug_backtrace()));
-        WalletLog::addLog($wallet_id, $value, $balance, $description, "{}", "success", "saveBalance");
+        // the log value is the change: the history shows previous balance + value as the new balance
+        WalletLog::addLog($wallet_id, floatval($value) - floatval($balance), $balance, $description, "{}", "success", "saveBalance");
     }
 
     public static function transferBalanceToSiteOwner($users_id_from, $value, $description = "", $forceTransfer = false)
@@ -1045,6 +1046,9 @@ class YPTWallet extends PluginAbstract
         $walletLog = new WalletLog($wallet_log_id);
         $wallet = new Wallet($walletLog->getWallet_id());
         $oldStatus = $walletLog->getStatus();
+        if ($new_status === $oldStatus) {
+            return true; // nothing to move: a repeated success would send the money back
+        }
         $value = $walletLog->getValue();
         $json = json_decode($walletLog->getJson_data());
 

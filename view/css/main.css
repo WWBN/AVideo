@@ -463,6 +463,219 @@ footer ul.list-inline li {
     margin-top: 16px;
 }
 
+/* Form and table printed by AVideoEditor (objects/AVideoEditor.php). */
+.content-editor-list > div {
+    flex-basis: 100%;
+    min-width: 0;
+}
+
+.content-editor-title {
+    display: flex;
+    align-items: center;
+    gap: .5em;
+    margin: 0 0 14px;
+    font-size: 1.15em;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.content-editor-form {
+    transition: border-color .25s, box-shadow .25s;
+}
+
+.content-editor-form.content-editor-editing {
+    border-color: currentColor;
+    box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.content-editor-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9em, 1fr));
+    gap: 0 14px;
+    align-items: end;
+}
+
+.content-editor-row:has(.help-block) {
+    align-items: start;
+}
+
+.content-editor-check {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 .6em;
+    min-height: 34px;
+}
+
+.content-editor-check > input[type="checkbox"] {
+    flex: none;
+    width: 1.2em;
+    height: 1.2em;
+    margin: 0;
+}
+
+.content-editor-check > label {
+    flex: 1;
+    margin: 0;
+}
+
+.content-editor-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.content-editor-filters > .form-group {
+    flex: 0 1 12em;
+    margin: 0;
+}
+
+.content-editor-section {
+    margin-bottom: 15px;
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    border-radius: var(--avideo-field-radius, 9px);
+}
+
+.content-editor-section > summary {
+    display: list-item;
+    padding: .7em 1em;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.content-editor-section > div {
+    padding: 0 1em 1em;
+}
+
+.content-editor-section .content-choices {
+    max-height: 16em;
+}
+
+.content-editor-search {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.content-editor-search > div {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.content-editor-user {
+    display: flex;
+    align-items: center;
+    gap: .8em;
+    min-width: 0;
+}
+
+.content-editor-user > div {
+    min-width: 8em; /* on phones the table scrolls instead of breaking the name at each letter */
+}
+
+.content-editor-user > img {
+    flex: none;
+    width: 38px;
+    height: 38px;
+    object-fit: cover;
+    border-radius: 50%;
+}
+
+.content-editor-user > img.content-editor-poster {
+    width: 64px;
+    height: 36px;
+    border-radius: 6px;
+}
+
+.content-editor-main {
+    display: block;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.content-editor-sub {
+    display: block;
+    font-size: .88em;
+    opacity: .75;
+    overflow-wrap: anywhere;
+}
+
+.content-editor-clamp {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.content-editor-price {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.content-editor table.dataTable > tbody > tr.content-editor-row-editing > td:first-child {
+    box-shadow: inset 4px 0 0 currentColor;
+}
+
+.content-editor-days {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15em, 1fr));
+    gap: 14px;
+}
+
+.content-editor-days legend {
+    float: left; /* inside the border */
+    display: flex;
+    gap: .5em;
+    margin: 0;
+    padding: .7em 1em;
+    border: 0;
+    font-size: 1em;
+}
+
+.content-editor-days legend > * {
+    margin: 0;
+}
+
+.content-editor-days fieldset > div {
+    clear: both;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(4.8em, 1fr));
+    gap: 4px;
+}
+
+.content-editor-days fieldset > div > label {
+    margin: 0;
+    font-weight: normal;
+}
+
+.content-editor-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* No transform here: it would become the containing block of the modals and pickers inside. */
+@keyframes contentEditorReveal {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.content-editor-page .tab-pane.active > * {
+    animation: contentEditorReveal .3s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .content-editor-page .tab-pane.active > * {
+        animation: none;
+    }
+
+    .content-editor-form {
+        transition: none;
+    }
+}
+
 /* Keep native checkboxes and radios keyboard accessible in long option lists. */
 .content-choices {
     display: grid;

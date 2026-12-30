@@ -4,81 +4,40 @@ if (!isset($global['systemRootPath'])) {
     require_once '../../videos/configuration.php';
 }
 if (!User::isAdmin()) {
-    forbiddenPage('Admins only');
+    forbiddenPage('Admin only');
 }
+require_once $global['systemRootPath'] . 'objects/AVideoEditor.php';
+AVideoEditor::printEditor(array(
+    'name' => 'Anet_webhook_log',
+    'url' => 'plugin/AuthorizeNet/View/Anet_webhook_log/',
+    'canDelete' => false,
+    'serverSide' => true,
+    'columns' => array(
+        'id' => __('#'),
+        'event_type' => array('title' => __('Event Type'), 'type' => 'main'),
+        'payload_id' => array('title' => __('Trans ID'), 'orderable' => false),
+        'payload_amount' => array('title' => __('Amount'), 'orderable' => false),
+        'payload_code' => array('title' => __('Auth Code'), 'orderable' => false),
+        'processed' => array('title' => __('Processed'), 'type' => 'bool'),
+        'error_text' => array('title' => __('Error'), 'type' => 'clamp'),
+        'created_php_time' => array('title' => __('Created'), 'type' => 'timestamp'),
+    ),
+));
 ?>
-<div class="container-fluid">
-    <div class="panel panel-default">
-        <div class="panel-heading">
-            <i class="fas fa-list"></i> <?php echo __("Webhook Log"); ?>
-        </div>
-        <div class="panel-body">
-            <table id="Anet_webhook_logTable" class="display table table-bordered table-responsive table-striped table-hover table-condensed" width="100%" cellspacing="0">
-                <thead>
-                    <tr>
-                        <th><?php echo __('Event Type'); ?></th>
-                        <th><?php echo __('Trans ID'); ?></th>
-                        <th><?php echo __('Amount'); ?></th>
-                        <th><?php echo __('Auth Code'); ?></th>
-                        <th><?php echo __('Processed'); ?></th>
-                        <th><?php echo __('Error'); ?></th>
-                        <th><?php echo __('Created'); ?></th>
-                    </tr>
-                </thead>
-                <tfoot>
-                    <tr>
-                        <th><?php echo __('Event Type'); ?></th>
-                        <th><?php echo __('Trans ID'); ?></th>
-                        <th><?php echo __('Amount'); ?></th>
-                        <th><?php echo __('Auth Code'); ?></th>
-                        <th><?php echo __('Processed'); ?></th>
-                        <th><?php echo __('Error'); ?></th>
-                        <th><?php echo __('Created'); ?></th>
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
-    </div>
-</div>
 <script type="text/javascript">
-    $(document).ready(function () {
-        $('#Anet_webhook_logTable').DataTable({
-            serverSide: true,
-            ajax: webSiteRootURL + "plugin/AuthorizeNet/View/Anet_webhook_log/list.json.php",
-            order: [[6, 'desc']],
-            columns: [
-                { data: 'event_type' },
-                {
-                    data: 'payload_json',
-                    render: function (data) {
-                        try { var p = JSON.parse(data); return p.id || ''; } catch(e) { return ''; }
-                    }
-                },
-                {
-                    data: 'payload_json',
-                    render: function (data) {
-                        try { var p = JSON.parse(data); return p.authAmount != null ? '$' + p.authAmount : ''; } catch(e) { return ''; }
-                    }
-                },
-                {
-                    data: 'payload_json',
-                    render: function (data) {
-                        try { var p = JSON.parse(data); return p.authCode || ''; } catch(e) { return ''; }
-                    }
-                },
-                {
-                    data: 'processed',
-                    render: function (data) {
-                        return data ? '<span class="label label-success"><?php echo __("Yes"); ?></span>'
-                                    : '<span class="label label-default"><?php echo __("No"); ?></span>';
-                    }
-                },
-                { data: 'error_text', defaultContent: '' },
-                {
-                    data: 'created_php_time',
-                    render: function (data) { return data ? new Date(data * 1000).toLocaleString() : ''; }
+    (function () {
+        function payload(key) {
+            return function (value, row) {
+                try {
+                    value = JSON.parse(row.payload_json)[key];
+                    return value === null || typeof value === 'undefined' ? '' : avideoEditor.esc(value);
+                } catch (e) {
+                    return '';
                 }
-            ]
+            };
+        }
+        avideoEditor.extend('Anet_webhook_log', {
+            columns: {payload_id: payload('id'), payload_amount: payload('authAmount'), payload_code: payload('authCode')}
         });
-    });
+    })();
 </script>

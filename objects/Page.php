@@ -27,23 +27,25 @@ class Page
         }
     }
 
-    public function loadBasicCSSAndJS()
+    public function loadBasicCSSAndJS(array $extraScripts = array(), array $extraStyles = array())
     {
-        $this->setExtraScripts(
+        $this->setExtraScripts(array_merge(
             array(
                 'view/css/DataTables/datatables.min.js',
                 'view/js/bootstrap-datetimepicker/js/bootstrap-datetimepicker.min.js',
                 // shared $.fn.bootgrid->DataTables bridge; must load after both datatables.min.js
                 // above and bootgrid.min.js (loaded earlier by view/include/footer.php)
                 'view/js/avideoDataTable.js'
-            )
-        );
-        $this->setExtraStyles(
+            ),
+            $extraScripts
+        ));
+        $this->setExtraStyles(array_merge(
             array(
                 'view/css/DataTables/datatables.min.css',
                 'view/js/bootstrap-datetimepicker/css/bootstrap-datetimepicker.min.css'
-            )
-        );
+            ),
+            $extraStyles
+        ));
     }
 
     /** Use translated plain text for the title and trusted button/link markup for the actions. */

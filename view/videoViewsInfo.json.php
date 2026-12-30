@@ -20,11 +20,20 @@ if (empty($videos_id)) {
     forbiddenPage("Videos ID is required");
 }
 
-$rowsCount = getRowCount();
+$filters = VideoStatistic::getViewsFilters();
 
-$rows = VideoStatistic::getAllFromVideos_id($videos_id);
-$total = VideoStatistic::getTotalFromVideos_id($videos_id);
-$totalPages = ceil($total / $rowsCount);
+if (!empty($_REQUEST['summary'])) {
+    // numbers and charts of videoViewsInfo.php, same access rule as the list
+    $video = new Video('', '', $videos_id);
+    echo json_encode(array('error' => false) + VideoStatistic::getViewsSummary($videos_id, $filters, intval($video->getDuration_in_seconds())));
+    exit;
+}
+
+$rows = VideoStatistic::getAllFromVideos_id($videos_id, $filters);
+$total = VideoStatistic::getTotalFromVideos_id($videos_id, $filters);
+foreach (is_array($rows) ? $rows : array() as $key => $row) {
+    $rows[$key]['photo'] = empty($row['users_id']) ? '' : User::getPhoto($row['users_id']);
+}
 
 ?>
 {"data": <?php echo json_encode($rows); ?>, "draw": <?php echo intval(@$_REQUEST['draw']); ?>, "recordsTotal":<?php echo $total; ?>, "recordsFiltered":<?php echo $total; ?>}

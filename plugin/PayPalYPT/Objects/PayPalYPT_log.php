@@ -14,7 +14,7 @@ class PayPalYPT_log extends ObjectYPT
 
     public static function getSearchFieldsNames()
     {
-        return ['agreement_id', 'json', 'recurring_payment_id', 'token'];
+        return ['agreement_id', 'json', 'recurring_payment_id', 'token', self::getRelatedSearchField('users', 'user', 'users_id')];
     }
 
     public static function getTableName()

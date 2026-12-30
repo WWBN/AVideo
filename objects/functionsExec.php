@@ -699,6 +699,7 @@ function getCommandByPid($pid)
 
 function execAsync($command, $keyword = null)
 {
+    $videoPathsWorker = strpos($command, 'getVideoPaths.json.php') !== false;
     if ($keyword) {
         // Sanitize the keyword to make it a valid filename
         $keyword = preg_replace('/[^a-zA-Z0-9_-]/', '_', $keyword);
@@ -712,7 +713,7 @@ function execAsync($command, $keyword = null)
         } else {
             $commandWithKeyword = "start /B cmd /c \"$command\" > NUL 2>&1";
         }
-        _error_log($commandWithKeyword);
+        _error_log($videoPathsWorker ? 'execAsync Win: getVideoPaths.json.php' : $commandWithKeyword);
         $pid = exec($commandWithKeyword, $output, $retval);
         if ($retval !== 0) {
             _error_log('execAsync Win Error: ' . json_encode($output) . ' Return Value: ' . $retval);
@@ -730,7 +731,7 @@ function execAsync($command, $keyword = null)
             $commandWithKeyword = "nohup sh -c " . escapeshellarg($command) . " > /dev/null 2>&1 &";
         }
         $execAsyncUserAgent = isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : (isCommandLineInterface() ? 'CLI' : 'unknown');
-        _error_log('execAsync Linux: ' . $commandWithKeyword . ' [' . $execAsyncUserAgent . '] [' . getRealIpAddr() . '] ');
+        _error_log($videoPathsWorker ? 'execAsync Linux: getVideoPaths.json.php' : 'execAsync Linux: ' . $commandWithKeyword . ' [' . $execAsyncUserAgent . '] [' . getRealIpAddr() . '] ');
         exec($commandWithKeyword, $output, $retval);
         _error_log('Command output: ' . json_encode($output));
         _error_log('Return value: ' . $retval);

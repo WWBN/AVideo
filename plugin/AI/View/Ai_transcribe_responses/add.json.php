@@ -15,7 +15,6 @@ if(!User::isAdmin()){
 }
 
 $o = new Ai_transcribe_responses(@$_POST['id']);
-$o->setAi($_POST['ai']);
 $o->setVtt($_POST['vtt']);
 $o->setLanguage($_POST['language']);
 $o->setDuration($_POST['duration']);

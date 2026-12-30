@@ -18,15 +18,20 @@ if (empty($videos_id)) {
     forbiddenPage("Videos ID is required");
 }
 
-$rowsCount = getRowCount();
+if (empty($_REQUEST['rowCount'])) {
+    $_REQUEST['rowCount'] = 10000; // the default is one page of 1000
+}
+if (empty($_POST['sort']) && empty($_GET['sort'])) {
+    $_POST['sort'] = array('when' => 'DESC');
+}
 $video = new Video('', '', $videos_id);
 $year = intval(@$_REQUEST['created_year']);
 $month = intval(@$_REQUEST['created_month']);
-$filename = "{$year}{$month}_{$videos_id}_".$video->getClean_title();
-$rows = VideoStatistic::getAllFromVideos_id($videos_id);
+$filename = (empty($year) && empty($month) ? '' : "{$year}{$month}_") . "{$videos_id}_" . $video->getClean_title();
+$rows = VideoStatistic::getAllFromVideos_id($videos_id, VideoStatistic::getViewsFilters());
 //var_dump($rows);exit;
 $output = fopen("php://output", 'w') or die("Can't open php://output");
-$fields = ['when', 'ip', 'users', 'location_name', 'seconds_watching_video'];
+$fields = ['when', 'ip', 'users', 'location_name', 'seconds_watching_video', 'app'];
 fputcsv($output, $fields);
 foreach ($rows as $row) {
     $statistic = [];

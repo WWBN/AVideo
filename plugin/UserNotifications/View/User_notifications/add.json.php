@@ -26,7 +26,8 @@ $o->setIcon($_POST['User_notificationsicon']);
 $o->setHref($_POST['href']);
 $o->setOnclick($_POST['onclick']);
 $o->setElement_class($_POST['element_class']);
-$o->setElement_id($_POST['element_id']);
+// security.php turns every *_id into a number, and this id is a text
+$o->setElement_id($_POST['notification_element'] ?? $_POST['element_id']);
 $o->setPriority($_POST['priority']);
 
 if($id = $o->save()){

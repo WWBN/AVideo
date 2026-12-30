@@ -12,7 +12,8 @@ class WalletLog extends ObjectYPT {
 
 
     static function getSearchFieldsNames() {
-        return array();
+        $user = '(SELECT u.`user` FROM wallet w JOIN users u ON u.id = w.users_id WHERE w.id = `wallet_id`)';
+        return array('description', 'type', 'information', 'status', $user);
     }
 
     static function getTableName() {

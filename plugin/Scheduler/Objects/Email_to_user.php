@@ -7,7 +7,7 @@ class Email_to_user extends ObjectYPT {
     protected $id, $sent_at, $timezone, $emails_messages_id, $users_id;
 
     static function getSearchFieldsNames() {
-        return array('timezone');
+        return array('timezone', self::getRelatedSearchField('users', 'user', 'users_id'), self::getRelatedSearchField('emails_messages', 'subject', 'emails_messages_id'));
     }
 
     static function getTableName() {

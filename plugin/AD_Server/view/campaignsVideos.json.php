@@ -7,6 +7,9 @@ if (!User::isAdmin()) {
 	forbiddenPage('You must be Admin');
 }
 
-$rows = VastCampaignsVideos::getAllFromCampaign(intval(@$_POST['id']), true);
+$rows = VastCampaignsVideos::getAllFromCampaign(intval($_REQUEST['id'] ?? 0), true);
+foreach ($rows as $key => $row) {
+    $rows[$key]['thumbnail'] = $row['poster']->thumbsJpg ?? '';
+}
 ?>
 {"data": <?php echo json_encode($rows); ?>}

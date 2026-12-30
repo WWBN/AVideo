@@ -16,6 +16,7 @@ require_once $global['systemRootPath'] . 'objects/include_config.php';
 require_once $global['systemRootPath'] . 'objects/video_statistic.php';
 require_once $global['systemRootPath'] . 'objects/sites.php';
 require_once $global['systemRootPath'] . 'objects/Object.php';
+require_once __DIR__ . '/VideoPathsRefresh.php';
 
 if (!class_exists('Video')) {
 
@@ -1348,6 +1349,10 @@ if (!class_exists('Video')) {
             }
             $canAdminVideos = Permissions::canAdminVideos();
             $canFilterByGroup = self::canFilterManagerListByUserGroup();
+            // Resolve an editor's saved selection within the same list as its suggestions.
+            if (isset($filters['videoId']) && is_string($filters['videoId']) && ctype_digit($filters['videoId']) && intval($filters['videoId']) > 0) {
+                self::$managerListFilters['videoId'] = intval($filters['videoId']);
+            }
             foreach (self::getManagerListFilterValues() as $name => $allowed) {
                 if (!isset($filters[$name]) || !is_string($filters[$name]) || $filters[$name] === '') {
                     continue;
@@ -1380,6 +1385,9 @@ if (!class_exists('Video')) {
                 'share' => 'v.can_share',
             ];
             $sql = '';
+            if (isset($filters['videoId'])) {
+                $sql .= ' AND v.id = ' . intval($filters['videoId']) . ' ';
+            }
             foreach ($flagColumns as $name => $column) {
                 if (!isset($filters[$name])) {
                     continue;
@@ -5899,72 +5907,37 @@ if (!class_exists('Video')) {
         {
             global $global;
 
-            $cacheSuffix = "getVideosPaths_" . ($includeS3 ? 1 : 0);
-            $videoCache = new VideoCacheHandler($filename, 0, true);
-            $cache = $videoCache->getCache($cacheSuffix, 0);
-
-            $tmpCacheFile = getVideosDir() . "permanentCache" . DIRECTORY_SEPARATOR . "getVideosPaths_{$filename}_" . ($includeS3 ? 1 : 0) . ".tmp";
-
-            if (!empty($cache) && empty($recreate)) {
-                $obj = object_to_array(_json_decode($cache));
-                if (!file_exists($tmpCacheFile)) {
-                    file_put_contents($tmpCacheFile, json_encode($cache));
-                }
-                if (!empty($_REQUEST['debug'])) {
-                    _error_log("getVideosPaths($filename) line=" . __LINE__);
-                }
-                return $obj;
-            } elseif (empty($global['disableAsyncGetVideosPaths']) && file_exists($tmpCacheFile) && empty($recreate)) {
-
-                // Return the temporary cache file content if it exists
-                $tmpCacheContent = file_get_contents($tmpCacheFile);
-                $lastModified = filemtime($tmpCacheFile); // Timestamp of last modification
-                $now = time(); // Current timestamp
-
-                // Check if file is 5 minutes (300 seconds) old or more
-                if (($now - $lastModified) >= 600 || empty($tmpCacheContent)) {
-                    // Execute the async process to generate the cache
-                    _error_log("getVideosPaths($filename) 1 tmpCacheFile=$tmpCacheFile " . json_encode(ObjectYPT::getLastUsedCacheInfo()) . ' $lastModified=' . date('Y/m/d H:i:s', $lastModified));
-                    $worker = __DIR__ . '/getVideoPaths.json.php';
-                    if (isWindowsServer()) {
-                        // execAsync() makes quotes literal on Windows. Rebuild in-process if it cannot pass the paths intact.
-                        if (!preg_match('/^[a-z0-9._-]+$/iD', $filename) || preg_match('~[^a-z0-9._:/\\\\-]~i', $worker . $tmpCacheFile)) {
-                            return self::getVideosPaths($filename, $includeS3, $try, true);
-                        }
-                        $asyncFilename = $filename;
-                        $asyncTmpCacheFile = "\"{$tmpCacheFile}\"";
-                    } else {
-                        $worker = escapeshellarg($worker);
-                        $asyncFilename = escapeshellarg($filename);
-                        $asyncTmpCacheFile = escapeshellarg($tmpCacheFile);
-                    }
-                    $device = getDeviceName('web');
-                    execAsync("php {$worker} {$asyncFilename} " . ($includeS3 ? 1 : 0) . " {$device} {$asyncTmpCacheFile}");
-                }
-
-                if (!empty($_REQUEST['debug'])) {
-                    _error_log("getVideosPaths($filename) line=" . __LINE__);
-                }
-                return object_to_array(_json_decode($tmpCacheContent));
-            } else {
-                // Call the function to generate the video paths
-                $videos = self::_getVideosPaths($filename, $includeS3, $try);
-
-                make_path($tmpCacheFile);
-
-                // Save the results in the temporary cache file
-                file_put_contents($tmpCacheFile, json_encode($videos));
-
-                // Save the results in the main cache
-                $resp = $videoCache->setCache($videos);
-                //_error_log("getVideosPaths($filename) 2 ".json_encode($resp));
-                if (!empty($_REQUEST['debug'])) {
-                    _error_log("getVideosPaths($filename) line=" . __LINE__);
-                }
-                return $videos;
+            $refresh = new VideoPathsRefresh($filename, $includeS3);
+            if (!$recreate && ($paths = $refresh->cached()) !== null) {
+                return $paths;
             }
+            if ($recreate || !empty($global['disableAsyncGetVideosPaths'])) {
+                return $refresh->rebuild($try, true);
+            }
+            $paths = $refresh->temporary();
+            if ($paths === null) {
+                return $refresh->rebuild($try, false);
+            }
+            if ($refresh->stale) {
+                $tmpCacheFile = $refresh->file;
+                $worker = __DIR__ . '/getVideoPaths.json.php';
+                if (isWindowsServer()) {
+                    // execAsync() makes quotes literal on Windows. Rebuild in-process if it cannot pass the paths intact.
+                    if (!preg_match('/^[a-z0-9._-]+$/iD', $filename) || preg_match('~[^a-z0-9._:/\\\\-]~i', $worker . $tmpCacheFile)) {
+                        return $refresh->rebuild($try, true);
+                    }
+                    $asyncFilename = $filename;
+                    $asyncTmpCacheFile = "\"{$tmpCacheFile}\"";
+                } else {
+                    $worker = escapeshellarg($worker);
+                    $asyncFilename = escapeshellarg($filename);
+                    $asyncTmpCacheFile = escapeshellarg($tmpCacheFile);
+                }
+                $device = getDeviceName('web');
+                $refresh->enqueue("php {$worker} {$asyncFilename} " . ($includeS3 ? 1 : 0) . " {$device} {$asyncTmpCacheFile}");
+            }
+            return $paths;
         }
-
 
         public static function _getVideosPaths($filename, $includeS3 = false, $try = 0)
         {
@@ -5983,12 +5956,21 @@ if (!class_exists('Video')) {
 
             $videos = [];
 
+            // A rebuild must not republish a missing file or a URL remembered earlier in this request.
+            // Only forget the media being resolved, keeping other videos and posters cached.
+            $forgetSource = static function ($type) use ($filename, $includeS3) {
+                unset($GLOBALS['VideoGetSourceFile'][md5($filename . $type . $includeS3)]);
+                unset($GLOBALS['videosPaths'][$filename][$type][intval($includeS3)]);
+            };
+            clearstatcache();
             $plugin = AVideoPlugin::loadPluginIfEnabled("VideoHLS");
             if (!empty($plugin)) {
+                $forgetSource('.m3u8');
                 $videos = VideoHLS::getSourceFile($filename, $includeS3);
             }
 
             foreach ($types as $value) {
+                $forgetSource($value . ".mp4");
                 $source = self::getSourceFile($filename, $value . ".mp4", $includeS3);
                 if (!empty($source['url'])) {
                     $videos['mp4'][str_replace("_", "", $value)] = $source['url'];
@@ -5996,19 +5978,23 @@ if (!class_exists('Video')) {
             }
 
             foreach ($types as $value) {
+                $forgetSource($value . ".webm");
                 $source = self::getSourceFile($filename, $value . ".webm", $includeS3);
                 if (!empty($source['url'])) {
                     $videos['webm'][str_replace("_", "", $value)] = $source['url'];
                 }
             }
+            $forgetSource('.pdf');
             $source = self::getSourceFile($filename, ".pdf", $includeS3);
             if (!empty($source['url'])) {
                 $videos['pdf'] = $source['url'];
             }
+            $forgetSource('.zip');
             $source = self::getSourceFile($filename, ".zip", $includeS3);
             if (!empty($source['url'])) {
                 $videos['zip'] = $source['url'];
             }
+            $forgetSource('.mp3');
             $source = self::getSourceFile($filename, ".mp3", $includeS3);
             if (!empty($source['url'])) {
                 $videos['mp3'] = $source['url'];
@@ -6056,7 +6042,7 @@ if (!class_exists('Video')) {
                         $global['avideo_resolutions'][] = $resolution;
                         if (!empty($resolution)) {
                             closedir($dirHandle);
-                            return self::getVideosPaths($filename, $includeS3, 1);
+                            return self::_getVideosPaths($filename, $includeS3, 1);
                         }
                     }
                 }
@@ -6832,6 +6818,7 @@ if (!class_exists('Video')) {
             }
 
             $videoCache = new VideoCacheHandler($filename);
+            (new VideoPathsRefresh($filename, false))->invalidate();
             $videoCache->deleteCache($clearFirstPageCache, $schedule);
 
             $videosListCache = new VideosListCacheHandler();

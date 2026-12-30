@@ -204,9 +204,10 @@ class AiTranscriptionEscapingTest extends TestCase
         $row->setText($rows[0]['text']);
         $this->assertSame(htmlspecialchars($text, ENT_QUOTES, 'UTF-8'), $row->getText());
         $view = file_get_contents(dirname(__DIR__, 2) . '/plugin/AI/View/Ai_transcribe_responses/index_body.php');
-        foreach (['vtt', 'language', 'duration', 'text', 'mp3_url'] as $column) {
-            $this->assertStringContainsString('{"data": "' . $column . '", "render": $.fn.dataTable.render.text()}', $view);
-        }
+        // the shared editor escapes every column that is not "html" (tests/avideo-editor.test.cjs)
+        $this->assertStringNotContainsString("'html'", $view);
+        $this->assertStringNotContainsString('avideoEditor.extend', $view);
+        $this->assertStringNotContainsString("'decode'", $view, 'The endpoint already decoded the text.');
     }
 
     public function testShortsTranscriptAndHiddenTitleAreEscaped()

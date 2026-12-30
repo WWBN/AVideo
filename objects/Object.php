@@ -267,6 +267,14 @@ abstract class ObjectYPT implements ObjectInterface
         return $sql;
     }
 
+    /**
+     * Item for getSearchFieldsNames() that searches a column of the related record, for example the user name of users_id.
+     */
+    protected static function getRelatedSearchField($table, $field, $column)
+    {
+        return "(SELECT related.`{$field}` FROM `{$table}` related WHERE related.id = `{$column}`)";
+    }
+
     public static function getSqlSearchFromPost($searchTableAlias = '')
     {
         $sql = self::getSqlDateFilter($searchTableAlias);

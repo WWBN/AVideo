@@ -9,7 +9,7 @@ class Ai_responses extends ObjectYPT
 
     static function getSearchFieldsNames()
     {
-        return array();
+        return array('id', 'videos_id', self::getRelatedSearchField('videos', 'title', 'videos_id'));
     }
 
     static function getTableName()

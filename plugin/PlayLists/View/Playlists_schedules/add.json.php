@@ -38,7 +38,10 @@ $o = new Playlists_schedules(@$_POST['id']);
 $o->setPlaylists_id($_POST['playlists_id']);
 $o->setName($_POST['name']);
 $o->setDescription($_POST['description']);
-//$o->setStatus($_POST['status']);
+// the other statuses are set only by the process that runs the schedule
+if (in_array($_POST['status'] ?? '', array(Playlists_schedules::STATUS_ACTIVE, Playlists_schedules::STATUS_INACTIVE), true)) {
+    $o->setStatus($_POST['status']);
+}
 $o->setLoop($_POST['loop']);
 $o->setStart_datetime($_POST['start_datetime']);
 $o->setFinish_datetime($_POST['finish_datetime']);

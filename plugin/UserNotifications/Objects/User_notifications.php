@@ -7,7 +7,7 @@ class User_notifications extends ObjectYPT {
     protected $id, $msg, $title, $type, $status, $time_readed, $users_id, $image, $icon, $href, $onclick, $element_class, $element_id, $priority;
 
     static function getSearchFieldsNames() {
-        return array('msg', 'type', 'image', 'icon', 'href', 'onclick', 'element_class', 'element_id');
+        return array('msg', 'type', 'image', 'icon', 'href', 'onclick', 'element_class', 'element_id', 'title', self::getRelatedSearchField('users', 'user', 'users_id'));
     }
 
     static function getTableName() {
@@ -179,7 +179,9 @@ class User_notifications extends ObjectYPT {
         if (empty($this->element_id)) {
             $this->element_id = 'automatic_id_' . uniqid();
         }else{
-            if(self::elementIdExists($this->element_id)){
+            $existing = self::elementIdExists($this->element_id);
+            // an edit finds its own row
+            if(!empty($existing) && $existing['id'] != $this->id){
                 return false;
             }
         }

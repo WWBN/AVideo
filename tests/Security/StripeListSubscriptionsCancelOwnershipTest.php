@@ -3,7 +3,8 @@ namespace StripeListSubscriptionsCancelTests;
 
 use PHPUnit\Framework\TestCase;
 
-// GHSA-5vrr-393p-4c2c: listSubscriptions.php cancelled any Stripe subscription id for any logged-in user.
+// GHSA-5vrr-393p-4c2c: the subscriptions page cancelled any Stripe subscription id for any logged-in user.
+// The page now posts to listSubscriptionsCancel.json.php, whose origin check is the autoCSRFGuard() of every *.json.php.
 // Loads the real StripeYPT class with an in-memory Stripe double (never the network or the site DB).
 $cancelTestSource = file_get_contents(dirname(__DIR__, 2) . '/plugin/StripeYPT/StripeYPT.php');
 $cancelTestSource = substr($cancelTestSource, strpos($cancelTestSource, 'class StripeYPT extends'));
@@ -22,19 +23,18 @@ class User {
 class AVideoPlugin {
     public static function getDataObject($name) { return (object) ['Restrictedkey' => 'test_stub']; }
     public static function loadPlugin($name) { return new StripeYPT(); }
+    public static function isEnabledByName($name) { return $name === 'Subscription'; }
 }
 class SubscriptionTable {
     public static $lookups = [], $updates = [];
     public static function getSubscription($users_id, $plans_id) { self::$lookups[] = [$users_id, $plans_id]; return ['id' => 40 + $users_id]; }
     public static function updateStripeCostumerId($id, $value) { self::$updates[] = [$id, $value]; }
 }
-class Request { public static $trusted = true, $guards = []; }
+class Request { public static $guards = []; }
 function _error_log($message, $level = null) { Request::$guards[] = ['log', $level]; }
-function gotToLoginAndComeBackHere($message) { throw new RequestStopped('login'); }
-function forbidIfIsUntrustedRequest($logMsg = '') {
-    Request::$guards[] = ['origin', $logMsg];
-    if (!Request::$trusted) { throw new RequestStopped('untrusted'); }
-}
+function __($text) { return $text; }
+function header($text) {}
+function forbiddenPage($message) { throw new RequestStopped('forbidden'); }
 
 class StripeListSubscriptionsCancelOwnershipTest extends TestCase
 {
@@ -42,7 +42,6 @@ class StripeListSubscriptionsCancelOwnershipTest extends TestCase
         User::$logged = true;
         User::$admin = false;
         User::$id = 7;
-        Request::$trusted = true;
         Request::$guards = [];
         SubscriptionTable::$lookups = SubscriptionTable::$updates = [];
         Gateway\Subscription::$owners = ['sub_own' => 7, 'sub_other' => 8, 'sub_nometa' => null];
@@ -50,20 +49,21 @@ class StripeListSubscriptionsCancelOwnershipTest extends TestCase
         Gateway\Stripe::$keys = Gateway\Stripe::$versions = [];
     }
 
-    private function openPage(array $get) {
-        $previous = [$_GET, $_REQUEST];
-        $_GET = $_REQUEST = $get;
-        $source = file_get_contents(dirname(__DIR__, 2) . '/plugin/StripeYPT/listSubscriptions.php');
-        $source = substr($source, 0, strpos($source, '$SubscriptionIsEnabled ='));
+    private function cancel(array $post) {
+        $previous = $_POST;
+        $_POST = $post;
+        $source = file_get_contents(dirname(__DIR__, 2) . '/plugin/StripeYPT/listSubscriptionsCancel.json.php');
         $source = str_replace("require_once '../../videos/configuration.php';", '', $source);
         $source = preg_replace('/^<\?php/', '', $source);
+        ob_start();
         try {
-            eval('namespace ' . __NAMESPACE__ . ';' . $source);
-            return 'rendered';
+            eval('namespace ' . __NAMESPACE__ . '; use stdClass; ' . $source);
+            return json_decode(ob_get_contents())->error ? 'refused' : 'canceled';
         } catch (RequestStopped $stop) {
             return $stop->getMessage();
         } finally {
-            [$_GET, $_REQUEST] = $previous;
+            ob_end_clean();
+            $_POST = $previous;
         }
     }
 
@@ -138,35 +138,41 @@ class StripeListSubscriptionsCancelOwnershipTest extends TestCase
         $this->assertSame([], Gateway\Subscription::$canceled);
     }
 
-    public function testPageDoesNotCancelOrUpdateAnotherUsersSubscription(): void {
-        $this->assertSame('rendered', $this->openPage(['subscription_tid' => 'sub_other', 'plans_id' => 3, 'users_id' => 8]));
+    public function testEndpointDoesNotCancelOrUpdateAnotherUsersSubscription(): void {
+        $this->assertSame('refused', $this->cancel(['id' => 'sub_other', 'plans_id' => 3, 'users_id' => 8]));
         $this->assertSame([], Gateway\Subscription::$canceled);
         $this->assertSame([], SubscriptionTable::$updates);
     }
 
-    public function testPageCancelsOwnSubscriptionAndUpdatesOnlyTheCallersRow(): void {
-        $this->assertSame('rendered', $this->openPage(['subscription_tid' => 'sub_own', 'plans_id' => 3, 'users_id' => 8]));
+    public function testEndpointCancelsOwnSubscriptionAndUpdatesOnlyTheCallersRow(): void {
+        $this->assertSame('canceled', $this->cancel(['id' => 'sub_own', 'plans_id' => 9, 'users_id' => 8]));
         $this->assertSame(['sub_own'], Gateway\Subscription::$canceled);
-        $this->assertSame([[7, 3]], SubscriptionTable::$lookups);
+        $this->assertSame([[7, 3]], SubscriptionTable::$lookups, 'the plan comes from Stripe and the user from the session');
         $this->assertSame([[47, 'canceled']], SubscriptionTable::$updates);
     }
 
-    public function testAdminPageCancelsAnySubscription(): void {
+    public function testAdminCancelsAnySubscriptionAndUpdatesTheOwnersRow(): void {
         User::$admin = true;
         User::$id = 1;
-        $this->assertSame('rendered', $this->openPage(['subscription_tid' => 'sub_other', 'plans_id' => 3, 'users_id' => 8]));
+        $this->assertSame('canceled', $this->cancel(['id' => 'sub_other']));
         $this->assertSame(['sub_other'], Gateway\Subscription::$canceled);
         $this->assertSame([[48, 'canceled']], SubscriptionTable::$updates);
+        $this->assertSame('canceled', $this->cancel(['id' => 'sub_nometa']), 'no local row to update');
+        $this->assertCount(1, SubscriptionTable::$updates);
     }
 
-    public function testCrossOriginCancelIsRefusedBeforeStripeButPlainPageStillOpens(): void {
-        Request::$trusted = false;
-        $this->assertSame('untrusted', $this->openPage(['subscription_tid' => 'sub_own']));
+    public function testEndpointRequiresLoginAndAnId(): void {
+        $this->assertSame('forbidden', $this->cancel([]));
+        $this->assertSame('forbidden', $this->cancel(['id' => ['sub_own']]));
+        User::$logged = false;
+        $this->assertSame('forbidden', $this->cancel(['id' => 'sub_own']));
         $this->assertSame([], Gateway\Subscription::$retrieved);
-        $this->assertSame([], Gateway\Subscription::$canceled);
-        Request::$guards = [];
-        $this->assertSame('rendered', $this->openPage([]));
-        $this->assertNotContains('origin', array_column(Request::$guards, 0));
+    }
+
+    public function testThePageItselfNeverCancels(): void {
+        $page = file_get_contents(dirname(__DIR__, 2) . '/plugin/StripeYPT/listSubscriptions.php');
+        $this->assertStringNotContainsString('cancelSubscriptions(', $page);
+        $this->assertStringNotContainsString('$_GET', $page);
     }
 }
 
@@ -188,7 +194,7 @@ class Subscription {
         $subscription->metadata = \Stripe\StripeObject::constructFrom(self::$owners[$id] === null ? [] : ['users_id' => (string) self::$owners[$id], 'plans_id' => '3']);
         return $subscription;
     }
-    public function cancel() { self::$canceled[] = $this->id; return (object) ['id' => $this->id, 'status' => 'canceled']; }
+    public function cancel() { self::$canceled[] = $this->id; return (object) ['id' => $this->id, 'status' => 'canceled', 'metadata' => $this->metadata]; }
     public static function all($params) { return (object) ['data' => [], 'has_more' => false]; }
     public static function search($params) { return (object) ['data' => [], 'has_more' => false]; }
 }

@@ -1,6 +1,7 @@
 <?php
 require_once '../../../../videos/configuration.php';
 require_once $global['systemRootPath'] . 'plugin/AI/Objects/Ai_responses.php';
+require_once $global['systemRootPath'] . 'objects/AVideoEditor.php';
 header('Content-Type: application/json');
 
 if (!User::isAdmin()) {
@@ -8,6 +9,7 @@ if (!User::isAdmin()) {
 }
 
 $rows = Ai_responses::getAll();
+$rows = AVideoEditor::addNames($rows, array('videos_id'));
 $total = Ai_responses::getTotal();
 
 $response = array(

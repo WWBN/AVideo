@@ -15,7 +15,7 @@ class Scheduler_commands extends ObjectYPT {
             $repeat_day_of_week, $type, $videos_id, $time_to_execute;
 
     static function getSearchFieldsNames() {
-        return array('callbackURL', 'parameters');
+        return array('callbackURL', 'parameters', 'type');
     }
 
     static function getTableName() {
@@ -99,10 +99,10 @@ class Scheduler_commands extends ObjectYPT {
         if (!static::isTableInstalled()) {
             return false;
         }
-        $sql = "SELECT * FROM  " . static::getTableName() . " WHERE status='" . self::$statusActive . "' AND time_to_execute <= now() ";
+        $sql = "SELECT * FROM  " . static::getTableName() . " WHERE status='" . self::$statusActive . "' AND time_to_execute <= ? ";
 
-        //echo $sql;
-        $res = sqlDAL::readSql($sql);
+        // Unix time: compared with now() every date was already due
+        $res = sqlDAL::readSql($sql, 'i', array(time()), true);
         $fullData = sqlDAL::fetchAllAssoc($res);
         sqlDAL::close($res);
         $rows = array();
@@ -269,20 +269,25 @@ class Scheduler_commands extends ObjectYPT {
         return $this->repeat_month;
     }
 
+    /** Null matches any value, see getAllScheduledTORepeat(). */
+    private static function getRepeatValue($value) {
+        return $value === null || $value === '' ? null : intval($value);
+    }
+
     function setRepeat_minute($repeat_minute) {
-        $this->repeat_minute = intval($repeat_minute);
+        $this->repeat_minute = self::getRepeatValue($repeat_minute);
     }
 
     function setRepeat_hour($repeat_hour) {
-        $this->repeat_hour = intval($repeat_hour);
+        $this->repeat_hour = self::getRepeatValue($repeat_hour);
     }
 
     function setRepeat_day_of_month($repeat_day_of_month) {
-        $this->repeat_day_of_month = intval($repeat_day_of_month);
+        $this->repeat_day_of_month = self::getRepeatValue($repeat_day_of_month);
     }
 
     function setRepeat_month($repeat_month) {
-        $this->repeat_month = intval($repeat_month);
+        $this->repeat_month = self::getRepeatValue($repeat_month);
     }
 
     function getType() {
@@ -298,7 +303,7 @@ class Scheduler_commands extends ObjectYPT {
     }
 
     function setRepeat_day_of_week($repeat_day_of_week) {
-        $this->repeat_day_of_week = $repeat_day_of_week;
+        $this->repeat_day_of_week = self::getRepeatValue($repeat_day_of_week);
     }
 
     public static function deleteFromType($type) {
