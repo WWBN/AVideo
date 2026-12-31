@@ -26,9 +26,8 @@ $v = new Video('', '', $_videos_id);
 require_once $global['systemRootPath'] . 'objects/AVideoEditor.php';
 // SECURITY REVIEW (2026-08-21): this {videos_id, signature} blob was reported as reusable
 // as an encoder video_id_hash (full owner login). NOT reproducible - Video::getVideoIdFromHash()
-// requires a timeout+ownerFingerprint that this blob doesn't carry, so it decrypts fine here
-// but is rejected wherever video_id_hash is used for auth (useVideoHashOrLogin(), canEncoderEdit()).
-// Do not "fix" by adding those fields here - that would just make this link an auth credential.
+// requires an expiry, an owner binding and a validated issuer, all absent from this link.
+// Keep the statistics link separate from Encoder login and edit authorization.
 // The signature only proves that this site issued this link for this video's statistics.
 $obj = new stdClass();
 $obj->videos_id = $_videos_id;

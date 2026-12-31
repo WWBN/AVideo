@@ -582,11 +582,12 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `configuration.php` already started: it is the caller's (its cookie, or a `?PHPSESSID=` it chose), so the caller
   could reuse that session as the user. Close it and switch to a server-generated ID with `session.use_cookies` off,
   as that endpoint does (GHSA-ggfr-w8qv-5cq3, `tests/Security/MeetUploadRecordedVideoSessionTest.php`).
-- `video_id_hash` (`Video::getVideoIdHash()`) is a password-less login for Encoder callbacks
-  (`useVideoHashOrLogin()`). It is issued to anyone passing `Video::canEncoderEdit()` (Videos Admin included), so it
-  logs in as the account it was issued to (`issuedTo`, bound to that account's password), never as the video owner;
-  only a hash without `issuedTo` (minted with nobody logged in, or before that field existed) falls back to the owner.
-  Bound also to the owner's password, valid 24 h. Covered by `tests/Security/VideoIdHashIssuerTest.php` (GHSA-8wjr-gw73-9f2g).
+- Mint `video_id_hash` (`Video::getVideoIdHash()`) only for a logged-in user. Authorization by hash requires
+  a positive integer `issuedTo` and the issuer's current password fingerprint (GHSA-8j42-hxxr-8q5x);
+  an account with an empty password column keeps the `no-user` placeholder on both the mint and check sides.
+  For an owned video, `useVideoHashOrLogin()` can start a session only as that issuer, who may be a Videos Admin.
+  Ownerless videos use `User::loginFromRequest()`. Hashes expire after 24 h and are also bound to
+  the owner's password when present. Covered by `tests/Security/VideoIdHashIssuerTest.php` (GHSA-8wjr-gw73-9f2g).
 
 ### Backward Compatibility
 - Do not change public APIs (core PHP classes/functions, plugin hooks, the `plugin/API/` HTTP API,

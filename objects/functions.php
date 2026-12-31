@@ -8146,13 +8146,10 @@ function useVideoHashOrLogin()
                 _error_log("useVideoHashOrLogin: credential fallback result=$result for user=" . ($_REQUEST['user'] ?? 'empty'));
                 return $result;
             }
-            // Log in as the account the hash was issued to (who passed canEncoderEdit()), not as the owner:
-            // a Videos Admin's hash for an admin's video must not open the admin's session (GHSA-8wjr-gw73-9f2g).
-            // Hashes minted before issuedTo existed keep the owner until they expire (Video::VIDEO_ID_HASH_LIFETIME).
-            if (!empty($issuedTo)) {
-                $users_id = $issuedTo;
-            }
-            // Skip login (and session regeneration) if the user is already authenticated.
+            // Only the validated issuer can start a session here. A Videos Admin's hash for an admin's
+            // video must never select the admin by ownership (GHSA-8wjr-gw73-9f2g, GHSA-8j42-hxxr-8q5x).
+            $users_id = $issuedTo;
+            // Skip the redundant login when the session already belongs to the issuer.
             if (!empty($_SESSION['user']['id']) && $_SESSION['user']['id'] == $users_id) {
                 _error_log("useVideoHashOrLogin: user already logged in as users_id=$users_id, skipping login");
                 return User::USER_LOGGED;

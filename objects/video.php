@@ -4477,12 +4477,12 @@ if (!class_exists('Video')) {
         }
 
         /**
-         * Like canEdit(), but also accepts a valid encoder video_id_hash as proof of ownership.
+         * Like canEdit(), but also accepts a valid encoder video_id_hash for this video.
          * This allows the encoder to update videos whose users_id is NULL in the DB.
          */
         public static function canEncoderEdit($videos_id)
         {
-            if (!empty($_REQUEST['video_id_hash']) &&
+            if (!empty($_REQUEST['video_id_hash']) && intval($videos_id) > 0 &&
                 User::isLogged() &&
                 intval(self::getVideoIdFromHash($_REQUEST['video_id_hash'])) === intval($videos_id)) {
                 return true;
@@ -5394,8 +5394,8 @@ if (!class_exists('Video')) {
             $obj->time = time();
             $obj->timeout = time() + self::VIDEO_ID_HASH_LIFETIME;
             $obj->ownerFingerprint = self::getVideoOwnerFingerprint($this->id);
-            // The hash logs in as the account it was issued to, never as the owner when a Videos Admin or
-            // another non-owner requested it (GHSA-8wjr-gw73-9f2g). Bound to that account's password too.
+            // Bind the hash to the requesting account even when a Videos Admin is editing
+            // another user's video (GHSA-8wjr-gw73-9f2g).
             $issuedTo = intval(User::getId());
             if (!empty($issuedTo)) {
                 $obj->issuedTo = $issuedTo;
@@ -5405,8 +5405,7 @@ if (!class_exists('Video')) {
         }
 
         /**
-         * The account a valid video_id_hash logs in as: the account it was issued to, or 0 for a hash
-         * minted before issuedTo existed (useVideoHashOrLogin() then keeps using the video owner).
+         * Return the validated issuer ID, or 0 for an invalid hash.
          * Also returns the validated video ID so callers can resolve both identities in one check.
          */
         public static function getVideoIdHashIssuedTo($hash, &$videos_id = null)
@@ -5416,7 +5415,7 @@ if (!class_exists('Video')) {
                 return 0;
             }
             $json = json_decode(decryptString($hash));
-            return empty($json->issuedTo) ? 0 : intval($json->issuedTo);
+            return $json->issuedTo;
         }
 
         public static function getVideoIdFromHash($hash)
@@ -5426,21 +5425,24 @@ if (!class_exists('Video')) {
                 $json = json_decode($string);
                 if (!empty($json) && !empty($json->videos_id)) {
                     // hashes minted before expiry/owner-binding existed carry no timeout; treat them as expired, not exempt.
-                    // This also blocks the bare {videos_id} "Share link" hash minted in view/videoViewsInfo.php from
+                    // This also blocks the {videos_id, signature} "Share link" hash minted in view/videoViewsInfo.php from
                     // being replayed here as an encoder credential - see the SECURITY REVIEW comment there.
                     if (empty($json->timeout) || intval($json->timeout) < time()) {
+                        return false;
+                    }
+                    // getVideoIdHash() always writes an integer issuer for a logged-in user. A missing issuer
+                    // does not prove a legacy hash: encryptString() has no integrity check (GHSA-8j42-hxxr-8q5x).
+                    if (!is_int($json->issuedTo ?? null) || $json->issuedTo <= 0) {
                         return false;
                     }
                     $currentFingerprint = self::getVideoOwnerFingerprint($json->videos_id);
                     if (empty($json->ownerFingerprint) || empty($currentFingerprint) || !hash_equals($currentFingerprint, $json->ownerFingerprint)) {
                         return false;
                     }
-                    if (!empty($json->issuedTo)) {
-                        $issuerFingerprint = self::getUserPasswordFingerprint($json->issuedTo);
-                        if (empty($json->issuedToFingerprint) || !is_string($json->issuedToFingerprint)
-                            || !hash_equals($issuerFingerprint, $json->issuedToFingerprint)) {
-                            return false;
-                        }
+                    $issuerFingerprint = self::getUserPasswordFingerprint($json->issuedTo);
+                    if (empty($json->issuedToFingerprint) || !is_string($json->issuedToFingerprint)
+                        || !hash_equals($issuerFingerprint, $json->issuedToFingerprint)) {
+                        return false;
                     }
                     return $json->videos_id;
                 }

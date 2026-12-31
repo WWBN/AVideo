@@ -9,6 +9,7 @@ class State
     public static $passwords = [];
     public static $owners = [];
     public static $credentialLogins = 0;
+    public static $loginCalls = 0;
     public static $passwordCache = [];
     public static $times = [];
 }
@@ -46,6 +47,7 @@ class User
 
     public function login($noPass = false)
     {
+        State::$loginCalls++;
         if (self::isLogged()) {
             return self::USER_LOGGED;
         }
@@ -164,6 +166,7 @@ namespace Tests\Security;
 
 use PHPUnit\Framework\TestCase;
 use Tests\Security\VideoIdHashIssuerFixtures\State;
+use Tests\Security\VideoIdHashIssuerFixtures\User;
 use Tests\Security\VideoIdHashIssuerFixtures\Video;
 use Tests\Security\VideoIdHashIssuerFixtures\EncoderJobStatus;
 use function Tests\Security\VideoIdHashIssuerFixtures\useVideoHashOrLogin;
@@ -171,6 +174,7 @@ use function Tests\Security\VideoIdHashIssuerFixtures\useVideoHashOrLogin;
 /**
  * GHSA-8wjr-gw73-9f2g: a Videos Admin passed canEncoderEdit() on an admin's video and received a video_id_hash
  * that useVideoHashOrLogin() turned into a password-less login as the owner, i.e. an administrator session.
+ * GHSA-8j42-hxxr-8q5x: a hash without issuedTo kept that owner login, so it is refused now.
  */
 class VideoIdHashIssuerTest extends TestCase
 {
@@ -189,6 +193,7 @@ class VideoIdHashIssuerTest extends TestCase
         State::$currentUser = 0;
         State::$loggedAs = 0;
         State::$credentialLogins = 0;
+        State::$loginCalls = 0;
         State::$passwordCache = [];
         State::$times = [];
         // 1 = admin, 5 = Videos Admin, 6 = uploader
@@ -239,6 +244,21 @@ class VideoIdHashIssuerTest extends TestCase
     {
         $this->assertSame(1, $this->replay($this->mint(10, 1)));
         $this->assertSame(6, $this->replay($this->mint(20, 6)));
+    }
+
+    public function testExistingIssuerSessionSkipsLoginOnlyAfterValidation()
+    {
+        $_REQUEST['video_id_hash'] = $this->mint(10, '5');
+        State::$currentUser = 5;
+        $_SESSION['user']['id'] = '5';
+        $this->assertSame(User::USER_LOGGED, useVideoHashOrLogin());
+        $this->assertSame(0, State::$loginCalls);
+        $this->assertSame(0, State::$credentialLogins);
+
+        State::$passwords[5] = 'changed';
+        useVideoHashOrLogin();
+        $this->assertSame(1, State::$credentialLogins);
+        $this->assertSame(0, State::$loginCalls);
     }
 
     public function testExpiryBetweenChecksCannotFallBackToTheAdminOwner()
@@ -304,15 +324,106 @@ class VideoIdHashIssuerTest extends TestCase
         $this->assertFalse(Video::getVideoIdFromHash(base64_encode(json_encode($payload))));
     }
 
-    public function testHashWithoutIssuerKeepsTheOwnerUntilItExpires()
+    public function testHashMintedWithNobodyLoggedInIsRefused()
     {
-        // minted before this change, or by a request with no logged user
         $hash = $this->mint(20, 0);
         $this->assertFalse(property_exists(json_decode(base64_decode($hash)), 'issuedTo'));
-        $this->assertSame(6, $this->replay($hash));
+        $this->assertFalse(Video::getVideoIdFromHash($hash));
+        $this->assertSame(0, $this->replay($hash));
+        $this->assertSame(1, State::$credentialLogins, 'falls back to the request credentials');
     }
 
-    public function testLegacyOwnerFingerprintIsUnchanged()
+    /** GHSA-8j42-hxxr-8q5x: a valid timeout and ownerFingerprint are not enough, the issuer is mandatory. */
+    public function testHashWithoutIssuerNeverLogsInAsTheOwner()
+    {
+        $hash = $this->mint(10, 5);
+        foreach (['missing', null, 0, '', 'x', -1] as $issuedTo) {
+            $payload = json_decode(base64_decode($hash));
+            $payload->issuedTo = $issuedTo;
+            // The placeholder is what these values fingerprint to, so only the issuer check can refuse them.
+            $payload->issuedToFingerprint = substr(hash('sha256', 'no-user' . $GLOBALS['global']['saltV2']), 0, 16);
+            if ($issuedTo === 'missing') {
+                unset($payload->issuedTo, $payload->issuedToFingerprint);
+            }
+            $this->assertGreaterThan(time(), $payload->timeout);
+            $this->assertNotEmpty($payload->ownerFingerprint);
+            $changed = base64_encode(json_encode($payload));
+            $label = json_encode($issuedTo);
+
+            $this->assertFalse(Video::getVideoIdFromHash($changed), $label);
+            $this->assertSame(0, Video::getVideoIdHashIssuedTo($changed, $videos_id), $label);
+            $this->assertEmpty($videos_id, $label);
+            $this->assertSame(0, $this->replay($changed), $label);
+            $this->assertSame('authentication_required', EncoderJobStatus::inspect(10, $changed)['code'], $label);
+
+            State::$currentUser = 6;
+            $this->assertFalse(Video::canEncoderEdit(10), $label);
+        }
+
+        $this->assertSame(10, Video::getVideoIdFromHash($hash));
+        $this->assertSame(5, $this->replay($hash), 'the unchanged hash still logs in as its issuer');
+    }
+
+    /** @dataProvider nonIntegerIssuers */
+    public function testIssuerIsNotCoercedToAnAccount($issuedTo)
+    {
+        $payload = json_decode(base64_decode($this->mint(20, 1)));
+        $payload->issuedTo = $issuedTo;
+        $hash = base64_encode(json_encode($payload, JSON_PRESERVE_ZERO_FRACTION));
+        $this->assertFalse(Video::getVideoIdFromHash($hash));
+        $this->assertSame(0, Video::getVideoIdHashIssuedTo($hash, $videos_id));
+        $this->assertFalse($videos_id);
+        $this->assertSame(0, $this->replay($hash));
+        $this->assertSame(1, State::$credentialLogins);
+    }
+
+    public static function nonIntegerIssuers(): array
+    {
+        return [
+            'numeric string' => ['1'],
+            'numeric prefix' => ['1x'],
+            'integer-valued float' => [1.0],
+            'fraction' => [1.5],
+            'boolean' => [true],
+            'array' => [[1]],
+            'object' => [(object) ['id' => 1]],
+            'overflow' => [1.0e30],
+        ];
+    }
+
+    public function testIssuerWithAnEmptyPasswordColumnKeepsItsEncoderHash()
+    {
+        State::$passwords[5] = '';
+        $hash = $this->mint(20, 5);
+        $this->assertSame(
+            substr(hash('sha256', 'no-user' . $GLOBALS['global']['saltV2']), 0, 16),
+            json_decode(base64_decode($hash))->issuedToFingerprint
+        );
+        $this->assertSame(20, Video::getVideoIdFromHash($hash));
+        $this->assertSame(5, $this->replay($hash));
+        $this->assertSame(0, State::$credentialLogins);
+
+        State::$passwords[5] = 'first-password';
+        $this->assertFalse(Video::getVideoIdFromHash($hash), 'setting a password revokes the hash');
+    }
+
+    public function testRejectedHashCannotMatchAnEmptyVideoId()
+    {
+        $_REQUEST['video_id_hash'] = $this->mint(10, 0);
+        State::$currentUser = 6;
+        $this->assertFalse(Video::canEncoderEdit(0));
+        $this->assertTrue(Video::canEncoderEdit(20), 'normal edit permission still applies');
+    }
+
+    public function testStatisticsShareLinkDoesNotAuthorizeEncoderCallbacks()
+    {
+        $hash = base64_encode(json_encode(['videos_id' => 10, 'signature' => 'statistics-only']));
+        $this->assertFalse(Video::getVideoIdFromHash($hash));
+        $this->assertSame(0, $this->replay($hash));
+        $this->assertSame(1, State::$credentialLogins);
+    }
+
+    public function testOwnerFingerprintFormulaIsUnchangedButNotEnoughAlone()
     {
         global $global;
         foreach ([20 => 'uploader-hash', 30 => 'no-owner'] as $videos_id => $password) {
@@ -323,9 +434,8 @@ class VideoIdHashIssuerTest extends TestCase
                 'timeout' => time() + 86400,
                 'ownerFingerprint' => substr(hash('sha256', $password . $global['saltV2']), 0, 16),
             ];
-            $hash = base64_encode(json_encode($payload));
-            $this->assertSame($videos_id, Video::getVideoIdFromHash($hash));
-            $this->assertSame($payload->ownerFingerprint, json_decode(base64_decode($this->mint($videos_id, 0)))->ownerFingerprint);
+            $this->assertFalse(Video::getVideoIdFromHash(base64_encode(json_encode($payload))));
+            $this->assertSame($payload->ownerFingerprint, json_decode(base64_decode($this->mint($videos_id, 5)))->ownerFingerprint);
         }
     }
 
