@@ -104,6 +104,12 @@ if (empty($advancedCustomUser->doNotShowRightProfile) && (User::isLogged() || em
                                     <?php echo __("My Account"); ?>
                                 </a>
                             </li>
+                            <li hidden data-keyboard-shortcuts-open>
+                                <a href="#">
+                                    <span class="fas fa-keyboard"></span>
+                                    <?php echo __('Keyboard shortcuts'); ?>
+                                </a>
+                            </li>
 
                             <?php
                             if (User::canUpload(true)) {
