@@ -518,7 +518,8 @@ function tabContentClass(string $tab): string
                             <?php } ?>
 
                             <?php if ($showChannelProgramsTab) { ?>
-                                <div class="tab-pane <?php echo tabContentClass('channelPlayLists'); ?>" id="channelPlayLists" style="min-height: 800px;">
+                                <style>.channelPlayListsTab { min-height: 200px; }</style>
+                                <div class="tab-pane channelPlayListsTab <?php echo tabContentClass('channelPlayLists'); ?>" id="channelPlayLists">
                                     <div class="panel panel-default">
                                         <div class="panel-heading text-right">
                                             <?php if ($isMyChannel) { ?>
