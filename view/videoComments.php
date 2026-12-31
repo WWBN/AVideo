@@ -53,6 +53,7 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
             <div id="commentStatus" class="commentStatus text-muted" role="status" aria-live="polite"></div>
             <button type="button" class="btn btn-default commentLoadMore" onclick="getComments(0, lastLoadedPage+1);" id="commentLoadMoreBtn"> <?php echo __('Load More'); ?></button>
         </div>
+        <script src="<?php echo htmlspecialchars(getURL('view/js/commentTimestamps.js'), ENT_QUOTES, 'UTF-8'); ?>"></script>
     <?php } ?>
     <script>
         var commentTemplate = <?php echo $commentTemplate; ?>;
