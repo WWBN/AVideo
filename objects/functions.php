@@ -3438,13 +3438,23 @@ function isToHidePrivateVideos()
     return false;
 }
 
-function getVideoListVisibilityCacheKey()
+function getVideoListVisibilityCacheKey($includeCommentAccess = false)
 {
     // Recheck the effective GET filter before reusing API, category or firstPage snapshots.
     // The same URL and viewer can have different access after a playlist privacy change.
     $playlist = empty($_GET['playlist_id']) ? '' : '_playlist_' . md5(Video::getVideoQueryFilter());
-    return 'listing4_' . User::getId() . '_' . intval(isToHidePrivateVideos())
-        . '_' . md5(Video::getUserGroupsCanSeeSQL() . getRequestUniqueString()) . $playlist;
+    $users_id = User::getId();
+    $commentAccess = '';
+    if ($includeCommentAccess && $users_id) {
+        // Free playback with ads and moderation can keep the same listing SQL across group changes.
+        // A cached empty comments array cannot be restored by filtering it after a grant.
+        $groups = array_column(UserGroups::getUserGroups($users_id) ?: [], 'id');
+        sort($groups, SORT_NUMERIC);
+        // Match canWatchVideo(): the role in an open session can predate an admin grant.
+        $commentAccess = '_comments_' . json_encode([User::isAdmin($users_id), $groups]);
+    }
+    return 'listing4_' . $users_id . '_' . intval(isToHidePrivateVideos())
+        . '_' . md5(Video::getUserGroupsCanSeeSQL() . getRequestUniqueString() . $commentAccess) . $playlist;
 }
 
 function ogSite()

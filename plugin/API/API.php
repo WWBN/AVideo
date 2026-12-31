@@ -244,7 +244,7 @@ class API extends PluginAbstract
             && isset($object->response)) {
             // Homepage snapshots contain cached video responses without calling get_api_video() again.
             self::filterSeriePlaylistVisibility($object->response);
-            $object = removeRestrictedVideoMenuURLsFromResponse($object);
+            $object = filterCachedVideoListResponse($object, !self::isAPISecretValid());
         }
         return $object;
     }
@@ -1765,11 +1765,12 @@ class API extends PluginAbstract
             //$obj = ObjectYPT::getCacheGlobal($cacheName, 3600);
             $obj = $videosListCache->getCacheWithAutoSuffix(3600);
             if (!empty($obj)) {
-                $obj = removeRestrictedVideoMenuURLsFromResponse($obj);
+                $isAPISecretValid = self::isAPISecretValid();
+                $obj = filterCachedVideoListResponse($obj, !$isAPISecretValid);
                 // Recheck playlist privacy on old snapshots and after a public playlist becomes private.
                 self::filterSeriePlaylistVisibility($obj);
                 // Apply newly saved mandatory rules even to an older catalog cache.
-                if (!self::isAPISecretValid()) {
+                if (!$isAPISecretValid) {
                     self::filterLiveLinkSources($obj);
                     self::filterMandatoryPlaybackSources($obj);
                 }
@@ -1857,7 +1858,8 @@ class API extends PluginAbstract
                     $currentCat['childs'][$key]['section'] = new SectionFirstPage('SubCategroy', $child['name'], $endpoint, getRowCount());
                 }
                 if (!empty($totals['total']) || empty($fullTotals['total'])) {
-                    $obj->category = $currentCat;
+                    // A fresh category can still contain older SectionFirstPage HTTP responses.
+                    $obj->category = filterCachedVideoListResponse($currentCat, !self::isAPISecretValid(), filterMenuURLs: false);
                 }
             }
         }
@@ -1985,7 +1987,9 @@ class API extends PluginAbstract
             $_REQUEST['rowCount'] = 10;
             $_POST['sort']['created'] = "desc";
             // SECURITY REVIEW (2026-09-01): comments are intentionally returned regardless of the video_password check above — NOT a vulnerability / DO NOT FIX (maintainer decision). See get_api_comment() and prompt Section 39.
-            $rows[$key]['comments'] = Comment::getAllComments($rows[$key]['id']);
+            // User group restrictions do apply, same rule as get_api_comment(); a valid APISecret keeps the comments (maintainer decision 2026-12-30, GHSA-cj8c-xh77-c6mp).
+            // Ignore the session's cached answer: this list is stored for 1 hour, so an old denial would keep the comments empty after a grant.
+            $rows[$key]['comments'] = ($isAPISecretValid || User::canWatchVideo($rows[$key]['id'], null, true)) ? Comment::getAllComments($rows[$key]['id']) : array();
             $rows[$key]['commentsTotal'] = Comment::getTotalComments($rows[$key]['id']);
             foreach ($rows[$key]['comments'] as $key2 => $value2) {
                 $user = new User($value2['users_id']);
@@ -6904,7 +6908,7 @@ class SectionFirstPage
         }
         $start = microtime(true);
         //$endPointResponse = url_get_contents($endpointURL, '', 5, false, true);
-        $endpointURL = addQueryStringParameter($endpointURL, '_listingContext', getVideoListVisibilityCacheKey() . '_videoPassword_v1_nextVideo_v1_playbackAccess_v1');
+        $endpointURL = addQueryStringParameter($endpointURL, '_listingContext', getVideoListVisibilityCacheKey(true) . '_videoPassword_v1_nextVideo_v1_playbackAccess_v1');
         $endPointResponse = url_get_contents_with_cache($endpointURL, 300, '', 5, false, true);
         $this->executionTime = microtime(true) - $start;
         //_error_log(gettype($endPointResponse).' '.json_encode($endPointResponse));

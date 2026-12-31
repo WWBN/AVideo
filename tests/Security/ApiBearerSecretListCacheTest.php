@@ -12,12 +12,25 @@ class AgeVerification
 
 class User
 {
-    public static function getId() { return 0; }
-    public static function isLogged() { return false; }
+    public static $id = 0;
+    public static $admin = false;
+    public static function getId() { return self::$id; }
+    public static function isLogged() { return self::$id > 0; }
+    // The open session still has the old role. An explicit user ID reads the current account.
+    public static function isAdmin($id = 0) { return $id && $id === self::$id && self::$admin; }
+    public static function getUserName() { return 'viewer'; }
+    public static function getUserPass() { return ''; }
+}
+
+class UserGroups
+{
+    public static $groups = [];
+    public static function getUserGroups($id) { return self::$groups; }
 }
 
 class Video
 {
+    // With free playback with ads the SQL is the same for every group membership.
     public static function getUserGroupsCanSeeSQL() { return 'fixture-groups'; }
     public static function canEdit($videos_id) { return false; }
 }
@@ -130,7 +143,7 @@ $apiBearerCacheExtract = function ($file, $signature, $endSignature = null) {
 };
 eval('namespace ' . __NAMESPACE__ . '; ' . $apiBearerCacheExtract('objects/functionsSecurity.php', 'function getBearerToken()'));
 eval('namespace ' . __NAMESPACE__ . '; ' . $apiBearerCacheExtract('objects/functionsSecurity.php', 'function removeRestrictedVideoMenuURLs('));
-foreach (['getVideoListVisibilityCacheKey()', 'addQueryStringParameter(', 'removeQueryStringParameter(',
+foreach (['getVideoListVisibilityCacheKey(', 'addQueryStringParameter(', 'removeQueryStringParameter(',
     'fixURLQuery(', 'url_get_contents_with_cache('] as $apiBearerCacheFunction) {
     eval('namespace ' . __NAMESPACE__ . '; ' . $apiBearerCacheExtract('objects/functions.php', 'function ' . $apiBearerCacheFunction));
 }
@@ -150,6 +163,12 @@ eval('namespace ' . __NAMESPACE__ . '; function runGetJsonPrologue() { global $g
     ' . $apiBearerCacheExtract('plugin/API/get.json.php', "require_once \$global['systemRootPath'] . 'plugin/API/API.php';", '$obj = $plugin->get($parameters);') . '
     return $parameters;
 }');
+eval('namespace ' . __NAMESPACE__ . '; function fetchMobileFirstPage($firstPage) {
+    $objMM = new \stdClass();
+    $objMM->firstPageEndpoint = $firstPage; '
+    . $apiBearerCacheExtract('plugin/MobileYPT/getConfiguration.json.php', '$objMM->firstPageEndpoint = $firstPage;', '$objMM->firstPage = ')
+    . 'return $objMM->firstPageEndpoint;
+}');
 unset($apiBearerCacheExtract, $apiBearerCacheFunction, $apiBearerCachePlugin);
 
 namespace Tests\Security;
@@ -160,6 +179,9 @@ use Tests\Security\ApiBearerSecretListCacheFixtures\CacheHandler;
 use Tests\Security\ApiBearerSecretListCacheFixtures\VideosListCacheHandler;
 use Tests\Security\ApiBearerSecretListCacheFixtures\ObjectYPT;
 use Tests\Security\ApiBearerSecretListCacheFixtures\SectionFirstPage;
+use Tests\Security\ApiBearerSecretListCacheFixtures\User;
+use Tests\Security\ApiBearerSecretListCacheFixtures\UserGroups;
+use function Tests\Security\ApiBearerSecretListCacheFixtures\fetchMobileFirstPage;
 use function Tests\Security\ApiBearerSecretListCacheFixtures\getVideoListVisibilityCacheKey;
 use function Tests\Security\ApiBearerSecretListCacheFixtures\addQueryStringParameter;
 use function Tests\Security\ApiBearerSecretListCacheFixtures\runGetJsonPrologue;
@@ -358,6 +380,61 @@ class ApiBearerSecretListCacheTest extends TestCase
         }
         $parameters = $this->startRequest($query + ['APISecret' => FIXTURE_API_SECRET]);
         $this->assertFalse($api->get_api_plugin_parameters($parameters)->error);
+    }
+
+    public static function commentCacheLayers()
+    {
+        foreach (['video', 'Gallery', 'YouPHPFlix2', 'section', 'mobile'] as $layer) {
+            yield $layer => [$layer];
+        }
+    }
+
+    /** @dataProvider commentCacheLayers */
+    public function testGroupGrantRefreshesCommentListsEvenWhenListingSqlIsUnchanged($layer)
+    {
+        $previousGlobal = $GLOBALS['global'] ?? null;
+        $GLOBALS['global']['webSiteRootURL'] = 'https://example.invalid/';
+        User::$id = 3;
+        $this->startRequest(['APIName' => 'video']);
+        $read = function () use ($layer) {
+            $endpoint = 'https://example.invalid/plugin/API/get.json.php?APIName=video';
+            if ($layer === 'video') {
+                $cache = new VideosListCacheHandler();
+                if ($cache->getCacheWithAutoSuffix(3600) === null) {
+                    $cache->setCache((object) ['rows' => [['id' => 7, 'filename' => 'movie', 'comments' => [], 'commentsTotal' => 3]]]);
+                }
+                return count(CacheHandler::$snapshots);
+            }
+            if ($layer === 'section') {
+                new SectionFirstPage('Suggested', 'Suggested', $endpoint, 12);
+            } elseif ($layer === 'mobile') {
+                $url = 'https://example.invalid/plugin/API/get.json.php?APIName=firstPage&user=viewer';
+                $this->assertSame($url, fetchMobileFirstPage($url));
+            } else {
+                $plugin = 'Tests\\Security\\ApiBearerSecretListCacheFixtures\\' . $layer;
+                $plugin::API_get_firstPage(['APIName' => 'firstPage', 'APIPlugin' => $layer]);
+            }
+            return ObjectYPT::$writes;
+        };
+        try {
+            $ordinaryKey = getVideoListVisibilityCacheKey();
+            $this->assertSame(1, $read());
+            $this->assertSame(1, $read(), 'An unchanged viewer should hit the existing cache.');
+            UserGroups::$groups = [['id' => 9], ['id' => 4]];
+            $this->assertSame(2, $read(), 'A newly admitted viewer needs a fresh copy with comments.');
+            UserGroups::$groups = array_reverse(UserGroups::$groups);
+            $this->assertSame(2, $read(), 'Group order alone must not invalidate the snapshot.');
+            User::$admin = true;
+            $this->assertFalse(User::isAdmin(), 'The grant did not replace the existing session.');
+            $this->assertTrue(User::isAdmin(User::getId()));
+            $this->assertSame(3, $read(), 'An admin grant must not reuse ordinary viewer comments.');
+            $this->assertSame($ordinaryKey, getVideoListVisibilityCacheKey(), 'Unrelated listing keys should be unchanged.');
+        } finally {
+            User::$id = 0;
+            User::$admin = false;
+            UserGroups::$groups = [];
+            $GLOBALS['global'] = $previousGlobal;
+        }
     }
 
     public function testFirstPageDoesNotServeCopiesOfPreviouslyPoisonedLists()

@@ -12,14 +12,14 @@ allowOrigin();
 $objMM = AVideoPlugin::getObjectData("MobileYPT");
 
 $customizeUser = AVideoPlugin::getDataObject('CustomizeUser');
-// shared with MobileYPT::deleteFirstPageCache(), which must build the same cache key
 $firstPage = MobileYPT::getFirstPageEndpoint();
 $objMM->firstPageEndpoint = $firstPage;
 
-//$content = url_get_contents($objMM->firstPageEndpoint, "", 0, true, true);
-$content = url_get_contents_with_cache($objMM->firstPageEndpoint, 600, "", 0, false, true);
+// Vary the internal HTTP cache without changing the endpoint returned to the app.
+$firstPageURL = addQueryStringParameter($firstPage, '_listingContext', getVideoListVisibilityCacheKey(true));
+$content = url_get_contents_with_cache($firstPageURL, 600, "", 0, false, true);
 
-$objMM->firstPage = _json_decode($content);
+$objMM->firstPage = filterCachedVideoListResponse(_json_decode($content), filterComments: true, filterMenuURLs: false);
 
 $objMM->disableNativeSignUp = $customizeUser->disableNativeSignUp;
 $objMM->doNotShowPhoneOnSignup = $customizeUser->doNotShowPhoneOnSignup;

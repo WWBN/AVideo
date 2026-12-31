@@ -186,7 +186,7 @@ class LiveLinkListSourceTest extends TestCase
             $menuSecuritySource = file_get_contents(dirname(__DIR__, 2) . '/objects/functionsSecurity.php');
             eval('namespace ' . __NAMESPACE__ . '; '
                 . $extract($menuSecuritySource, 'function removeRestrictedVideoMenuURLs($externalOptions, $videos_id)')
-                . $extract($menuSecuritySource, 'function removeRestrictedVideoMenuURLsFromResponse($data)'));
+                . $extract($menuSecuritySource, 'function filterCachedVideoListResponse('));
             $methods = $extract($apiSource, 'public function get_api_video($parameters)');
             // Load the production sanitizer when present, so this regression also runs against the pre-fix code.
             if (strpos($apiSource, 'private static function filterLiveLinkSources(&$obj)') !== false) {

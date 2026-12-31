@@ -232,6 +232,7 @@ class TopMenuVideoMenuURLsTest extends TestCase
         $responseFilter = file_get_contents(self::root() . '/objects/functionsSecurity.php');
         if (strpos($responseFilter, 'function removeRestrictedVideoMenuURLsFromResponse(') !== false) {
             eval('namespace ' . __NAMESPACE__ . '; ' . self::extractFunction(self::root() . '/objects/functionsSecurity.php', 'removeRestrictedVideoMenuURLsFromResponse'));
+            eval('namespace ' . __NAMESPACE__ . '; ' . self::extractFunction(self::root() . '/objects/functionsSecurity.php', 'filterCachedVideoListResponse'));
         }
         eval('namespace ' . __NAMESPACE__ . '; class API extends APIDependencies { '
             . self::extractFunction(self::root() . '/plugin/API/API.php', 'get')

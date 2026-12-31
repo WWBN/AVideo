@@ -65,7 +65,8 @@ foreach ($videos as $key => $value) {
     unset($_POST['sort'], $_POST['current'], $_POST['searchPhrase']);
     $_REQUEST['rowCount'] = 10;
     $_POST['sort']['created'] = "desc";
-    $videos[$key]['comments'] = Comment::getAllComments($videos[$key]['id']);
+    // Match get_api_comment(): group restrictions apply, a video password alone does not hide comments (GHSA-cj8c-xh77-c6mp).
+    $videos[$key]['comments'] = User::canWatchVideo($videos[$key]['id'], null, true) ? Comment::getAllComments($videos[$key]['id']) : [];
     $videos[$key]['commentsTotal'] = Comment::getTotalComments($videos[$key]['id']);
     $videos[$key]['comments'] = Comment::addExtraInfo($videos[$key]['comments']);
     $videos[$key]['subscribers'] = Subscribe::getTotalSubscribes($videos[$key]['users_id']);

@@ -245,20 +245,35 @@ function removeRestrictedVideoMenuURLs($externalOptions, $videos_id)
     return $filtered;
 }
 
-/** Filter video rows in cached API/playlist aggregates without changing the cached objects. */
 function removeRestrictedVideoMenuURLsFromResponse($data)
 {
-    if (!is_array($data) && !is_object($data)) {
+    return filterCachedVideoListResponse($data, filterComments: false);
+}
+
+/** Recheck viewer-specific fields in cached lists and nested sections without changing the cached objects. */
+function filterCachedVideoListResponse($data, $filterComments, $filterMenuURLs = true, &$commentAccess = [])
+{
+    if ((!$filterComments && !$filterMenuURLs) || (!is_array($data) && !is_object($data))) {
         return $data;
     }
     $row = (array) $data;
     $isVideo = array_key_exists('filename', $row) && (!empty($row['videos_id']) || !empty($row['id']));
+    $hideComments = false;
+    if ($filterComments && $isVideo && !empty($row['comments'])) {
+        // Sections can repeat the same title. Share decisions only within this response.
+        $videoId = $row['id'] ?? $row['videos_id'];
+        // The parent request can still have an older denial than the section it just fetched.
+        $commentAccess[$videoId] ??= User::canWatchVideo($videoId, null, true);
+        $hideComments = !$commentAccess[$videoId];
+    }
     $filtered = $data;
     foreach ($data as $key => $value) {
         if ($key === 'externalOptions') {
-            $newValue = $isVideo ? removeRestrictedVideoMenuURLs($value, $row['videos_id'] ?? $row['id']) : $value;
+            $newValue = $filterMenuURLs && $isVideo ? removeRestrictedVideoMenuURLs($value, $row['videos_id'] ?? $row['id']) : $value;
+        } elseif ($hideComments && $key === 'comments') {
+            $newValue = [];
         } else {
-            $newValue = removeRestrictedVideoMenuURLsFromResponse($value);
+            $newValue = filterCachedVideoListResponse($value, $filterComments, $filterMenuURLs, $commentAccess);
         }
         if ($newValue !== $value) {
             if (is_object($filtered)) {

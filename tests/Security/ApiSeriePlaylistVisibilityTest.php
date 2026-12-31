@@ -14,6 +14,7 @@ class SeriePlaylistState
     public static $members = [3 => [['id' => 12, 'title' => 'member', 'videos' => ['mp4' => ['720' => 'media/12.mp4']]]]];
     public static $firstPageSnapshot;
     public static $deniedVideos = [];
+    public static $watchChecks = [];
 }
 
 class ForbiddenPageException extends \RuntimeException
@@ -94,6 +95,11 @@ class User
 {
     public static function getId() { return SeriePlaylistState::$userId; }
     public static function isAdmin() { return SeriePlaylistState::$isAdmin; }
+    public static function canWatchVideo($id)
+    {
+        SeriePlaylistState::$watchChecks[] = $id;
+        return self::isAdmin() || !in_array($id, SeriePlaylistState::$deniedVideos, true);
+    }
     public static function canWatchVideoWithAds($videos_id) { return SeriePlaylistState::$canWatchSerie; }
 }
 
@@ -153,10 +159,14 @@ if (!preg_match('/\$rows\[\$key\]\[\'playlist\'\] = ([^;]+);/', $seriePlaylistSo
 if (!preg_match('/\$rows\[\$key\]\[\'relatedVideos\'\] = ([^;]+);/', $seriePlaylistSource, $serieRelatedAssignment)) {
     throw new \RuntimeException('Production related videos assignment not found');
 }
+if (!preg_match('/\$obj->category = ([^;]+);/', $seriePlaylistSource, $categoryAssignment)) {
+    throw new \RuntimeException('Production category assignment not found');
+}
 eval('namespace ' . __NAMESPACE__ . '; ' . $seriePlaylistExtract('objects/functionsSecurity.php', 'function getSensitiveUserFields()'));
 eval('namespace ' . __NAMESPACE__ . '; ' . $seriePlaylistExtract('objects/functionsSecurity.php', 'function removeSensitiveUserFields(&$data)'));
 eval('namespace ' . __NAMESPACE__ . '; ' . $seriePlaylistExtract('objects/functionsSecurity.php', 'function removeRestrictedVideoMenuURLs($externalOptions, $videos_id)'));
-eval('namespace ' . __NAMESPACE__ . '; ' . $seriePlaylistExtract('objects/functionsSecurity.php', 'function removeRestrictedVideoMenuURLsFromResponse($data)'));
+eval('namespace ' . __NAMESPACE__ . '; ' . $seriePlaylistExtract('objects/functionsSecurity.php', 'function filterCachedVideoListResponse('));
+eval('namespace ' . __NAMESPACE__ . '; ' . $seriePlaylistExtract('objects/functionsPHP.php', 'function _json_decode('));
 eval('namespace ' . __NAMESPACE__ . '; use stdClass; class API {
     public static function isAPISecretValid() { return SeriePlaylistState::$apiSecret; } '
     . $seriePlaylistExtract('plugin/API/API.php', 'private static function removeSensitiveUserFieldsFromVideoRows($videos)')
@@ -168,6 +178,7 @@ eval('namespace ' . __NAMESPACE__ . '; use stdClass; class API {
     . $seriePlaylistExtract('plugin/API/API.php', 'public function get_api_program($parameters)')
     . $seriePlaylistExtract('plugin/API/API.php', 'public function get_api_video($parameters)') . '
     public static function attachSeriePlaylist($value) { return ' . $seriePlaylistAssignment[1] . '; }
+    public static function attachCategory($currentCat) { return ' . $categoryAssignment[1] . '; }
     public static function attachRelatedVideos($value) {
         $isAPISecretValid = self::isAPISecretValid();
         $key = 0;
@@ -180,7 +191,7 @@ eval('namespace ' . __NAMESPACE__ . '; use stdClass; class API {
         return $plugin::API_get_firstPage($parameters);
     }
 }');
-unset($seriePlaylistExtract, $seriePlaylistSource, $seriePlaylistAssignment, $serieRelatedAssignment, $seriePagePlugin);
+unset($seriePlaylistExtract, $seriePlaylistSource, $seriePlaylistAssignment, $serieRelatedAssignment, $categoryAssignment, $seriePagePlugin);
 
 namespace Tests\Security;
 
@@ -216,6 +227,7 @@ class ApiSeriePlaylistVisibilityTest extends TestCase
         CacheHandler::$snapshots = [];
         CacheHandler::$decodeSnapshots = true;
         SeriePlaylistState::$firstPageSnapshot = null;
+        SeriePlaylistState::$watchChecks = [];
         SeriePlaylistState::$deniedVideos = [];
         $_REQUEST = ['APIName' => 'video'];
         $GLOBALS['global']['systemRootPath'] = '/fixture-not-used/';
@@ -558,6 +570,124 @@ class ApiSeriePlaylistVisibilityTest extends TestCase
             $member = $response->rows[0]->{$field}[0];
             $this->assertSame(12, $member->id);
             $this->assertSame('{}', json_encode($member->videos));
+        }
+    }
+
+    public function testCachedVideoCommentsFollowCurrentAccessWithoutChangingTheSnapshot()
+    {
+        SeriePlaylistState::$userId = 3;
+        foreach (['rows', 'videos'] as $field) {
+            foreach ([true, false] as $decode) {
+                CacheHandler::$decodeSnapshots = $decode;
+                $row = ['id' => 7, 'filename' => 'movie', 'comments' => [['comment' => 'member']], 'commentsTotal' => 3];
+                $public = ['id' => 8, 'video_password' => '1'] + $row;
+                $snapshot = (object) [$field => [$row, $public], 'totalRows' => 2];
+                $cache = new VideosListCacheHandler();
+                $cache->getCacheWithAutoSuffix(3600);
+                $cache->setCache($snapshot);
+                SeriePlaylistState::$deniedVideos = [7];
+                $result = $this->cachedResponse();
+                $this->assertSame(array_replace($row, ['comments' => []]), $result[$field][0]);
+                $this->assertSame($public, $result[$field][1]);
+                $this->assertSame(2, $result['totalRows']);
+                // A valid APISecret keeps the comments of the same cached list.
+                SeriePlaylistState::$apiSecret = true;
+                $this->assertSame([$row, $public], $this->cachedResponse()[$field]);
+                SeriePlaylistState::$apiSecret = false;
+                SeriePlaylistState::$deniedVideos = [];
+                $this->assertSame($row, $this->cachedResponse()[$field][0]);
+                SeriePlaylistState::$userId = 4;
+                $this->assertNull((new VideosListCacheHandler())->getCacheWithAutoSuffix(3600));
+                SeriePlaylistState::$userId = 3;
+            }
+        }
+    }
+
+    public function testFirstPageRechecksCommentsInCachedSectionsAndSubcategories()
+    {
+        $row = (object) ['id' => 7, 'filename' => 'movie', 'comments' => ['member'], 'commentsTotal' => 3];
+        $child = (object) ['section' => (object) ['endpointResponse' => (object) ['videos' => [$row]]]];
+        $catalog = (object) ['rows' => [$row], 'category' => (object) ['childs' => [$child]]];
+        SeriePlaylistState::$firstPageSnapshot = (object) ['response' => (object) [
+            'sections' => [(object) ['endpointResponse' => $catalog]]
+        ]];
+        SeriePlaylistState::$deniedVideos = [7];
+        foreach (['Gallery', 'YouPHPFlix2'] as $plugin) {
+            foreach ([false, true] as $secret) {
+                SeriePlaylistState::$apiSecret = $secret;
+                $result = (new API())->get(['APIName' => 'firstPage', 'APIPlugin' => $plugin]);
+                $section = $result->response->sections[0]->endpointResponse;
+                foreach ([$section->rows[0], $section->category->childs[0]->section->endpointResponse->videos[0]] as $video) {
+                    $this->assertSame($secret ? ['member'] : [], $video->comments, $plugin);
+                    $this->assertSame(3, $video->commentsTotal);
+                }
+            }
+        }
+    }
+
+    public function testRepeatedVideosAreCheckedOncePerResponseAndRecheckedOnTheNextCall()
+    {
+        $rows = [];
+        foreach (range(1, 50) as $id) {
+            $rows[$id] = ['id' => $id, 'videos_id' => 100 + $id, 'filename' => 'movie', 'comments' => ['member']];
+        }
+        unset($rows[1]['id']);
+        $rows[51] = ['id' => 51, 'filename' => 'empty', 'comments' => []];
+        $section = (object) ['endpointResponse' => (object) ['rows' => $rows]];
+        $category = ['childs' => array_fill(0, 20, ['section' => $section])];
+        $expectedIds = array_merge([101], range(2, 50));
+        foreach ([[101], [2]] as $denied) {
+            SeriePlaylistState::$deniedVideos = $denied;
+            SeriePlaylistState::$watchChecks = [];
+            $filtered = API::attachCategory($category);
+            $this->assertCount(50, SeriePlaylistState::$watchChecks);
+            $this->assertSame($expectedIds, SeriePlaylistState::$watchChecks);
+            foreach ($filtered['childs'] as $child) {
+                $result = $child['section']->endpointResponse->rows;
+                $this->assertSame($denied === [101] ? [] : ['member'], $result[1]['comments']);
+                $this->assertSame($denied === [2] ? [] : ['member'], $result[2]['comments']);
+            }
+        }
+        SeriePlaylistState::$watchChecks = [];
+        SeriePlaylistState::$apiSecret = true;
+        $this->assertSame($category, API::attachCategory($category));
+        $this->assertSame([], SeriePlaylistState::$watchChecks);
+    }
+
+    public function testFreshCategoryFiltersCachedChildCommentsWithoutMutatingTheSection()
+    {
+        $row = (object) ['id' => 7, 'filename' => 'movie', 'comments' => ['member'], 'commentsTotal' => 3];
+        $section = (object) ['endpointResponse' => (object) ['rows' => [$row]]];
+        $category = ['childs' => [['section' => $section]]];
+        SeriePlaylistState::$deniedVideos = [7];
+        $result = API::attachCategory($category)['childs'][0]['section']->endpointResponse->rows[0];
+        $this->assertSame([], $result->comments);
+        $this->assertSame(3, $result->commentsTotal);
+        $this->assertSame(['member'], $section->endpointResponse->rows[0]->comments);
+        SeriePlaylistState::$apiSecret = true;
+        $this->assertSame($category, API::attachCategory($category));
+        SeriePlaylistState::$apiSecret = false;
+        SeriePlaylistState::$isAdmin = true;
+        $this->assertSame($category, API::attachCategory($category));
+    }
+
+    public function testMobileConfigurationRechecksCommentsInCachedFirstPage()
+    {
+        $source = file_get_contents(dirname(__DIR__, 2) . '/plugin/MobileYPT/getConfiguration.json.php');
+        $start = strpos($source, '$objMM->firstPage = ');
+        $end = strpos($source, '$objMM->disableNativeSignUp', $start);
+        $this->assertNotFalse($start);
+        $this->assertNotFalse($end);
+        $objMM = new \stdClass();
+        $content = json_encode(['response' => ['sections' => [['endpointResponse' => ['rows' => [
+            ['id' => 7, 'filename' => 'movie', 'comments' => ['member'], 'commentsTotal' => 3]
+        ]]]]]]);
+        foreach ([true, false] as $denied) {
+            SeriePlaylistState::$deniedVideos = $denied ? [7] : [];
+            eval('namespace Tests\Security\ApiSeriePlaylistVisibilityFixtures; ' . substr($source, $start, $end - $start));
+            $row = $objMM->firstPage->response->sections[0]->endpointResponse->rows[0];
+            $this->assertSame($denied ? [] : ['member'], $row->comments);
+            $this->assertSame(3, $row->commentsTotal);
         }
     }
 }

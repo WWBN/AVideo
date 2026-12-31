@@ -1426,7 +1426,7 @@ class VideosListCacheHandler extends CacheHandler
         $cacheVars = array(
             'users_id' => User::getId(),
             'requestUniqueString' => getRequestUniqueString(),
-            'listingVisibility' => getVideoListVisibilityCacheKey(),
+            'listingVisibility' => getVideoListVisibilityCacheKey(true),
             // API catalog snapshots include tags; exclude pre-escape Source values.
             'tagFormatVersion' => 2,
             // Exclude API snapshots containing raw related-video passwords (GHSA-7qrc-6vhr-4rhj).
@@ -1438,7 +1438,9 @@ class VideosListCacheHandler extends CacheHandler
             // Exclude snapshots a Bearer-only API-secret caller of get.json.php wrote under the anonymous key.
             'bearerSecretFormatVersion' => 1,
             // Exclude snapshots with TopMenu per-video URLs the viewer may not see (GHSA-cq2w-3fv6-gf9g).
-            'videoMenuURLFormatVersion' => 1
+            'videoMenuURLFormatVersion' => 1,
+            // Exclude snapshots with comments of videos the viewer cannot watch (GHSA-cj8c-xh77-c6mp).
+            'commentsWatchGateFormatVersion' => 1
         );
         if (AgeVerification::isEnabled()) {
             // Keep disabled-mode cache keys identical to the pre-feature keys.

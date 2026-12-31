@@ -124,7 +124,7 @@ eval('namespace ' . __NAMESPACE__ . '; class Video {
         return self::getVideoQueryFilter() === " AND 1=0 " ? null : ["id" => $id, "views_count" => 7];
     } '
     . $playlistQueryExtract('objects/video.php', 'public static function getVideoQueryFilter()') . ' }');
-eval('namespace ' . __NAMESPACE__ . '; ' . $playlistQueryExtract('objects/functions.php', 'function getVideoListVisibilityCacheKey()'));
+eval('namespace ' . __NAMESPACE__ . '; ' . $playlistQueryExtract('objects/functions.php', 'function getVideoListVisibilityCacheKey('));
 eval('namespace ' . __NAMESPACE__ . '\WithoutApi; use ' . __NAMESPACE__ . '\User; use ' . __NAMESPACE__ . '\PlayList; class Video { '
     . $playlistQueryExtract('objects/video.php', 'public static function getVideoQueryFilter()') . ' }');
 eval('namespace ' . __NAMESPACE__ . '; class PageCache { '
