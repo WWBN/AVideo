@@ -32,7 +32,19 @@ TimeLogStart($timeLog);
 // -----------------------------------------------------------------------------
 // GALLERY/PAGINATION CONFIG
 // -----------------------------------------------------------------------------
-$_POST['sort']['created'] = "DESC";
+$channelSortOptions = [
+    'newest' => ['created', 'DESC', __('Newest')],
+    'oldest' => ['created', 'ASC', __('Oldest')],
+    'views' => ['views_count', 'DESC', __('Most watched')],
+];
+$channelSort = $_GET['sort'] ?? 'newest';
+if (!is_string($channelSort) || !array_key_exists($channelSort, $channelSortOptions)) {
+    $channelSort = 'newest';
+}
+// The shared listing helpers expect sort to be a column/direction array.
+unset($_GET['sort'], $_REQUEST['sort']);
+$_POST['sort'] = ['created' => 'DESC'];
+$channelVideosURL = $global['webSiteRootURL'] . 'channel/' . rawurlencode($_GET['channelName']);
 $rowCount                 = 25;
 $_REQUEST['rowCount']     = $rowCount;
 
@@ -86,6 +98,8 @@ if ($ownerCanUplaodVideos && $advancedCustomUser->showImageTab) {
 if ($ownerCanUplaodVideos) {
     $uploadedTotalVideos = Video::getTotalVideos($status, $user_id, !isToHidePrivateVideos(), $showUnlisted, true, false, $type);
     if (!empty($uploadedTotalVideos)) {
+        [$channelSortColumn, $channelSortDirection] = $channelSortOptions[$channelSort];
+        $_POST['sort'] = [$channelSortColumn => $channelSortDirection];
         $uploadedVideos = Video::getAllVideos($status, $user_id, !isToHidePrivateVideos(), [], false, $showUnlisted, true, false, null, $type);
     }
 }
@@ -377,6 +391,18 @@ function tabContentClass(string $tab): string
                                             ?>
                                         </div>
                                         <div class="panel-body">
+                                            <div class="row">
+                                                <form method="get" action="<?php echo htmlspecialchars($channelVideosURL, ENT_QUOTES, 'UTF-8'); ?>" class="form-group col-xs-12 col-sm-5 col-md-4 col-lg-3 pull-right">
+                                                    <input type="hidden" name="tab" value="channelVideos">
+                                                    <label for="channelVideosSort"><?php echo htmlspecialchars(__('Sort by'), ENT_QUOTES, 'UTF-8'); ?></label>
+                                                    <select name="sort" id="channelVideosSort" class="form-control input-sm" onchange="this.form.submit()">
+                                                        <?php foreach ($channelSortOptions as $channelSortKey => $channelSortOption) { ?>
+                                                            <option value="<?php echo htmlspecialchars($channelSortKey, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $channelSort === $channelSortKey ? ' selected' : ''; ?>><?php echo htmlspecialchars($channelSortOption[2], ENT_QUOTES, 'UTF-8'); ?></option>
+                                                        <?php } ?>
+                                                    </select>
+                                                    <noscript><button type="submit" class="btn btn-default btn-sm"><?php echo htmlspecialchars(__('Apply'), ENT_QUOTES, 'UTF-8'); ?></button></noscript>
+                                                </form>
+                                            </div>
                                             <?php
                                             $video = false;
                                             if ($advancedCustomUser->showBigVideoOnChannelVideosTab && !empty($uploadedVideos[0])) {
@@ -402,7 +428,7 @@ function tabContentClass(string $tab): string
                                             <?php
                                             echo getPagination(
                                                 $totalPages,
-                                                "{$global['webSiteRootURL']}channel/{$_GET['channelName']}?current=_pageNum_&tab=channelVideos",
+                                                $channelVideosURL . '?current=_pageNum_&tab=channelVideos&sort=' . urlencode($channelSort),
                                                 $rowCount,
                                                 '',
                                                 '#channelVideos',
