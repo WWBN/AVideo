@@ -92,6 +92,9 @@
 .videoDetailsMetadata .descriptionArea img { max-width: 100%; height: auto; }
 .videoDetailsSectionTitle { margin: 0 0 18px; padding: 0; font-size: 18px; font-weight: 600; line-height: 1.4; }
 .videoDetailsSectionTitle i { margin-right: 6px; }
+.videoDetailsMenus .nav-tabs > li > a:focus-visible,
+.videoDetailsCreator a:focus-visible,
+.videoDetailsMetadata a:focus-visible,
 .videoDetailsPanel .btn:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 /* Sidebars and chat can narrow this panel even on a wide screen. */
 @container (max-width: 540px) {
