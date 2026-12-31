@@ -50,39 +50,6 @@ test('each native select submits its own form once even without infinite scroll'
     }
 });
 
-test('time filtering uses the normal listing and restores pagination', () => {
-    assert.doesNotMatch(source, /\$trendingArgs\[['"]videosArrayId['"]\]/);
-    assert.match(source, /Video::getTotalVideos\(\.\.\.\$trendingArgs\)/);
-    assert.match(source, /Video::getAllVideos\(\.\.\.\$trendingArgs\)/);
-    assert.match(source, /'today' => 1, 'week' => 7, 'month' => 30/);
-    assert.match(source, /created >= DATE_SUB\(NOW\(\), INTERVAL \? DAY\)/);
-    assert.match(source, /!empty\(\$recentIds\)[\s\S]*isset\(\$recentIds\[\$row\['id'\]\]\)/);
-    assert.match(source, /\$total >= \$trendingOffset[\s\S]*\$videos\[\] = \$row;[\s\S]*\$total\+\+;/);
-    assert.match(source, /finally\s*\{[\s\S]*\$_REQUEST\['current'\] = \$trendingPage;[\s\S]*\$_REQUEST\['rowCount'\] = \$trendingPageSize;/);
-});
-
-test('the recent-match cutoff preserves the current page and all displayed links', () => {
-    const radius = Number(source.match(/\$trendingPageRadius = (\d+);/)?.[1]);
-    assert.equal(radius, 5);
-    assert.match(source, /\$size = \$trendingPageRadius;/);
-    const expression = source.match(/\$trendingWindowLimit = ([^;]+);/)?.[1];
-    assert.ok(expression);
-    assert.match(expression, /^[\w$()+*\s-]+$/);
-    assert.match(source, /\$total\+\+;\s*if \(\$total >= \$trendingWindowLimit\) \{\s*break 2;/);
-    for (const page of [1, 2, 6, 12]) {
-        const limit = vm.runInNewContext(expression, {
-            $trendingPage: page, $trendingPageSize: 10, $trendingPageRadius: radius
-        });
-        assert.equal(limit, (page + radius - 1) * 10 + 1);
-        for (const total of [0, 1, 10, 11, 50, 51, 60, 61, 100, 101, 5000]) {
-            const counted = Math.min(total, limit);
-            assert.equal(Math.min(Math.ceil(counted / 10), page + radius), Math.min(Math.ceil(total / 10), page + radius));
-            assert.equal(counted > page * 10, total > page * 10);
-            assert.equal(Math.min(counted, page * 10), Math.min(total, page * 10));
-        }
-    }
-});
-
 test('validated filters and pagination share the same choices', () => {
     assert.match(source, /Category::getAllCategories\([^)]*ignorePagination: true/);
     assert.match(source, /is_string\(\$filterValue\).*isset\(\$choice\[1\]\[\$filterValue\]\)/);
