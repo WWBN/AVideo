@@ -48,6 +48,10 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
         }
     ?>
 
+        <div id="commentSortToggle" class="btn-group" role="group" aria-label="<?php echo htmlspecialchars(__('Sort by'), ENT_QUOTES, 'UTF-8'); ?>">
+            <button type="button" class="btn btn-default" data-sort="likes" aria-pressed="false" aria-controls="commentsArea"><?php echo htmlspecialchars(__('Most popular'), ENT_QUOTES, 'UTF-8'); ?></button>
+            <button type="button" class="btn btn-default active" data-sort="created" aria-pressed="true" aria-controls="commentsArea"><?php echo htmlspecialchars(__('Newest'), ENT_QUOTES, 'UTF-8'); ?></button>
+        </div>
         <div id="commentsArea" class="commentsList <?php echo $class; ?>"></div>
         <div class="text-center">
             <div id="commentStatus" class="commentStatus text-muted" role="status" aria-live="polite"></div>
@@ -346,6 +350,7 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
         }
 
         var lastLoadedPage = 0;
+        var commentSort = 'created';
         var commentsWereFiltered = false;
         var commentRequests = {};
         var targetCommentId = 0;
@@ -432,6 +437,49 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
             }
         }
 
+        function movePinnedCommentsFirst() {
+            // A posted sort ignores pin on the server, so keep pinned cards first in every order.
+            if (typeof document === 'undefined') return;
+            var area = document.getElementById('commentsArea');
+            if (!area || !area.querySelectorAll) return;
+            var pins = area.querySelectorAll(':scope > .commentCard.isPinned');
+            var next = area.firstElementChild;
+            for (var i = 0; i < pins.length; i++) {
+                if (pins[i] !== next) {
+                    area.insertBefore(pins[i], next);
+                } else {
+                    next = next.nextElementSibling;
+                }
+            }
+        }
+
+        function changeCommentSort(sort) {
+            if ((sort !== 'likes' && sort !== 'created') || sort === commentSort || commentRequests[0]) return;
+            commentSort = sort;
+            $('#commentSortToggle button').each(function() {
+                var selected = this.dataset.sort === sort;
+                $(this).toggleClass('active', selected).attr('aria-pressed', String(selected));
+            });
+            lastLoadedPage = 0;
+            commentsHaveMore = false;
+            commentsWereFiltered = false;
+            $('#commentsArea').empty();
+            $('#commentLoadMoreBtn').hide();
+            getComments(0, 1);
+        }
+
+        function restoreCommentReplyOrder(row) {
+            if (!Array.isArray(row.responses)) return;
+            // The endpoint applies the posted sort recursively. An incomplete subset
+            // must be loaded through the ordinary reply request when opened.
+            if (Number(row.total_replies) > row.responses.length) {
+                row.responses = [];
+                return;
+            }
+            row.responses.sort(function(a, b) { return Number(b.id) - Number(a.id); });
+            row.responses.forEach(restoreCommentReplyOrder);
+        }
+
         function getComments(comments_id, page, forTarget) {
             var key = comments_id || 0;
             if (commentRequests[key]) return;
@@ -464,8 +512,11 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
                     }
                 }
             }
+            var popular = !comments_id && commentSort === 'likes';
             $.ajax({
                 url: url,
+                method: popular ? 'POST' : 'GET',
+                data: popular ? {sort: {likes: 'DESC', created: 'DESC', id: 'DESC'}} : undefined,
                 dataType: 'json',
                 success: function(response) {
                     if (!comments_id && typeof avideoSetContainerLoading === 'function') {
@@ -473,15 +524,19 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
                     }
                     if (!response || response.error || !Array.isArray(response.rows)) { failed(); return; }
                     if (page <= 1 && !forTarget) $(selector).empty();
-                    response.rows.forEach(function(row) { addComment(row, comments_id, true); });
-                    loaded = true;
                     // A filtered page can have more rows only if SQL returned a full page.
                     // The total also counts inactive authors, who are absent from the list.
                     var canContinue = response.hiddenRows > 0
                         ? response.rows.length + response.hiddenRows === response.rowCount
                         : response.rows.length > 0;
                     hasMore = canContinue && page * response.rowCount < response.total;
+                    response.rows.forEach(function(row) {
+                        if (popular) restoreCommentReplyOrder(row);
+                        addComment(row, comments_id, true);
+                    });
+                    loaded = true;
                     if (!comments_id) {
+                        movePinnedCommentsFirst();
                         lastLoadedPage = page;
                         commentsHaveMore = hasMore;
                         $('#commentLoadMoreBtn').toggle(hasMore);
@@ -687,6 +742,9 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
 
         <?php if (!$commentListsOnly) { ?>
         $(document).ready(function() {
+            $('#commentSortToggle button').on('click', function() {
+                changeCommentSort(this.dataset.sort);
+            });
             targetCommentId = parseCommentHash();
             $(window).off('hashchange.commentTarget').on('hashchange.commentTarget', resetCommentTarget);
             getComments(0, 1);
