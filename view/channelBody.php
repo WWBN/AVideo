@@ -25,6 +25,13 @@ if ($user->getBdId() != $user_id) {
 
 $global['isChannel']   = $user_id;
 $_GET['channelName']   = $user->getChannelName();
+$channelURL = $global['webSiteRootURL'] . 'channel/' . rawurlencode($_GET['channelName']);
+$channelSearch = is_string($_REQUEST['search'] ?? '') ? getSearchVar() : '';
+$channelSearch = is_scalar($channelSearch) ? mb_substr(trim(strip_tags((string) $channelSearch)), 0, 100, 'UTF-8') : '';
+
+// Keep the Videos filter out of the other channel tabs.
+$channelSearchRequest = [$_GET, $_POST, $_REQUEST];
+unset($_GET['search'], $_POST['searchPhrase'], $_REQUEST['search'], $_REQUEST['searchPhrase']);
 
 $timeLog = __FILE__ . " - channelName: {$_GET['channelName']}";
 TimeLogStart($timeLog);
@@ -83,10 +90,27 @@ if ($ownerCanUplaodVideos && $advancedCustomUser->showImageTab) {
     }
 }
 
+$channelHasVideos = false;
 if ($ownerCanUplaodVideos) {
-    $uploadedTotalVideos = Video::getTotalVideos($status, $user_id, !isToHidePrivateVideos(), $showUnlisted, true, false, $type);
+    if ($channelSearch !== '') {
+        // The explicit owner ID scopes both queries without the channel-name search fallback.
+        unset($_GET['channelName'], $_REQUEST['channelName']);
+        $_GET['search'] = $_REQUEST['search'] = $_POST['searchPhrase'] = $channelSearch;
+    }
+    $uploadedTotalVideos = (int) Video::getTotalVideos($status, $user_id, !isToHidePrivateVideos(), $showUnlisted, true, false, $type);
     if (!empty($uploadedTotalVideos)) {
         $uploadedVideos = Video::getAllVideos($status, $user_id, !isToHidePrivateVideos(), [], false, $showUnlisted, true, false, null, $type);
+    }
+    $channelHasVideos = !empty($uploadedVideos);
+    if ($channelSearch !== '') {
+        unset($_GET['search'], $_REQUEST['search'], $_POST['searchPhrase'], $_REQUEST['searchPhrase']);
+        $_GET['channelName'] = $channelSearchRequest[0]['channelName'];
+        if (isset($channelSearchRequest[2]['channelName'])) {
+            $_REQUEST['channelName'] = $channelSearchRequest[2]['channelName'];
+        }
+        if (!$channelHasVideos) {
+            $channelHasVideos = $uploadedTotalVideos > 0 || Video::getTotalVideos($status, $user_id, !isToHidePrivateVideos(), $showUnlisted, true, false, $type) > 0;
+        }
     }
 }
 
@@ -107,8 +131,8 @@ if ($advancedCustomUser->showChannelLiveTab) {
 }
 
 // Determine which tabs exist
-$showChannelHomeTab     = $advancedCustomUser->showChannelHomeTab   && $ownerCanUplaodVideos && !empty($uploadedVideos);
-$showChannelVideosTab   = $advancedCustomUser->showChannelVideosTab && $ownerCanUplaodVideos && !empty($uploadedVideos);
+$showChannelHomeTab     = $advancedCustomUser->showChannelHomeTab   && $ownerCanUplaodVideos && $channelHasVideos;
+$showChannelVideosTab   = $advancedCustomUser->showChannelVideosTab && $ownerCanUplaodVideos && $channelHasVideos;
 $showChannelProgramsTab = $advancedCustomUser->showChannelProgramsTab && !empty($palyListsObj);
 $totalPrograms = $showChannelProgramsTab ? PlayList::getTotalFromUser($user_id, !$isMyChannel, false, 0, 0, true) : 0;
 
@@ -362,8 +386,35 @@ function tabContentClass(string $tab): string
 
                             <?php if ($showChannelVideosTab) { ?>
                                 <div class="tab-pane <?php echo tabContentClass('channelVideos'); ?>" id="channelVideos">
+                                    <style>
+                                        #channelVideos .channel-video-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+                                        #channelVideos .channel-video-search { order: 1; width: 24em; max-width: 100%; min-width: 0; margin: 0 0 0 auto; }
+                                        #channelVideos .channel-video-search .input-group { width: 100%; }
+                                        #channelVideos .channel-video-search .form-control { min-width: 0; min-height: 44px; }
+                                        #channelVideos .channel-video-search .btn { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+                                        @media (max-width: 767px) {
+                                            #channelVideos .channel-video-search { width: 100%; }
+                                        }
+                                        @media (prefers-reduced-motion: reduce) {
+                                            #channelVideos .channel-video-search .form-control, #channelVideos .channel-video-search .btn { transition: none; }
+                                        }
+                                    </style>
                                     <div class="panel panel-default">
-                                        <div class="panel-heading">
+                                        <div class="panel-heading channel-video-heading">
+                                            <?php $channelSearchLabel = htmlspecialchars(__('Search'), ENT_QUOTES, 'UTF-8'); ?>
+                                            <form class="channel-video-search" method="get" action="<?php echo htmlspecialchars($channelURL, ENT_QUOTES, 'UTF-8'); ?>" role="search">
+                                                <input type="hidden" name="tab" value="channelVideos">
+                                                <label class="sr-only" for="channelVideoSearch"><?php echo $channelSearchLabel; ?></label>
+                                                <div class="input-group">
+                                                    <input type="search" class="form-control" id="channelVideoSearch" name="search" maxlength="100" placeholder="<?php echo $channelSearchLabel; ?>" value="<?php echo htmlspecialchars($channelSearch, ENT_QUOTES, 'UTF-8'); ?>">
+                                                    <span class="input-group-btn">
+                                                        <button type="submit" class="btn btn-primary" aria-label="<?php echo $channelSearchLabel; ?>"><i class="fas fa-search" aria-hidden="true"></i></button>
+                                                        <?php if ($channelSearch !== '') { ?>
+                                                            <a class="btn btn-default" href="<?php echo htmlspecialchars($channelURL . '?tab=channelVideos', ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars(__('Clear'), ENT_QUOTES, 'UTF-8'); ?></a>
+                                                        <?php } ?>
+                                                    </span>
+                                                </div>
+                                            </form>
                                             <?php if ($isMyChannel) { ?>
                                                 <a href="<?php echo $global['webSiteRootURL']; ?>mvideos" class="btn btn-success ">
                                                     <i class="fa-solid fa-film"></i>
@@ -378,8 +429,11 @@ function tabContentClass(string $tab): string
                                         </div>
                                         <div class="panel-body">
                                             <?php
+                                            if ($channelSearch !== '' && empty($uploadedVideos)) { ?>
+                                                <p class="text-muted" role="status"><?php echo htmlspecialchars(__('No results found!'), ENT_QUOTES, 'UTF-8'); ?></p>
+                                            <?php }
                                             $video = false;
-                                            if ($advancedCustomUser->showBigVideoOnChannelVideosTab && !empty($uploadedVideos[0])) {
+                                            if ($channelSearch === '' && $advancedCustomUser->showBigVideoOnChannelVideosTab && !empty($uploadedVideos[0])) {
                                                 $video = $uploadedVideos[0];
                                                 $obj = new stdClass();
                                                 $obj->BigVideo = true;
@@ -393,7 +447,9 @@ function tabContentClass(string $tab): string
                                             <div class="row">
                                                 <?php
                                                 TimeLogEnd($timeLog, __LINE__);
-                                                createGallerySection($uploadedVideos, false);
+                                                if (!empty($uploadedVideos)) {
+                                                    createGallerySection($uploadedVideos, false);
+                                                }
                                                 TimeLogEnd($timeLog, __LINE__);
                                                 ?>
                                             </div>
@@ -402,7 +458,7 @@ function tabContentClass(string $tab): string
                                             <?php
                                             echo getPagination(
                                                 $totalPages,
-                                                "{$global['webSiteRootURL']}channel/{$_GET['channelName']}?current=_pageNum_&tab=channelVideos",
+                                                $channelURL . '?current=_pageNum_&tab=channelVideos' . ($channelSearch !== '' ? '&search=' . urlencode($channelSearch) : ''),
                                                 $rowCount,
                                                 '',
                                                 '#channelVideos',
@@ -571,5 +627,20 @@ function tabContentClass(string $tab): string
     </div><!-- /.panel-body -->
 </div><!-- /.panel -->
 
+<?php
+// Restore only the search keys, preserving pagination and plugin changes.
+foreach (['search', 'searchPhrase'] as $channelSearchKey) {
+    if (isset($channelSearchRequest[2][$channelSearchKey])) {
+        $_REQUEST[$channelSearchKey] = $channelSearchRequest[2][$channelSearchKey];
+    }
+}
+if (isset($channelSearchRequest[0]['search'])) {
+    $_GET['search'] = $channelSearchRequest[0]['search'];
+}
+if (isset($channelSearchRequest[1]['searchPhrase'])) {
+    $_POST['searchPhrase'] = $channelSearchRequest[1]['searchPhrase'];
+}
+unset($channelSearchRequest);
+?>
 <script src="<?php echo getURL('plugin/Gallery/script.js'); ?>" type="text/javascript"></script>
 <script src="<?php echo getURL('node_modules/infinite-scroll/dist/infinite-scroll.pkgd.min.js'); ?>" type="text/javascript"></script>
