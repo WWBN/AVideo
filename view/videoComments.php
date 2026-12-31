@@ -348,17 +348,103 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
         var lastLoadedPage = 0;
         var commentsWereFiltered = false;
         var commentRequests = {};
+        var targetCommentId = 0;
+        var targetHandled = false;
+        var commentTargetAttempts = 0;
+        var commentTargetParents = new Set();
+        var commentTargetWaiting = 0;
+        var commentHighlightTimer;
+        var commentsHaveMore = false;
+        var commentTargetMissing = false;
 
-        function getComments(comments_id, page) {
+        function parseCommentHash() {
+            if (typeof refreshMyComments === 'function') return 0;
+            var match = /^#comment_(\d+)$/.exec(location.hash);
+            var id = match ? Number(match[1]) : 0;
+            return Number.isSafeInteger(id) ? id : 0;
+        }
+
+        function resetCommentTarget() {
+            clearTimeout(commentHighlightTimer);
+            $('#commentsArea .commentHighlight').removeClass('commentHighlight');
+            if (commentTargetMissing) $('#commentStatus').text('');
+            commentTargetMissing = false;
+            targetCommentId = parseCommentHash();
+            targetHandled = false;
+            commentTargetAttempts = 0;
+            commentTargetParents.clear();
+            commentTargetWaiting = 0;
+            resolveCommentTarget();
+        }
+
+        function openCommentThread(area) {
+            area.stop(true, true).removeClass('isNotOpen').addClass('isOpen').show();
+            area.siblings('.commentsButtonsGroup').children('.allReplies').removeClass('isNotOpen').addClass('isOpen');
+        }
+
+        function resolveCommentTarget() {
+            if (!targetCommentId || targetHandled || !lastLoadedPage || commentRequests[0] || commentTargetWaiting) return;
+            var card = $('#commentsArea .commentCard#comment_' + targetCommentId);
+            if (card.length) {
+                targetHandled = true;
+                openCommentThread(card.parents('.repliesArea'));
+                card.attr('tabindex', '-1').addClass('commentHighlight');
+                var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                // A parent card includes its expanded replies. Keep the comment itself in view.
+                var block = card[0].offsetHeight > window.innerHeight - 80 ? 'start' : 'center';
+                card[0].scrollIntoView({block: block, behavior: reduced ? 'auto' : 'smooth'});
+                card[0].focus({preventScroll: true});
+                commentHighlightTimer = setTimeout(function() {
+                    card.removeClass('commentHighlight');
+                }, 3000);
+                return;
+            }
+
+            if (commentTargetAttempts < 50) {
+                if (commentsHaveMore) {
+                    commentTargetAttempts++;
+                    getComments(0, lastLoadedPage + 1);
+                    return;
+                }
+                // A list page can already contain some or all of a thread's replies.
+                var buttons = $('#commentsArea .commentCard > .media-body > .commentsButtonsGroup > .allReplies:not(.totalReplies0)');
+                for (var i = 0; i < buttons.length; i++) {
+                    var button = $(buttons[i]);
+                    var parentId = Number(button.closest('.commentCard').attr('id').slice(8));
+                    if (!Number.isSafeInteger(parentId) || parentId <= 0 || commentTargetParents.has(parentId)) continue;
+                    var area = button.closest('.commentsButtonsGroup').siblings('.repliesArea');
+                    var total = Number(button.find('.total_replies').text());
+                    if (!Number.isSafeInteger(total) || total <= area.children('.commentCard').length) continue;
+                    commentTargetParents.add(parentId);
+                    commentTargetWaiting = parentId;
+                    commentTargetAttempts++;
+                    openCommentThread(area);
+                    getComments(parentId, 1, true);
+                    return;
+                }
+            }
+            targetHandled = true;
+            if ($('#commentsArea .commentCard').length || commentsHaveMore) {
+                commentTargetMissing = true;
+                $('#commentStatus').text(<?php printJSString('Comment not found'); ?>);
+            } else {
+                $('#commentStatus').text(<?php printJSString('No comments yet'); ?>);
+            }
+        }
+
+        function getComments(comments_id, page, forTarget) {
             var key = comments_id || 0;
             if (commentRequests[key]) return;
             commentRequests[key] = true;
+            var loaded = false;
+            var hasMore = false;
             var selector = comments_id ? '#comment_' + comments_id + ' > .media-body > .repliesArea' : '#commentsArea';
             var url = webSiteRootURL + 'objects/comments.json.php';
             url = addQueryStringParameter(url, 'video_id', typeof commentVideos_id === 'undefined' ? 0 : commentVideos_id);
             url = addQueryStringParameter(url, 'comments_id', comments_id);
             url = addQueryStringParameter(url, 'current', page);
             if (!comments_id) {
+                commentTargetMissing = false;
                 $('#commentLoadMoreBtn').prop('disabled', true);
                 $('#commentStatus').text(<?php printJSString('Loading'); ?>);
                 if (page <= 1 && typeof avideoSetContainerLoading === 'function') {
@@ -371,7 +457,11 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
                     $('#commentLoadMoreBtn').show();
                 } else {
                     $('#comment_' + comments_id + ' > .media-body > .commentsButtonsGroup > .allReplies').removeClass('isOpen').addClass('isNotOpen');
-                    avideoToastError(<?php printJSString('An error occurred'); ?>);
+                    if (forTarget) {
+                        $(selector).removeClass('isOpen').addClass('isNotOpen');
+                    } else {
+                        avideoToastError(<?php printJSString('An error occurred'); ?>);
+                    }
                 }
             }
             $.ajax({
@@ -381,17 +471,19 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
                     if (!comments_id && typeof avideoSetContainerLoading === 'function') {
                         avideoSetContainerLoading('commentsArea', false);
                     }
-                    if (response.error || !Array.isArray(response.rows)) { failed(); return; }
-                    if (page <= 1) $(selector).empty();
+                    if (!response || response.error || !Array.isArray(response.rows)) { failed(); return; }
+                    if (page <= 1 && !forTarget) $(selector).empty();
                     response.rows.forEach(function(row) { addComment(row, comments_id, true); });
+                    loaded = true;
+                    // A filtered page can have more rows only if SQL returned a full page.
+                    // The total also counts inactive authors, who are absent from the list.
+                    var canContinue = response.hiddenRows > 0
+                        ? response.rows.length + response.hiddenRows === response.rowCount
+                        : response.rows.length > 0;
+                    hasMore = canContinue && page * response.rowCount < response.total;
                     if (!comments_id) {
                         lastLoadedPage = page;
-                        // A filtered page can have more rows only if SQL returned a full page.
-                        // The total also counts inactive authors, who are absent from the list.
-                        var canContinue = response.hiddenRows > 0
-                            ? response.rows.length + response.hiddenRows === response.rowCount
-                            : response.rows.length > 0;
-                        var hasMore = canContinue && page * response.rowCount < response.total;
+                        commentsHaveMore = hasMore;
                         $('#commentLoadMoreBtn').toggle(hasMore);
                         commentsWereFiltered = response.hiddenRows > 0 || (page > 1 && commentsWereFiltered);
                         var filteredEmpty = commentsWereFiltered && !hasMore && !$(selector).find('.commentCard').length;
@@ -404,6 +496,17 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
                     if (!comments_id) {
                         $('#commentLoadMoreBtn').prop('disabled', false);
                         if (typeof avideoSetContainerLoading === 'function') avideoSetContainerLoading('commentsArea', false);
+                        // Release the request guard before asking for the next page.
+                        if (loaded) resolveCommentTarget();
+                    } else if (commentTargetWaiting === key) {
+                        commentTargetWaiting = 0;
+                        if (loaded && hasMore && commentTargetAttempts < 50 && !$('#commentsArea .commentCard#comment_' + targetCommentId).length) {
+                            commentTargetAttempts++;
+                            commentTargetWaiting = key;
+                            getComments(key, page + 1, true);
+                        } else {
+                            resolveCommentTarget();
+                        }
                     }
                 }
             });
@@ -584,6 +687,8 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
 
         <?php if (!$commentListsOnly) { ?>
         $(document).ready(function() {
+            targetCommentId = parseCommentHash();
+            $(window).off('hashchange.commentTarget').on('hashchange.commentTarget', resetCommentTarget);
             getComments(0, 1);
         });
         <?php } ?>
