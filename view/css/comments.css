@@ -43,6 +43,8 @@
 .commentsList .media-heading small { white-space: normal; }
 .commentsList .commentText { line-height: 1.65; margin: 10px 0 14px; overflow-wrap: anywhere; }
 .commentsList .commentText img { max-width: 100%; height: auto; border-radius: 8px; }
+.commentsList .commentText a.commentTimestamp { display: inline-block; min-height: 24px; padding: 0 2px; font-variant-numeric: tabular-nums; text-decoration: underline; cursor: pointer; }
+.commentsList .commentText a.commentTimestamp:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .commentsList .commentsButtonsGroup { display: flex; flex-wrap: wrap; gap: 6px; float: none; margin: 8px 0; }
 .commentsList .commentsButtonsGroup > .btn { float: none; margin: 0; border-radius: 16px; padding: 6px 10px; min-height: 32px; white-space: normal; }
 .commentsList .btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
