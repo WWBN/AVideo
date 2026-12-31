@@ -51,7 +51,46 @@
     outline-offset: 2px;
 }
 
+.liveSignalDetails:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+    font-size: 14px;
+    font-weight: normal;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.liveSignalDetails[hidden],
+.liveSignalDetails > [hidden] {
+    display: none;
+}
+
+.liveSignalDetails > span {
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    padding: 2px 6px;
+    min-width: 0;
+}
+
+.liveSignalWarning {
+    flex-basis: 100%;
+    min-width: 0;
+    padding: 6px 8px;
+    border-radius: 4px;
+    font-weight: bold;
+}
+
 @media (max-width: 599px) {
+    .liveSignalDetails {
+        flex-direction: column;
+    }
+
+    .liveSignalWarning {
+        flex-basis: auto;
+    }
+
     .liveSignalPanel ol {
         flex-direction: column;
         align-items: stretch;

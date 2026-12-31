@@ -1,6 +1,14 @@
 <?php
 $signalRoot = $global['webSiteRootURL'];
 $signalKey = is_string($keyForStreamSettingTab ?? null) ? $keyForStreamSettingTab : '';
+$signalBaseKey = $signalKey !== '' ? Live::cleanUpKey($signalKey) : '';
+$signalIndex = '';
+if ($signalBaseKey !== '' && str_starts_with($signalKey, $signalBaseKey . '-')) {
+    $suffix = substr($signalKey, strlen($signalBaseKey) + 1);
+    if (preg_match('/\A[0-9]{1,10}\z/', $suffix)) {
+        $signalIndex = $suffix;
+    }
+}
 $signalWatchURL = !empty($channelName) ? $signalRoot . 'live/' . (int) ($islive['live_servers_id'] ?? 0) . '/' . rawurlencode($channelName) : '';
 if (empty($GLOBALS['liveSignalPanelAssets'])) {
     $GLOBALS['liveSignalPanelAssets'] = true;
@@ -14,6 +22,8 @@ if (empty($GLOBALS['liveSignalPanelAssets'])) {
     data-users-id="<?php echo (int) User::getId(); ?>"
     data-key="<?php echo htmlspecialchars($signalKey, ENT_QUOTES, 'UTF-8'); ?>"
     data-watch-url="<?php echo htmlspecialchars($signalWatchURL, ENT_QUOTES, 'UTF-8'); ?>"
+    data-signal-index="<?php echo htmlspecialchars($signalIndex, ENT_QUOTES, 'UTF-8'); ?>"
+    data-info-url="<?php echo htmlspecialchars($signalRoot . 'plugin/Live/signalInfo.json.php', ENT_QUOTES, 'UTF-8'); ?>"
     data-stats-url="<?php echo htmlspecialchars($signalRoot . 'plugin/Live/stats.json.php?Menu', ENT_QUOTES, 'UTF-8'); ?>">
     <span class="liveSignalStatus sr-only visually-hidden" role="status" aria-live="polite" aria-atomic="true"><?php echo htmlspecialchars(__('Waiting for signal'), ENT_QUOTES, 'UTF-8'); ?></span>
     <ol>
@@ -21,6 +31,12 @@ if (empty($GLOBALS['liveSignalPanelAssets'])) {
         <li class="liveSignalWaiting active" aria-current="step"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> <span><?php echo htmlspecialchars(__('Waiting for signal'), ENT_QUOTES, 'UTF-8'); ?></span></li>
         <li class="liveSignalDetected"><i class="fas fa-check-circle" aria-hidden="true"></i> <span><?php echo htmlspecialchars(__('Signal detected'), ENT_QUOTES, 'UTF-8'); ?></span>
             <a class="liveSignalWatch" hidden><?php echo htmlspecialchars(__('Watch your live'), ENT_QUOTES, 'UTF-8'); ?></a>
+            <div class="liveSignalDetails" hidden role="status" aria-live="polite" aria-atomic="true">
+                <span class="liveSignalResolution" hidden data-label="<?php echo htmlspecialchars(__('Resolution'), ENT_QUOTES, 'UTF-8'); ?>"></span>
+                <span class="liveSignalFps" hidden data-label="<?php echo htmlspecialchars(__('Frame rate'), ENT_QUOTES, 'UTF-8'); ?>" data-unit="<?php echo htmlspecialchars(__('FPS'), ENT_QUOTES, 'UTF-8'); ?>"></span>
+                <span class="liveSignalBitrate" hidden data-label="<?php echo htmlspecialchars(__('Bitrate'), ENT_QUOTES, 'UTF-8'); ?>" data-unit="<?php echo htmlspecialchars(__('Kbps'), ENT_QUOTES, 'UTF-8'); ?>"></span>
+                <div class="liveSignalWarning alert-warning" hidden data-message="<?php echo htmlspecialchars(__('Bitrate is far below the recommended settings'), ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> <span></span></div>
+            </div>
         </li>
     </ol>
 </div>
