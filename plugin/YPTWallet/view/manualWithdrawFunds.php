@@ -16,7 +16,7 @@ foreach ($_options as $key => $value) {
         $options[] = $value;
     }
 }
-$options[] = $balance;
+$options[] = sprintf('%.17h', $balance); // Round-trip the float independently of precision, serialize_precision and locale.
 
 $withdrawFundsSiteCutPercentage = isset($obj->withdrawFundsSiteCutPercentage->value) ? floatval($obj->withdrawFundsSiteCutPercentage->value) : 0;
 

@@ -869,7 +869,11 @@ class PayPalYPT extends PluginAbstract
         include $global['systemRootPath'] . 'plugin/PayPalYPT/payOutReceiverEmailForm.php';
     }
 
-    public static function WalletPayout($users_id_to_be_paid, $value)
+    /**
+     * @param float|string $value wallet amount to be paid, after the site cut
+     * @param float|null $debitValue wallet amount to debit, before the site cut (default: $value)
+     */
+    public static function WalletPayout($users_id_to_be_paid, $value, $debitValue = null)
     {
         global $config, $global;
         $obj = new stdClass();
@@ -887,6 +891,17 @@ class PayPalYPT extends PluginAbstract
             $obj->msg = 'YPTWallet plugin is disabled';
             return $obj;
         }
+        if (empty($wallet->enableAutoWithdrawFundsPagePaypal)) {
+            $obj->msg = 'PayPal Payout error: PayPal::Payout Wallet enableAutoWithdrawFundsPagePaypal is disabled';
+            return $obj;
+        }
+
+        $debitValue = YPTWallet::positiveAmount($debitValue ?? $value);
+        $value = YPTWallet::positiveAmount($value);
+        if (empty($value) || $debitValue < $value) {
+            $obj->msg = 'Invalid value';
+            return $obj;
+        }
 
         // check if the user has a paypal email
         $receiver_email = self::getUserReceiverEmail($users_id_to_be_paid);
@@ -894,18 +909,39 @@ class PayPalYPT extends PluginAbstract
             $obj->msg = "The user {$users_id_to_be_paid} does not have a paypal receiver email";
             return $obj;
         }
+
+        // The wallet may hold virtual currency, but PayPal pays real currency
+        $realValue = YPTWallet::exchangeToRealCurrency($value);
+        if ($realValue === false) {
+            $obj->msg = 'The virtual currency exchange rate is invalid';
+            return $obj;
+        }
+        // An out-of-range integer cast can wrap to a smaller positive number of cents.
+        if ($realValue >= (PHP_INT_MAX + 1.0) / 100) {
+            $obj->msg = 'The withdrawal amount is too high';
+            return $obj;
+        }
+        // Pay whole cents, rounded down. round() only removes float noise (0.29 * 100 = 28.999999999999996), so the
+        // payout never exceeds the converted amount by more than that noise; in rare float cases it is one cent lower.
+        $payoutCents = (int) floor(round($realValue * 100, 6));
+        if ($payoutCents < 1) {
+            $obj->msg = 'The withdrawal amount is too low';
+            return $obj;
+        }
+        $payoutValue = $payoutCents / 100;
+
         mysqlBeginTransaction();
         // transfer money from wallet
         $description = "Paypal payout to {$receiver_email} [users_id=$users_id_to_be_paid]";
-        $transfer = YPTWallet::transferBalanceToSiteOwner($users_id_to_be_paid, $value, $description, true);
+        $transfer = YPTWallet::transferBalanceToSiteOwner($users_id_to_be_paid, $debitValue, $description, true);
         if ($transfer) {
-            $email_subject = $note = "You received " . YPTWallet::formatCurrency($value) . " from " . $config->getWebSiteTitle() . " ";
+            $email_subject = $note = "You received " . YPTWallet::formatCurrency($payoutValue, false, true, $wallet->currency, 2) . " from " . $config->getWebSiteTitle() . " ";
             // payout using paypal
-            $obj->response = self::Payout($receiver_email, $value, $wallet->currency, $note, $email_subject);
+            $obj->response = self::Payout($receiver_email, $payoutValue, $wallet->currency, $note, $email_subject);
             if (empty($obj->response) || !empty($obj->response->error)) {
                 $description = "Paypal refund";
                 $obj->msg = 'PayPal Payout error: ' . $obj->response->msg;
-                $transfer = YPTWallet::transferBalanceFromSiteOwner($users_id_to_be_paid, $value, $description, true);
+                $transfer = YPTWallet::transferBalanceFromSiteOwner($users_id_to_be_paid, $debitValue, $description, true);
                 mysqlRollback();
                 return $obj;
             } else {

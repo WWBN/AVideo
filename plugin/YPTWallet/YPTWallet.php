@@ -412,6 +412,21 @@ class YPTWallet extends PluginAbstract
         return $value;
     }
 
+    // Return a positive finite amount as float, or 0 when the value is not one.
+    public static function positiveAmount($value)
+    {
+        $amount = is_numeric($value) ? floatval($value) : 0;
+        return is_finite($amount) && $amount > 0 ? $amount : 0;
+    }
+
+    // Reverse of exchange(). Returns false when the virtual currency exchange rate is invalid.
+    public static function exchangeToRealCurrency($value)
+    {
+        $obj = AVideoPlugin::getObjectData('YPTWallet');
+        $rate = empty($obj->virtual_currency_enable) ? 1 : self::positiveAmount($obj->virtual_currency_exchange_rate);
+        return empty($rate) ? false : floatval($value) / $rate;
+    }
+
     private static $paymentTransactionActive = false;
 
     /**

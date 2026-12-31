@@ -15,24 +15,41 @@ if (!User::isLogged()) {
 }
 
 $plugin = AVideoPlugin::loadPluginIfEnabled("YPTWallet");
-$dataObj = $plugin->getDataObject();
 if (empty($plugin)) {
     $obj->msg = ("Plugin not enabled");
     die(json_encode($obj));
 }
 
-// Get the withdrawal value and calculate the fee
-$value = floatval($_POST['value']);
+$dataObj = $plugin->getDataObject();
+$automatic = !empty($dataObj->enableAutoWithdrawFundsPagePaypal);
+$paypalEnabled = $automatic && AVideoPlugin::loadPluginIfEnabled("PayPalYPT");
+$value = YPTWallet::positiveAmount($_POST['value'] ?? 0);
 $cutPercentage = !empty($dataObj->withdrawFundsSiteCutPercentage->value) ? floatval($dataObj->withdrawFundsSiteCutPercentage->value) : 0;
+// A 100% cut can leave a small positive float remainder that the exchange rate magnifies.
+if (empty($value) || ($paypalEnabled && ($cutPercentage < 0 || $cutPercentage >= 100))) {
+    $obj->msg = "Invalid value";
+    if ($paypalEnabled) {
+        $obj->response = false;
+    }
+    $obj->walletBalance = $plugin->getBalanceFormated(User::getId());
+    die(json_encode($obj));
+}
+
+// The page reads the balance with a plain query and transferBalance() with a prepared statement; MySQL can return the
+// same DOUBLE with a different last digit in each one. Read it like transferBalance() and drop only that float noise.
+$balanceFloatTolerance = 0.0000001;
+$currentWallet = Wallet::getFromUserForUpdate(User::getId());
+$currentBalance = $currentWallet ? $currentWallet->getBalance() : 0;
+if ($currentBalance > 0 && $value > $currentBalance && $value - $currentBalance < $balanceFloatTolerance) {
+    $value = $currentBalance;
+}
+
 $cutValue = ($value * $cutPercentage) / 100;
 $finalValue = $value - $cutValue;
 
-if (!empty($dataObj->enableAutoWithdrawFundsPagePaypal)) {
-    $paypal = AVideoPlugin::loadPluginIfEnabled("PayPalYPT");
-    if (!empty($paypal)) {
-        $obj = PayPalYPT::WalletPayout(User::getId(), $finalValue); // Use the final value after cut
-    }
-} else {
+if ($paypalEnabled) {
+    $obj = PayPalYPT::WalletPayout(User::getId(), $finalValue, $value); // Pay the final value after cut, debit the full value
+} elseif (!$automatic) {
     if (YPTWallet::transferBalance(User::getId(), $dataObj->manualWithdrawFundsTransferToUserId, $value)) {
         //send an email
         $emailsArray = array();
