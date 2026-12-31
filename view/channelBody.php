@@ -305,6 +305,20 @@ function tabContentClass(string $tab): string
                 <div class="tabbable-panel">
                     <div class="tabbable-line">
                         <?php if (!empty($availableTabs)) { ?>
+                        <style>
+                            @media (max-width: 767px) {
+                                .channel-layout .tabbable-line > ul.nav.nav-tabs {
+                                    display: flex;
+                                    flex-wrap: nowrap;
+                                    overflow-x: auto;
+                                    -webkit-overflow-scrolling: touch;
+                                }
+                                .channel-layout .tabbable-line > ul.nav.nav-tabs > li.nav-item {
+                                    white-space: nowrap;
+                                    flex-shrink: 0;
+                                }
+                            }
+                        </style>
                         <ul class="nav nav-tabs">
                             <?php if ($showChannelHomeTab) { ?>
                                 <li class="nav-item <?php echo tabButtonClass('channelHome'); ?>">
