@@ -22,7 +22,16 @@
 .my-comments-empty i { display: block; margin-bottom: 10px; }
 .commentsList h3.media-heading { overflow-wrap: anywhere; }
 .commentsList { --comment-avatar: 40px; --comment-gap: 12px; margin-top: 20px; }
-.commentsList .commentCard { display: flex; gap: var(--comment-gap); padding: 18px; margin: 0 0 20px; border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 14px; overflow: visible; }
+.commentsList .commentCard { display: flex; gap: var(--comment-gap); padding: 18px; margin: 0 0 20px; border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 14px; overflow: visible; scroll-margin-top: 80px; }
+.commentsList .commentCard:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.commentsList .commentCard.commentHighlight { animation: commentFlash 3s ease-out; outline: 2px solid currentColor; outline-offset: 3px; }
+@keyframes commentFlash {
+    from { background-color: color-mix(in srgb, currentColor 18%, transparent); }
+    to { background-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .commentsList .commentCard.commentHighlight { animation: none; background-color: color-mix(in srgb, currentColor 18%, transparent); }
+}
 .commentsList .commentCard:hover { background: color-mix(in srgb, currentColor 4%, transparent); }
 .commentsList .media-left { flex: 0 0 var(--comment-avatar); padding: 0; }
 .commentsList .media-object { width: var(--comment-avatar); height: var(--comment-avatar); border-radius: 50%; object-fit: cover; }
