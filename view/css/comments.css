@@ -30,9 +30,11 @@
     to { background-color: transparent; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .commentsList .commentCard.commentHighlight { animation: none; background-color: color-mix(in srgb, currentColor 18%, transparent); }
+    .commentsList .commentCard.commentHighlight,
+    .commentsList .commentCard.commentHighlight.isPinned:not(:where(.repliesArea *)) { animation: none; background-color: color-mix(in srgb, currentColor 18%, transparent); }
 }
 .commentsList .commentCard:hover { background: color-mix(in srgb, currentColor 4%, transparent); }
+.commentsList .commentCard.isPinned:not(:where(.repliesArea *)) { border-left: 4px solid var(--link-color, LinkText); background-color: color-mix(in srgb, var(--link-color, LinkText) 8%, transparent); }
 .commentsList .media-left { flex: 0 0 var(--comment-avatar); padding: 0; }
 .commentsList .media-object { width: var(--comment-avatar); height: var(--comment-avatar); border-radius: 50%; object-fit: cover; }
 .commentsList .media-body { display: block; flex: 1; width: auto; min-width: 0; overflow: visible; }
