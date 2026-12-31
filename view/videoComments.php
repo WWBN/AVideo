@@ -312,6 +312,9 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
         function addComment(itemsArray, comments_id, append) {
 
             var template = processCommentRow(itemsArray);
+            if (template) {
+                linkifyCommentTimestamps(template);
+            }
             var selector = '#commentsArea ';
 
             if (!empty(comments_id)) {
@@ -735,6 +738,104 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
             });
         }
 
+        function splitCommentTimestamps(text) {
+            var parts = [], last = 0, m;
+            // No lookbehind: older Safari treats it as a syntax error for the whole script.
+            var re = /(^|[^\d:.])(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)(?![\d:])/g;
+            while ((m = re.exec(text)) !== null) {
+                var begin = m.index + m[1].length, end = m.index + m[0].length;
+                if (begin > last) parts.push({text: text.slice(last, begin)});
+                parts.push({text: text.slice(begin, end), seek: (m[2] ? Number(m[2]) * 3600 : 0) + Number(m[3]) * 60 + Number(m[4])});
+                last = end;
+            }
+            if (last < text.length) parts.push({text: text.slice(last)});
+            return parts;
+        }
+
+        function makeCommentTimestampLink(text, seek) {
+            var a = document.createElement('a');
+            a.className = 'commentTimestamp';
+            a.setAttribute('href', '#');
+            a.setAttribute('data-seek', String(seek));
+            a.textContent = text;
+            return a;
+        }
+
+        // Runs once on a detached comment card, before it is inserted in the page.
+        function linkifyCommentTimestamps(root) {
+            try {
+                var hasPlayer = !!(document.getElementById('mainVideo') || window.player);
+                root.find('.commentText').each(function() {
+                    var box = this;
+                    // Server-made links call player.currentTime() directly: swap them for ours or plain text.
+                    Array.prototype.forEach.call(box.querySelectorAll('a[onclick*="player.currentTime"]'), function(a) {
+                        var parts = splitCommentTimestamps(a.textContent.trim());
+                        if (hasPlayer && parts.length === 1 && parts[0].seek !== undefined) {
+                            a.replaceWith(makeCommentTimestampLink(a.textContent, parts[0].seek));
+                        } else {
+                            a.replaceWith(document.createTextNode(a.textContent));
+                        }
+                    });
+                    if (!hasPlayer) return;
+                    var walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, null);
+                    var nodes = [], node;
+                    while ((node = walker.nextNode())) {
+                        if (!node.parentNode.closest('a, code, pre, button')) nodes.push(node);
+                    }
+                    nodes.forEach(function(textNode) {
+                        var parts = splitCommentTimestamps(textNode.nodeValue);
+                        if (!parts.some(function(p) { return p.seek !== undefined; })) return;
+                        var frag = document.createDocumentFragment();
+                        parts.forEach(function(p) {
+                            frag.appendChild(p.seek === undefined ? document.createTextNode(p.text) : makeCommentTimestampLink(p.text, p.seek));
+                        });
+                        textNode.parentNode.replaceChild(frag, textNode);
+                    });
+                });
+            } catch (e) {
+                console.log('linkifyCommentTimestamps', e);
+            }
+        }
+
+        function initCommentTimestamps() {
+            var pending = null;
+            $('#commentsArea').on('click', 'a.commentTimestamp', function(e) {
+                e.preventDefault();
+                var p = window.player || (window.videojs && videojs.getPlayer && videojs.getPlayer('mainVideo'));
+                var seek = Number(this.getAttribute('data-seek'));
+                if (!p || typeof p.currentTime !== 'function' || !Number.isFinite(seek)) return;
+                if (pending) {
+                    pending();
+                }
+                function applySeek() {
+                    var d = p.duration();
+                    var target = Number.isFinite(d) && d > 0 ? Math.min(seek, d) : seek;
+                    if (Math.abs(p.currentTime() - target) > 1) p.currentTime(target);
+                }
+                if (p.readyState() >= 1) {
+                    applySeek();
+                } else {
+                    // Nothing is loaded before playback starts: seek once the media is known,
+                    // and again when playing starts in case loading reset the position.
+                    var onPlaying = function() {
+                        if (pending) pending();
+                        applySeek();
+                    };
+                    pending = function() {
+                        pending = null;
+                        p.off('loadedmetadata', applySeek);
+                        p.off('playing', onPlaying);
+                    };
+                    p.on('loadedmetadata', applySeek);
+                    p.one('playing', onPlaying);
+                }
+                var played = p.play();
+                if (played && played.catch) played.catch(function() {});
+                var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                if (p.el && p.el() && p.el().scrollIntoView) p.el().scrollIntoView({behavior: reduced ? 'auto' : 'smooth', block: 'nearest'});
+            });
+        }
+
         function addCommentCount(comments_id, total) {
             var selector = '#comment_' + comments_id + ' > .media-body > .commentsButtonsGroup .total_replies';
             $(selector).text(parseInt($(selector).text()) + total);
@@ -747,6 +848,7 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
             });
             targetCommentId = parseCommentHash();
             $(window).off('hashchange.commentTarget').on('hashchange.commentTarget', resetCommentTarget);
+            initCommentTimestamps();
             getComments(0, 1);
         });
         <?php } ?>
