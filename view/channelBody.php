@@ -39,7 +39,18 @@ TimeLogStart($timeLog);
 // -----------------------------------------------------------------------------
 // GALLERY/PAGINATION CONFIG
 // -----------------------------------------------------------------------------
-$_POST['sort']['created'] = "DESC";
+$channelSortOptions = [
+    'newest' => ['created', 'DESC', __('Newest')],
+    'oldest' => ['created', 'ASC', __('Oldest')],
+    'views' => ['views_count', 'DESC', __('Most watched')],
+];
+$channelSort = $_GET['sort'] ?? 'newest';
+if (!is_string($channelSort) || !array_key_exists($channelSort, $channelSortOptions)) {
+    $channelSort = 'newest';
+}
+// Shared listing helpers expect sort to be a column/direction array.
+unset($_GET['sort'], $_REQUEST['sort']);
+$_POST['sort'] = ['created' => 'DESC'];
 $rowCount                 = 25;
 $_REQUEST['rowCount']     = $rowCount;
 
@@ -99,7 +110,10 @@ if ($ownerCanUplaodVideos) {
     }
     $uploadedTotalVideos = (int) Video::getTotalVideos($status, $user_id, !isToHidePrivateVideos(), $showUnlisted, true, false, $type);
     if (!empty($uploadedTotalVideos)) {
+        [$channelSortColumn, $channelSortDirection] = $channelSortOptions[$channelSort];
+        $_POST['sort'] = [$channelSortColumn => $channelSortDirection];
         $uploadedVideos = Video::getAllVideos($status, $user_id, !isToHidePrivateVideos(), [], false, $showUnlisted, true, false, null, $type);
+        unset($_POST['sort']);
     }
     $channelHasVideos = !empty($uploadedVideos);
     if ($channelSearch !== '') {
@@ -392,11 +406,14 @@ function tabContentClass(string $tab): string
                                         #channelVideos .channel-video-search .input-group { width: 100%; }
                                         #channelVideos .channel-video-search .form-control { min-width: 0; min-height: 44px; }
                                         #channelVideos .channel-video-search .btn { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+                                        #channelVideos .channel-video-sort { order: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; min-width: 0; margin: 0; }
+                                        #channelVideos .channel-video-sort label { margin: 0; }
+                                        #channelVideosSort { width: auto; max-width: 100%; min-width: 0; min-height: 44px; }
                                         @media (max-width: 767px) {
-                                            #channelVideos .channel-video-search { width: 100%; }
+                                            #channelVideos .channel-video-search, #channelVideos .channel-video-sort, #channelVideosSort { width: 100%; }
                                         }
                                         @media (prefers-reduced-motion: reduce) {
-                                            #channelVideos .channel-video-search .form-control, #channelVideos .channel-video-search .btn { transition: none; }
+                                            #channelVideos .channel-video-search .form-control, #channelVideos .channel-video-search .btn, #channelVideosSort { transition: none; }
                                         }
                                     </style>
                                     <div class="panel panel-default">
@@ -404,16 +421,30 @@ function tabContentClass(string $tab): string
                                             <?php $channelSearchLabel = htmlspecialchars(__('Search'), ENT_QUOTES, 'UTF-8'); ?>
                                             <form class="channel-video-search" method="get" action="<?php echo htmlspecialchars($channelURL, ENT_QUOTES, 'UTF-8'); ?>" role="search">
                                                 <input type="hidden" name="tab" value="channelVideos">
+                                                <input type="hidden" name="sort" value="<?php echo htmlspecialchars($channelSort, ENT_QUOTES, 'UTF-8'); ?>">
                                                 <label class="sr-only" for="channelVideoSearch"><?php echo $channelSearchLabel; ?></label>
                                                 <div class="input-group">
                                                     <input type="search" class="form-control" id="channelVideoSearch" name="search" maxlength="100" placeholder="<?php echo $channelSearchLabel; ?>" value="<?php echo htmlspecialchars($channelSearch, ENT_QUOTES, 'UTF-8'); ?>">
                                                     <span class="input-group-btn">
                                                         <button type="submit" class="btn btn-primary" aria-label="<?php echo $channelSearchLabel; ?>"><i class="fas fa-search" aria-hidden="true"></i></button>
                                                         <?php if ($channelSearch !== '') { ?>
-                                                            <a class="btn btn-default" href="<?php echo htmlspecialchars($channelURL . '?tab=channelVideos', ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars(__('Clear'), ENT_QUOTES, 'UTF-8'); ?></a>
+                                                            <a class="btn btn-default" href="<?php echo htmlspecialchars($channelURL . '?tab=channelVideos&sort=' . urlencode($channelSort), ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars(__('Clear'), ENT_QUOTES, 'UTF-8'); ?></a>
                                                         <?php } ?>
                                                     </span>
                                                 </div>
+                                            </form>
+                                            <form class="channel-video-sort" method="get" action="<?php echo htmlspecialchars($channelURL, ENT_QUOTES, 'UTF-8'); ?>">
+                                                <input type="hidden" name="tab" value="channelVideos">
+                                                <?php if ($channelSearch !== '') { ?>
+                                                    <input type="hidden" name="search" value="<?php echo htmlspecialchars($channelSearch, ENT_QUOTES, 'UTF-8'); ?>">
+                                                <?php } ?>
+                                                <label for="channelVideosSort"><?php echo htmlspecialchars(__('Sort by'), ENT_QUOTES, 'UTF-8'); ?></label>
+                                                <select name="sort" id="channelVideosSort" class="form-control input-sm" onchange="this.form.submit()">
+                                                    <?php foreach ($channelSortOptions as $channelSortKey => $channelSortOption) { ?>
+                                                        <option value="<?php echo htmlspecialchars($channelSortKey, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $channelSort === $channelSortKey ? ' selected' : ''; ?>><?php echo htmlspecialchars($channelSortOption[2], ENT_QUOTES, 'UTF-8'); ?></option>
+                                                    <?php } ?>
+                                                </select>
+                                                <noscript><button type="submit" class="btn btn-default btn-sm"><?php echo htmlspecialchars(__('Apply'), ENT_QUOTES, 'UTF-8'); ?></button></noscript>
                                             </form>
                                             <?php if ($isMyChannel) { ?>
                                                 <a href="<?php echo $global['webSiteRootURL']; ?>mvideos" class="btn btn-success ">
@@ -458,7 +489,7 @@ function tabContentClass(string $tab): string
                                             <?php
                                             echo getPagination(
                                                 $totalPages,
-                                                $channelURL . '?current=_pageNum_&tab=channelVideos' . ($channelSearch !== '' ? '&search=' . urlencode($channelSearch) : ''),
+                                                $channelURL . '?current=_pageNum_&tab=channelVideos&sort=' . urlencode($channelSort) . ($channelSearch !== '' ? '&search=' . urlencode($channelSearch) : ''),
                                                 $rowCount,
                                                 '',
                                                 '#channelVideos',
