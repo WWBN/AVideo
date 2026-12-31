@@ -8,6 +8,7 @@ if (empty($videos_id)) {
 }
 
 require_once $global['systemRootPath'] . 'objects/video.php';
+require_once $global['systemRootPath'] . 'plugin/Bookmark/Bookmark.php';
 $_video = new Video('', '', $videos_id);
 
 if (!Video::canEdit($videos_id)) {
@@ -21,6 +22,7 @@ $chapterDuration = intval($video['duration_in_seconds'] ?? 0);
 if ($chapterDuration <= 0 && !empty($video['duration'])) {
     $chapterDuration = max(0, intval(parseDurationToSeconds($video['duration'])));
 }
+$transcriptChapters = Bookmark::getSuggestedChapters($videos_id, $chapterDuration);
 $poster = Video::getPathToFile("{$video['filename']}.jpg");
 $isModeYouTube = true;
 $_page = new Page(array('Edit Bookmark'));
@@ -88,7 +90,7 @@ $_page->setExtraScripts(
                     </div>
                     <div id="suggestedChapters">
                         <div id="chapterSuggestionControls" class="chapter-draft-actions" hidden>
-                            <?php if ($chapterDuration <= 0) { ?>
+                            <?php if ($chapterDuration <= 0 && empty($transcriptChapters)) { ?>
                                 <label for="chapterDuration"><?php echo htmlspecialchars(__('Duration'), ENT_QUOTES, 'UTF-8'); ?> (<?php echo htmlspecialchars(__('Seconds'), ENT_QUOTES, 'UTF-8'); ?>)</label>
                                 <input type="number" class="form-control" id="chapterDuration" min="1" max="2147483647" step="1" required disabled>
                             <?php } ?>
@@ -122,6 +124,8 @@ $_page->setExtraScripts(
     var bookmarksArray = [];
     var allBookmarksArray = [];
     var indexEditing = -1;
+    // Suggested from the subtitles; empty when the video has none.
+    var transcriptChapters = <?php echo json_encode($transcriptChapters, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE); ?>;
 
     function getTimeIndex(time) {
         for (var i = 0; i < bookmarksArray.length; i++) {
@@ -224,23 +228,28 @@ $_page->setExtraScripts(
             return;
         }
         var duration = durationInput ? durationInput.valueAsNumber : <?php echo intval($chapterDuration); ?>;
-        var times = suggestedChapterTimes(duration);
-        if (!times.length) {
+        var chapters = transcriptChapters.length ? transcriptChapters : suggestedChapterTimes(duration).map(function(time) {
+            return {time: time, title: ''};
+        });
+        if (!chapters.length) {
             $('#chapterStatus').text(__('Invalid duration'));
             return;
         }
         var rows = $('#chapterDraftRows').empty();
-        times.forEach(function(time, index) {
+        chapters.forEach(function(chapter, index) {
+            var time = chapter.time;
             var stamp = Math.floor(time / 60) + ':' + String(time % 60).padStart(2, '0');
             var row = $('<div>').addClass('chapter-draft-row').data('time', time).appendTo(rows);
             $('<span>').addClass('chapter-draft-time').text(stamp).appendTo(row);
             $('<input type="text" required>').addClass('form-control')
                 .attr('aria-label', __('Chapter') + ' ' + stamp)
-                .val(__('Part') + ' ' + (index + 1)).appendTo(row);
+                .val(chapter.title || __('Part') + ' ' + (index + 1)).appendTo(row);
             $('<button type="button">').addClass('btn btn-default').text(__('Remove'))
                 .attr('aria-label', __('Remove') + ' ' + stamp).appendTo(row);
         });
-        $('#chapterStatus').empty();
+        $('#chapterStatus').text(transcriptChapters.length ?
+            __('Suggested from the subtitles. Review the names before accepting.') :
+            __('No subtitles to use, so the video was divided into equal parts. Rename them before accepting.'));
         $('#chapterDraft').prop('hidden', false);
         updateChapterControls();
         rows.find('input').first().trigger('focus');

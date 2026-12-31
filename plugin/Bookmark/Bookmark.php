@@ -6,6 +6,10 @@ require_once $global['systemRootPath'] . 'plugin/Bookmark/Objects/BookmarkTable.
 
 class Bookmark extends PluginAbstract
 {
+    /** Suggested chapters are never closer than this, in seconds. */
+    const SUGGESTED_MIN_SECONDS = 30;
+    const SUGGESTED_TITLE_LENGTH = 60;
+    const SUGGESTED_TITLE_MIN_LENGTH = 10;
 
     public function getDescription() {
         $txt = "You can add bookmarks in a video or audio clip to highlight interest points or select Chapters.";
@@ -95,6 +99,119 @@ class Bookmark extends PluginAbstract
             ];
         }
         return $chapters;
+    }
+
+    /** Spoken lines of a WebVTT file, in order: [['start' => seconds, 'end' => seconds, 'text' => string], ...] */
+    private static function parseTranscript($vtt)
+    {
+        $vtt = str_replace(["\r\n", "\r"], "\n", mb_scrub((string) $vtt, 'UTF-8'));
+        $time = '(?:(\d+):)?(\d{1,2}):(\d{2}(?:[.,]\d+)?)';
+        $cues = [];
+        foreach (preg_split('/\n[ \t]*\n/', $vtt) as $block) {
+            if (!preg_match("/^{$time}[ \t]+-->[ \t]+{$time}[^\n]*\n(.+)$/ms", $block, $match)) {
+                continue;
+            }
+            $text = html_entity_decode(strip_tags($match[7]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            // Sound descriptions such as [Music] or (applause) are not speech.
+            $text = preg_replace('/\[[^\]]*\]|\([^)]*\)|[♪♫]/u', ' ', $text);
+            $text = trim(preg_replace('/\s+/u', ' ', $text));
+            if ($text === '') {
+                continue;
+            }
+            $cues[] = [
+                'start' => (int) $match[1] * 3600 + (int) $match[2] * 60 + (float) str_replace(',', '.', $match[3]),
+                'end' => (int) $match[4] * 3600 + (int) $match[5] * 60 + (float) str_replace(',', '.', $match[6]),
+                'text' => $text,
+            ];
+        }
+        usort($cues, function ($a, $b) {
+            return $a['start'] <=> $b['start'];
+        });
+        return $cues;
+    }
+
+    /** First words spoken from this line on, up to the end of the sentence. */
+    private static function getTranscriptTitle($cues, $index)
+    {
+        $text = '';
+        for ($i = $index; $i < count($cues) && mb_strlen($text, 'UTF-8') <= self::SUGGESTED_TITLE_LENGTH; $i++) {
+            $text = trim($text . ' ' . $cues[$i]['text']);
+        }
+        $text = preg_replace('/^(?:[-–—>\s]+)/u', '', $text);
+        $sentences = preg_split('/(?<=[.!?])\s|(?<=[。！？])/u', $text);
+        $text = array_shift($sentences);
+        // "Okay." or "Hi." alone says nothing about the chapter.
+        while (mb_strlen($text, 'UTF-8') < self::SUGGESTED_TITLE_MIN_LENGTH && !empty($sentences)) {
+            $text .= ' ' . array_shift($sentences);
+        }
+        if (mb_strlen($text, 'UTF-8') > self::SUGGESTED_TITLE_LENGTH) {
+            $text = mb_substr($text, 0, self::SUGGESTED_TITLE_LENGTH + 1, 'UTF-8');
+            // Do not cut a word. Languages without spaces are cut at the limit.
+            $space = mb_strrpos($text, ' ', 0, 'UTF-8');
+            $text = mb_substr($text, 0, $space ?: self::SUGGESTED_TITLE_LENGTH, 'UTF-8');
+        }
+        $text = preg_replace('/[\s.,;:。，、]+$/u', '', $text);
+        return mb_strtoupper(mb_substr($text, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($text, 1, null, 'UTF-8');
+    }
+
+    /**
+     * Chapters for a video from its subtitles, without AI: about 10 at most, each one starting where the speaker
+     * pauses or ends a sentence. Empty when the subtitles are too short to be useful.
+     * @return array [['time' => seconds, 'title' => string], ...]
+     */
+    public static function getChaptersFromTranscript($vtt, $duration = 0)
+    {
+        $cues = self::parseTranscript($vtt);
+        if (empty($cues)) {
+            return [];
+        }
+        $duration = $duration > 0 ? $duration : end($cues)['end'];
+        $step = max(self::SUGGESTED_MIN_SECONDS, $duration / 10);
+        // The first chapter must start at zero. It has no title when nobody speaks in the first part.
+        $chapters = [['time' => 0, 'title' => $cues[0]['start'] < $step / 2 ? self::getTranscriptTitle($cues, 0) : '']];
+        for ($target = $step; $target < $duration - $step / 2; $target += $step) {
+            $best = null;
+            $bestScore = 0;
+            foreach ($cues as $index => $cue) {
+                if ($index === 0 || abs($cue['start'] - $target) > $step / 3) {
+                    continue;
+                }
+                $previous = $cues[$index - 1];
+                $score = min(3, max(0, $cue['start'] - $previous['end']))
+                    + (preg_match('/[.!?。！？]["\'”’]?$/u', $previous['text']) ? 1.5 : 0)
+                    - abs($cue['start'] - $target) / $step;
+                if ($best === null || $score > $bestScore) {
+                    $best = $index;
+                    $bestScore = $score;
+                }
+            }
+            if ($best !== null) {
+                $chapters[] = ['time' => (int) floor($cues[$best]['start']), 'title' => self::getTranscriptTitle($cues, $best)];
+            }
+        }
+        return count($chapters) >= 3 ? $chapters : [];
+    }
+
+    /** Suggested chapters of a video that has subtitles (uploaded, or transcribed by another plugin). */
+    public static function getSuggestedChapters($videos_id, $duration = 0)
+    {
+        $video = new Video('', '', $videos_id);
+        $filename = $video->getFilename();
+        if (empty($filename)) {
+            return [];
+        }
+        $path = getVideosDir() . $filename . DIRECTORY_SEPARATOR . $filename;
+        // <filename>.vtt is the default subtitle, <filename>.<language>.vtt the other ones
+        foreach (array_merge(["{$path}.vtt"], glob("{$path}.*.vtt") ?: []) as $file) {
+            if (!is_file($file) || strpos(basename($file), "{$filename}.Chapters.") === 0) {
+                continue;
+            }
+            $chapters = self::getChaptersFromTranscript(file_get_contents($file), $duration);
+            if (!empty($chapters)) {
+                return $chapters;
+            }
+        }
+        return [];
     }
 
     private static function parseDescriptionChapters($description)

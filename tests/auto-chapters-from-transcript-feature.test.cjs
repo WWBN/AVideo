@@ -34,6 +34,49 @@ test('unknown, invalid or out-of-range durations cannot produce a draft', () => 
     }
 });
 
+function draft(transcriptChapters, duration) {
+    const begin = source.indexOf('function suggestChapters()');
+    const finish = source.indexOf('function removeChapterDraftRow()', begin);
+    assert.ok(begin > 0 && finish > begin);
+    const rows = [];
+    let status = '';
+    const node = () => ({
+        addClass() { return this; }, attr() { return this; }, text() { return this; }, appendTo() { return this; },
+        data(key, value) { rows.push({time: value}); return this; },
+        val(value) { rows[rows.length - 1].title = value; return this; }
+    });
+    const sandbox = vm.createContext({
+        $(target) {
+            if (target.startsWith('<')) return node();
+            return {
+                prop(key, value) { return value === undefined ? true : this; }, empty() { return this; },
+                text(value) { if (target === '#chapterStatus') status = value; return this; },
+                find() { return this; }, first() { return this; }, trigger() { return this; }
+            };
+        },
+        document: {getElementById: () => null},
+        __: value => value,
+        updateChapterControls() {},
+        allBookmarksArray: {rows: []}, bookmarksArray: [], transcriptChapters
+    });
+    // The page prints the duration of the video here.
+    const code = source.slice(begin, finish).replace(/<\?php echo intval\(\$chapterDuration\); \?>/, String(duration));
+    vm.runInContext(source.slice(start, end) + code + 'suggestChapters();', sandbox);
+    return {rows, status};
+}
+
+test('subtitles give the draft its times and names', () => {
+    const {rows, status} = draft([{time: 0, title: ''}, {time: 37, title: 'Install the server'}], 45);
+    assert.deepEqual(rows, [{time: 0, title: 'Part 1'}, {time: 37, title: 'Install the server'}]);
+    assert.match(status, /^Suggested from the subtitles/);
+});
+
+test('without subtitles the video is divided into equal parts and the page says so', () => {
+    const {rows, status} = draft([], 30);
+    assert.deepEqual(rows, [{time: 0, title: 'Part 1'}, {time: 10, title: 'Part 2'}, {time: 20, title: 'Part 3'}]);
+    assert.match(status, /^No subtitles to use/);
+});
+
 test('accept saves sequentially, stops at an error and retries only pending chapters', async () => {
     const begin = source.indexOf('async function acceptChapters(');
     const finish = source.indexOf('function createList()', begin);
