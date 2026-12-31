@@ -2889,3 +2889,22 @@ body>div.jq-toast-wrap {
     .btn.addChannelToGallery,
     .btn.removeChannelFromGallery { transition: none; }
 }
+
+/* Stop blinking and glowing indicators and smooth scrolling for people who prefer reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    .live-icon::before,
+    .playListIsLive .fas,
+    .glowText,
+    .glowTextBlue,
+    .glowBox,
+    .users_id_online_label .label-success:hover,
+    .socket_connected_icon,
+    .socket_loading_icon,
+    .loading-background::after {
+        animation: none;
+    }
+}
