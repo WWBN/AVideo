@@ -87,6 +87,23 @@ class Hotkeys extends PluginAbstract
         }
         $js = '<script src="' . getURL('node_modules/videojs-hotkeys/videojs.hotkeys.min.js') . '" type="text/javascript"></script>';
         $js .= '<script src="' . getURL('plugin/Hotkeys/listener.js') . '" type="text/javascript"></script>';
+        if (isVideo()) {
+            $labels = [
+                'title' => __('Keyboard shortcuts'),
+                'close' => __('Close'),
+                'items' => [
+                    ['keys' => [__('Space')], 'label' => __('Play') . ' / ' . __('Pause')],
+                    ['keys' => ['←', '→'], 'label' => __('Seek')],
+                    ['keys' => ['↑', '↓'], 'label' => __('Volume')],
+                    ['keys' => ['M'], 'label' => __('Mute')],
+                    ['keys' => ['F'], 'label' => __('Fullscreen')],
+                    ['keys' => ['0–9'], 'label' => __('Seek to a percentage of the video')],
+                ],
+            ];
+            $js .= '<link rel="stylesheet" href="' . getURL('plugin/Hotkeys/shortcutsHelp.css') . '">';
+            $js .= '<script>window.avideoShortcutsLabels = ' . json_encode($labels, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
+            $js .= '<script src="' . getURL('plugin/Hotkeys/shortcutsHelp.js') . '" type="text/javascript"></script>';
+        }
 
         return $js;
     }
