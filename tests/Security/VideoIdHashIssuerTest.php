@@ -141,6 +141,7 @@ foreach ([
     'public static function getVideoIdHashIssuedTo(',
     'public static function getVideoIdFromHash(',
     'private static function getVideoOwnerFingerprint(',
+    'private static function getVideoIdHashIssuerFingerprint(',
     'private static function getUserPasswordFingerprint(',
     'public static function canEdit(',
     'public static function canEncoderEdit(',
@@ -215,6 +216,30 @@ class VideoIdHashIssuerTest extends TestCase
         $hash = (new Video($videos_id))->getVideoIdHash();
         State::$currentUser = 0;
         return $hash;
+    }
+
+    /** The issuer formula, written here independently of the production helper. */
+    private function issuerFingerprint($users_id, $password)
+    {
+        return substr(hash('sha256', "issuer|{$users_id}|" . $password . $GLOBALS['global']['saltV2']), 0, 16);
+    }
+
+    private function change($hash, array $fields)
+    {
+        $payload = json_decode(base64_decode($hash));
+        foreach ($fields as $name => $value) {
+            $payload->$name = $value;
+        }
+        return base64_encode(json_encode($payload));
+    }
+
+    private function assertHashIsRefused($hash, $videos_id, $label)
+    {
+        $this->assertFalse(Video::getVideoIdFromHash($hash), $label);
+        $this->assertSame(0, Video::getVideoIdHashIssuedTo($hash), $label);
+        $this->assertSame(0, $this->replay($hash), $label);
+        State::$currentUser = 0;
+        $this->assertSame('authentication_required', EncoderJobStatus::inspect($videos_id, $hash)['code'], $label);
     }
 
     private function replay($hash)
@@ -324,6 +349,57 @@ class VideoIdHashIssuerTest extends TestCase
         $this->assertFalse(Video::getVideoIdFromHash(base64_encode(json_encode($payload))));
     }
 
+    /** @dataProvider issuerPasswords */
+    public function testIssuerFingerprintOnlyFitsItsOwnAccount($passwordA, $passwordB)
+    {
+        // Account 5 issues hashes for a video of 6; account 7 is the other account.
+        State::$passwords[5] = $passwordA;
+        State::$passwords[7] = $passwordB;
+        $hash = $this->mint(20, 5);
+        $this->assertSame(20, Video::getVideoIdFromHash($hash));
+        $this->assertSame(5, $this->replay($hash), 'the unchanged hash logs in as its issuer');
+
+        $this->assertHashIsRefused($this->change($hash, ['issuedTo' => 7]), 20, 'issuedTo changed, fingerprint kept');
+        $this->assertSame(7, $this->replay($this->mint(20, 7)), 'the other account still uses its own hash');
+    }
+
+    public static function issuerPasswords(): array
+    {
+        return [
+            'different passwords' => ['hash-a', 'hash-b'],
+            'same password hash' => ['shared-hash', 'shared-hash'],
+            'both without a password' => ['', ''],
+        ];
+    }
+
+    public function testOwnerFingerprintIsNotAnIssuerFingerprint()
+    {
+        // Also when the issuer owns the video, i.e. both fingerprints come from the same account.
+        foreach ([1, 5] as $requester) {
+            $hash = $this->mint(10, $requester);
+            $payload = json_decode(base64_decode($hash));
+            $this->assertNotSame($payload->ownerFingerprint, $payload->issuedToFingerprint);
+            $this->assertHashIsRefused(
+                $this->change($hash, ['issuedTo' => 1, 'issuedToFingerprint' => $payload->ownerFingerprint]),
+                10,
+                "requester {$requester}"
+            );
+            $this->assertHashIsRefused(
+                $this->change($hash, ['ownerFingerprint' => $payload->issuedToFingerprint]),
+                10,
+                "owner check, requester {$requester}"
+            );
+            $this->assertSame($requester, $this->replay($hash));
+        }
+    }
+
+    public function testHashWithThePreviousIssuerFormulaIsRefused()
+    {
+        // There is no fallback for hashes minted before the user ID was part of the fingerprint.
+        $previous = substr(hash('sha256', 'videos-admin-hash' . $GLOBALS['global']['saltV2']), 0, 16);
+        $this->assertHashIsRefused($this->change($this->mint(20, 5), ['issuedToFingerprint' => $previous]), 20, 'previous formula');
+    }
+
     public function testHashMintedWithNobodyLoggedInIsRefused()
     {
         $hash = $this->mint(20, 0);
@@ -341,7 +417,7 @@ class VideoIdHashIssuerTest extends TestCase
             $payload = json_decode(base64_decode($hash));
             $payload->issuedTo = $issuedTo;
             // The placeholder is what these values fingerprint to, so only the issuer check can refuse them.
-            $payload->issuedToFingerprint = substr(hash('sha256', 'no-user' . $GLOBALS['global']['saltV2']), 0, 16);
+            $payload->issuedToFingerprint = $this->issuerFingerprint(intval($issuedTo), 'no-user');
             if ($issuedTo === 'missing') {
                 unset($payload->issuedTo, $payload->issuedToFingerprint);
             }
@@ -396,7 +472,7 @@ class VideoIdHashIssuerTest extends TestCase
         State::$passwords[5] = '';
         $hash = $this->mint(20, 5);
         $this->assertSame(
-            substr(hash('sha256', 'no-user' . $GLOBALS['global']['saltV2']), 0, 16),
+            $this->issuerFingerprint(5, 'no-user'),
             json_decode(base64_decode($hash))->issuedToFingerprint
         );
         $this->assertSame(20, Video::getVideoIdFromHash($hash));

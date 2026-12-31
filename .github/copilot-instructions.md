@@ -589,6 +589,7 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
 - Mint `video_id_hash` (`Video::getVideoIdHash()`) only for a logged-in user. Authorization by hash requires
   a positive integer `issuedTo` and the issuer's current password fingerprint (GHSA-8j42-hxxr-8q5x);
   an account with an empty password column keeps the `no-user` placeholder on both the mint and check sides.
+  The issuer fingerprint also hashes the user ID (`getVideoIdHashIssuerFingerprint()`); `ownerFingerprint` does not.
   For an owned video, `useVideoHashOrLogin()` can start a session only as that issuer, who may be a Videos Admin.
   Ownerless videos use `User::loginFromRequest()`. Hashes expire after 24 h and are also bound to
   the owner's password when present. Covered by `tests/Security/VideoIdHashIssuerTest.php` (GHSA-8wjr-gw73-9f2g).

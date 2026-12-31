@@ -5399,7 +5399,7 @@ if (!class_exists('Video')) {
             $issuedTo = intval(User::getId());
             if (!empty($issuedTo)) {
                 $obj->issuedTo = $issuedTo;
-                $obj->issuedToFingerprint = self::getUserPasswordFingerprint($issuedTo);
+                $obj->issuedToFingerprint = self::getVideoIdHashIssuerFingerprint($issuedTo);
             }
             return encryptString(json_encode($obj));
         }
@@ -5439,7 +5439,7 @@ if (!class_exists('Video')) {
                     if (empty($json->ownerFingerprint) || empty($currentFingerprint) || !hash_equals($currentFingerprint, $json->ownerFingerprint)) {
                         return false;
                     }
-                    $issuerFingerprint = self::getUserPasswordFingerprint($json->issuedTo);
+                    $issuerFingerprint = self::getVideoIdHashIssuerFingerprint($json->issuedTo);
                     if (empty($json->issuedToFingerprint) || !is_string($json->issuedToFingerprint)
                         || !hash_equals($issuerFingerprint, $json->issuedToFingerprint)) {
                         return false;
@@ -5468,10 +5468,21 @@ if (!class_exists('Video')) {
         }
 
         /**
+         * Fingerprint of the account a video_id_hash was issued to. It includes the user ID, so it is only
+         * valid next to that issuedTo and never equals an ownerFingerprint or another account's fingerprint,
+         * even when the passwords are the same.
+         */
+        private static function getVideoIdHashIssuerFingerprint($users_id)
+        {
+            $users_id = intval($users_id);
+            return self::getUserPasswordFingerprint($users_id, 'no-user', "issuer|{$users_id}|");
+        }
+
+        /**
          * Same binding for any account: changes when its password changes. An account that does
          * not exist or has no password is fingerprinted with the $missing placeholder.
          */
-        private static function getUserPasswordFingerprint($users_id, $missing = 'no-user')
+        private static function getUserPasswordFingerprint($users_id, $missing = 'no-user', $prefix = '')
         {
             global $global;
             $salt = !empty($global['saltV2']) ? $global['saltV2'] : $global['salt'];
@@ -5489,7 +5500,7 @@ if (!class_exists('Video')) {
             if (empty($password)) {
                 $password = $missing;
             }
-            return substr(hash('sha256', $password . $salt), 0, 16);
+            return substr(hash('sha256', $prefix . $password . $salt), 0, 16);
         }
 
         public static function getCleanFilenameFromFile($filename)
