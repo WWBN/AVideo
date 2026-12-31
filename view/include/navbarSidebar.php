@@ -3,7 +3,7 @@ global $avideoLayout;
 $tnameSide = TimeLogStart(basename(__FILE__));
 $tToleranceSide = 0.2;
 ?>
-<div id="sidebar" class="list-group-item" style="<?php echo $sidebarStyle; ?>">
+<div id="sidebar" class="list-group-item" role="navigation" aria-label="<?php echo htmlspecialchars(__('Menu'), ENT_QUOTES, 'UTF-8'); ?>" style="<?php echo $sidebarStyle; ?>">
     <div id="sideBarContainer">
         <ul class="nav navbar btn-group-vertical" style="width:100%;">
 

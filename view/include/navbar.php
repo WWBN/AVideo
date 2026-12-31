@@ -142,7 +142,97 @@ if (!User::isLogged() && !empty($advancedCustomUser->userMustBeLoggedIn) && !emp
             document.body.classList.toggle('compressedMenu', document.body.classList.contains('youtube') && menuCompressed);
         }());
     </script>
-    <nav class="navbar navbar-default navbar-fixed-top navbar-expand-lg navbar-light bg-light" id="mainNavBar">
+    <style>
+        .avideo-skip-link {
+            position: fixed;
+            top: 8px;
+            left: -10000px;
+            z-index: 100000;
+            max-width: calc(100vw - 16px);
+            min-height: 44px;
+            padding: 12px 16px;
+            box-sizing: border-box;
+            overflow-wrap: anywhere;
+            transition: none;
+        }
+        .avideo-skip-link:focus {
+            left: 8px;
+            background: CanvasText;
+            color: Canvas;
+            outline: 3px solid CanvasText;
+            outline-offset: 2px;
+            box-shadow: 0 0 0 3px Canvas;
+            font-weight: bold;
+        }
+        .avideo-skip-target:focus {
+            outline: none;
+            scroll-margin-top: var(--navbar-height, 0px);
+        }
+    </style>
+    <a class="avideo-skip-link" href="#main-content" hidden><?php echo htmlspecialchars(__('Skip to main content'), ENT_QUOTES, 'UTF-8'); ?></a>
+    <script class="doNotSepareteTag">
+        document.addEventListener('DOMContentLoaded', function () {
+            var link = document.querySelector('.avideo-skip-link');
+            var navbar = document.getElementById('mainNavBar');
+            if (!link || !navbar) return;
+
+            function isContent(element) {
+                return (navbar.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+                    !element.closest('nav, #sidebar, footer, #mainFooter, .modal, [hidden], [inert], [aria-hidden="true"]') &&
+                    element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible';
+            }
+
+            var target = document.querySelector('main') || document.querySelector('[role="main"]');
+            if (!target) {
+                var containers = document.querySelectorAll('.container, .container-fluid, #mainContainer, .galleryDiscovery, .channel-layout');
+                target = Array.from(containers).find(isContent);
+                if (!target) return;
+                target.setAttribute('role', 'main');
+            } else if (!isContent(target)) {
+                return;
+            }
+
+            if (!target.id) {
+                var id = 'main-content';
+                var suffix = 1;
+                while (document.getElementById(id)) {
+                    id = 'main-content-' + suffix++;
+                }
+                target.id = id;
+            }
+            target.setAttribute('tabindex', '-1');
+            target.classList.add('avideo-skip-target');
+            link.setAttribute('href', '#' + encodeURIComponent(target.id));
+            document.body.prepend(link);
+            link.hidden = false;
+            var skipped = false;
+            link.addEventListener('click', function (event) {
+                event.preventDefault();
+                target.focus({preventScroll: false});
+                skipped = document.activeElement === target;
+                target.scrollIntoView({block: 'start', behavior: 'instant'});
+            });
+
+            // Only bypass the home gallery controls immediately after using the skip link.
+            if (document.querySelector('.galleryToolbar[data-home="1"]')) {
+                target.addEventListener('blur', function () {
+                    skipped = false;
+                });
+                target.addEventListener('keydown', function (event) {
+                    if (!skipped || event.target !== target || event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+                    var videos = target.querySelectorAll('a[href*="/video/"], a[href*="?v="]');
+                    var firstVideo = Array.from(videos).find(function (video) {
+                        return video.tabIndex >= 0 && isContent(video);
+                    });
+                    if (firstVideo) {
+                        firstVideo.focus();
+                        if (document.activeElement === firstVideo) event.preventDefault();
+                    }
+                });
+            }
+        });
+    </script>
+    <nav class="navbar navbar-default navbar-fixed-top navbar-expand-lg navbar-light bg-light" id="mainNavBar" aria-label="<?php echo htmlspecialchars(__('Main menu'), ENT_QUOTES, 'UTF-8'); ?>">
         <ul class="items-container">
             <?php
             TimeLogEnd($tname, __LINE__, $tTolerance);
