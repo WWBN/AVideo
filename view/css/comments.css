@@ -44,6 +44,14 @@
 .commentsList .commentsButtonsGroup { display: flex; flex-wrap: wrap; gap: 6px; float: none; margin: 8px 0; }
 .commentsList .commentsButtonsGroup > .btn { float: none; margin: 0; border-radius: 16px; padding: 6px 10px; min-height: 32px; white-space: normal; }
 .commentsList .btn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.commentsList .commentCard.myVote1 > .media-body > .commentsButtonsGroup > .commentLikeBtn { color: color-mix(in srgb, currentColor 40%, #1685ff); background-color: color-mix(in srgb, currentColor 15%, transparent); }
+.commentsList .commentCard.myVote-1 > .media-body > .commentsButtonsGroup > .commentDislikeBtn { color: color-mix(in srgb, currentColor 40%, #f04444); background-color: color-mix(in srgb, currentColor 15%, transparent); }
+.commentsList .commentCard.myVote1 > .media-body > .commentsButtonsGroup > .commentLikeBtn,
+.commentsList .commentCard.myVote-1 > .media-body > .commentsButtonsGroup > .commentDislikeBtn { box-shadow: inset 0 0 0 2px currentColor; }
+@media (forced-colors: active) {
+    .commentsList .commentCard.myVote1 > .media-body > .commentsButtonsGroup > .commentLikeBtn,
+    .commentsList .commentCard.myVote-1 > .media-body > .commentsButtonsGroup > .commentDislikeBtn { border-style: dashed; }
+}
 .commentsList .repliesArea:not(:empty) { margin-top: 18px; padding-top: 18px; border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
 .commentsList .repliesArea:empty { margin: 0; padding: 0; border: 0; }
 .commentsList .repliesArea .commentCard { padding: 0; margin: 0; border: 0; border-radius: 0; }
