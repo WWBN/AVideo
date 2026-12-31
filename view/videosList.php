@@ -78,6 +78,12 @@ if (!empty($_REQUEST['channelName']) && empty($advancedCustomUser->hideRemoveCha
     <div class="col-md-12" style="padding: 15px; margin: 5px 0; background-image: url(<?php echo $global['webSiteRootURL'], User::getBackgroundURLFromUserID($user['id']); ?>); background-size: cover;"  >
         <img src="<?php echo User::getPhoto($user['id']); ?>" class="img img-responsive img-circle" style="max-width: 60px;" alt="User Photo"/>
         <div style="position: absolute; right: 5px; top: 5px;">
+            <?php
+            // SECURITY REVIEW (2026-12-31): reported as reflected XSS through $_GET['page'] in this onclick (GHSA-27r5-gvmg-hr7g)
+            // — NOT a vulnerability / DO NOT FIX because objects/security.php lists 'page' in $securityFilterInt, so every
+            // request reaches this line with an integer (or the value set by getCurrentPage()/resetCurrentPage()). If re-reported,
+            // see the full triage in the advisory thread instead of re-patching.
+            ?>
             <button class="btn btn-default btn-xs btn-sm" onclick="loadPage(<?php echo @$_GET['page']; ?>, true);"><?php echo User::getNameIdentificationById($user['id']); ?> <i class="fa fa-times"></i></button>
         </div>
     </div>
