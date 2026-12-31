@@ -33,7 +33,34 @@ if (useIframe() && !isIframe() && empty($_REQUEST['inMainIframe'])) {
  */
 //var_dump(__LINE__, __FILE__);exit;
 
+// getVideos_id() resolves clean titles through getVideo(), including its category and media type filters.
+if (in_array($_GET['type'] ?? '', ['audio', 'video', 'pdf'], true)) {
+    $_SESSION['type'] = $_GET['type'];
+} else {
+    unset($_SESSION['type']);
+}
+$catName = $_REQUEST['catName'] ?? '';
+$isPlaylistRequest = !empty($_GET['playlist_id']) || !empty($_GET['playlists_id']) || !empty($_GET['playlist_name']);
+$ignoreWatchCategory = !empty($catName) && empty($_GET['clean_title']) && ($advancedCustom->forceCategory ?? null) === false
+    && !$isPlaylistRequest;
+if ($ignoreWatchCategory) {
+    $_REQUEST['catName'] = '';
+}
+
+// Any way of asking for one video (see .htaccess), also when its id/hash/title resolves to nothing.
+$requestedVideoId = $_REQUEST['videos_id'] ?? '';
+if ($requestedVideoId === 0) {
+    // security.php converts both an empty field and an invalid id to 0. Only check for a blank here.
+    $requestedVideoId = filter_input(INPUT_POST, 'videos_id') ?? filter_input(INPUT_GET, 'videos_id') ?? 0;
+}
+$isVideoRequested = ($_REQUEST['v'] ?? '') !== '' || $requestedVideoId !== '' || ($_REQUEST['videoName'] ?? '') !== '';
 $videos_id = getVideos_id(!empty($_REQUEST['playlist_id']));
+$isTagPlaylist = !empty($_REQUEST['tags_id']) && isset($_REQUEST['playlist_index']);
+if ($videos_id && !$isVideoRequested && !$isPlaylistRequest && !$isTagPlaylist) {
+    // On the home page getVideos_id() can mistake /?tv=8 for video 8. Discard that lookup before any playback checks.
+    $videos_id = 0;
+    setVideos_id($videos_id);
+}
 // A denied requested video must not turn into a different playable fallback video.
 if ($videos_id && !PlaybackAccess::isAllowed($videos_id)) {
     // Shows the plans that grant a required group (or the plain 403) and stops here.
@@ -42,10 +69,12 @@ if ($videos_id && !PlaybackAccess::isAllowed($videos_id)) {
 // Only the free-with-ads catalog filter (only_for_paid = 0) hides a paid-only title here; without
 // that mode the SQL filter is the ordinary user-group check and must stay in place, except for a
 // renter of the restricted title (PayPerView allowRentalOfGroupRestrictedVideos), who has no group.
+$ignoreGroupForRestrictedTitle = false;
 if ($videos_id && PlaybackAccess::isRestricted($videos_id)
     && (Video::allowFreePlayWithAdsIsEnabled() || PlaybackAccess::isAllowedByTitlePurchase($videos_id))) {
     // Resolve the requested title; the existing payment/password checks still run below.
     $video = Video::getVideo($videos_id, Video::SORT_TYPE_VIEWABLE, true, false, false, true);
+    $ignoreGroupForRestrictedTitle = true;
 }
 TimeLogEnd($timeLogNameMY, __LINE__, $TimeLogLimitMY);
 $playlist_index = 0;
@@ -60,20 +89,6 @@ $playlist_index = 0;
     $imgw = 1280;
     $imgh = 720;
 
-    if (!empty($_GET['type'])) {
-        if ($_GET['type'] == 'audio') {
-            $_SESSION['type'] = 'audio';
-        } elseif ($_GET['type'] == 'video') {
-            $_SESSION['type'] = 'video';
-        } elseif ($_GET['type'] == 'pdf') {
-            $_SESSION['type'] = 'pdf';
-        } else {
-            $_SESSION['type'] = '';
-            unset($_SESSION['type']);
-        }
-    } else {
-        unset($_SESSION['type']);
-    }
     _session_write_close();
     TimeLogEnd($timeLogNameMY, __LINE__, $TimeLogLimitMY);
     if (empty($_GET['playlist_id']) && !empty($_GET['playlist_name'])) {
@@ -133,13 +148,11 @@ $playlist_index = 0;
         }
     } else {
         $catLink = '';
-        if (!empty($_REQUEST['catName'])) {
-            $catLink = "cat/{$_REQUEST['catName']}/";
+        if (!empty($catName)) {
+            $catLink = "cat/{$catName}/";
         }
 
         TimeLogEnd($timeLogNameMY, __LINE__, $TimeLogLimitMY);
-        // add this because if you change the video category the video was not loading anymore
-        $catName = @$_REQUEST['catName'];
         $attemptLog = []; // Initialize the log tracker
         $lastGetVideoSQL = empty($lastGetVideoSQL) ? '' : $lastGetVideoSQL;
         $videoLookupStart = microtime(true);
@@ -154,10 +167,6 @@ $playlist_index = 0;
             ];
         };
 
-        if (empty($_GET['clean_title']) && (isset($advancedCustom->forceCategory) && $advancedCustom->forceCategory === false)) {
-            $_REQUEST['catName'] = '';
-        }
-
         if (empty($video) && !empty($videos_id)) {
             $stepStart = microtime(true);
             $video = Video::getVideo($videos_id, Video::SORT_TYPE_VIEWABLE, false, false, false, true);
@@ -171,32 +180,77 @@ $playlist_index = 0;
             //var_dump('Line: '.__LINE__, $_REQUEST['v'], $video);exit;
         }
 
-        // Add log details as you attempt to load the video
-        if (empty($video)) {
+        // Who can edit the requested video also opens it while its status hides it from the others (#10776).
+        // Keep the same title's rental exception above. In free-with-ads mode the catalog SQL only filters
+        // paid-only titles. Otherwise the editor still needs the visibility group.
+        if (empty($video) && $isVideoRequested && !empty($videos_id) && Video::canEdit($videos_id) && Video::canViewStatus($videos_id)) {
             $stepStart = microtime(true);
-            $video = Video::getVideo("", Video::SORT_TYPE_VIEWABLE, false, false, true, true);
+            $video = Video::getVideo($videos_id, '', $ignoreGroupForRestrictedTitle || Video::allowFreePlayWithAdsIsEnabled(), false, false, true);
+            $logVideoLookupStep("Video::getVideo any status for an editor videos_id={$videos_id}", $stepStart, $video);
+            $recoverBrokenVideo = !empty($video) && $video['status'] === Video::STATUS_BROKEN_MISSING_FILES;
+        }
+
+        // Without a requested video (site home) pick one, never an unlisted one. A requested video that cannot
+        // be shown must end in the error/login path below instead of playing a different video.
+        $unlistedStatuses = [Video::STATUS_UNLISTED, Video::STATUS_UNLISTED_BUT_SEARCHABLE];
+        // Add log details as you attempt to load the video
+        if (empty($video) && !$isVideoRequested) {
+            $stepStart = microtime(true);
+            $video = Video::getVideo("", Video::SORT_TYPE_VIEWABLE, false, false, true, false);
             $logVideoLookupStep("Video::getVideo suggested fallback", $stepStart, $video);
             if (!empty($video)) {
                 $attemptLog[] = "Video loaded successfully line=" . __LINE__;
             } else {
-                $attemptLog[] = "No video found using Video::getVideo Suggested only and show unlisted $lastGetVideoSQL ";
+                $attemptLog[] = "No video found using Video::getVideo Suggested only $lastGetVideoSQL ";
             }
         }
 
-        if (empty($video)) {
+        if (empty($video) && !$isVideoRequested) {
             $stepStart = microtime(true);
-            $video = Video::getVideo("", Video::SORT_TYPE_VIEWABLE, false, false, false, true);
+            $video = Video::getVideo("", Video::SORT_TYPE_VIEWABLE);
+            if (!empty($video) && in_array($video['status'], $unlistedStatuses, true)) {
+                // With a search text the viewable statuses include "unlisted but searchable": try only the listed ones.
+                foreach (array_diff(Video::getViewableStatus(), $unlistedStatuses) as $listedStatus) {
+                    $video = Video::getVideo("", $listedStatus);
+                    if (!empty($video)) {
+                        break;
+                    }
+                }
+            }
             $logVideoLookupStep("Video::getVideo any video fallback", $stepStart, $video);
             if (!empty($video)) {
                 $attemptLog[] = "Video loaded successfully line=" . __LINE__;
             } else {
-                $attemptLog[] = "Fallback attempt using Video::getVideo search all videos and show unlisted  $lastGetVideoSQL";
+                $attemptLog[] = "Fallback attempt using Video::getVideo search all videos  $lastGetVideoSQL";
             }
         }
 
         if (empty($video)) {
             $stepStart = microtime(true);
-            $video = AVideoPlugin::getVideo();
+            // PayPerView resolves here a title its buyer cannot get through the group SQL. Its Video::getVideo("")
+            // finds the requested video by $_GET['v'], which /video/{id} (videos_id) does not have.
+            $addRequestedV = $isVideoRequested && !empty($videos_id) && empty($_GET['v']);
+            if ($addRequestedV) {
+                $hadV = array_key_exists('v', $_GET);
+                $previousV = $_GET['v'] ?? null;
+                $_GET['v'] = $videos_id;
+            }
+            try {
+                $video = AVideoPlugin::getVideo();
+            } finally {
+                if ($addRequestedV && $hadV) {
+                    $_GET['v'] = $previousV;
+                } elseif ($addRequestedV) {
+                    unset($_GET['v']);
+                }
+            }
+            if (!$isVideoRequested && !empty($video['id'])) {
+                // A plugin may have cached its pick before the video was unlisted.
+                $currentStatus = Video::getVideoLight($video['id'], true)['status'] ?? '';
+                if (in_array($video['status'] ?? '', $unlistedStatuses, true) || in_array($currentStatus, $unlistedStatuses, true)) {
+                    $video = false;
+                }
+            }
             $logVideoLookupStep("AVideoPlugin::getVideo fallback", $stepStart, $video);
             if (!empty($video)) {
                 $attemptLog[] = "Video loaded successfully line=" . __LINE__;
@@ -228,6 +282,9 @@ $playlist_index = 0;
 
         TimeLogEnd($timeLogNameMY, __LINE__, $TimeLogLimitMY);
         if (!empty($_GET['v']) && (empty($video) || $video['id'] != $_GET['v'])) {
+            $video = false;
+        }
+        if ($isVideoRequested && (empty($video) || $video['id'] != $videos_id)) {
             $video = false;
         }
         if (!empty($video['id'])) {
@@ -366,14 +423,24 @@ $playlist_index = 0;
         $_GET['videoName'] = $video['clean_title'];
     }
     if (!empty($video)) {
-        $v = Video::getVideo($video['id'], "", true, false, false, true);
+        // Related videos use the original category. Confirm the title with the same filter as its lookup.
+        if ($ignoreWatchCategory) {
+            $_REQUEST['catName'] = '';
+        }
+        try {
+            $v = Video::getVideo($video['id'], "", true, false, false, true);
+        } finally {
+            if ($ignoreWatchCategory) {
+                $_REQUEST['catName'] = $catName;
+            }
+        }
     } else if (!empty($_GET['videoName'])) {
         $v = Video::getVideoFromCleanTitle($_GET['videoName']);
     }
     // Final check before forbiddenPage
     if (empty($v) && empty($videosPlayList[$playlist_index]['id'])) {
-        if ($_GET['playlist_id'] == 'favorite' || $_GET['playlist_id'] == 'watch-later') {
-            $attemptLog[] = "Playlist ID '{$playlist_id}' is either 'favorite' or 'watch-later' but no videos were found.";
+        if (in_array($_GET['playlist_id'] ?? '', ['favorite', 'watch-later'], true)) {
+            $attemptLog[] = "Playlist ID '{$_GET['playlist_id']}' is either 'favorite' or 'watch-later' but no videos were found.";
         } else if (!empty($video['id'])) {
             $response = Video::whyUserCannotWatchVideo(User::getId(), @$video['id']);
             $html = "<ul><li>" . implode('</li><li>', $response->why) . "</li></ul>";
@@ -413,11 +480,7 @@ if (empty($video)) {
     if (!empty($_GET['v'])) {
         $vid = new Video('', '', $_GET['v']);
         if ($vid->getStatus() === Video::STATUS_BROKEN_MISSING_FILES) {
-            if (!Video::isMediaFileMissing($vid->getFilename())) {
-                $vid->setStatus(Video::STATUS_ACTIVE);
-                $vid->save();
-                _error_log('Missing files recovered ' . $_GET['v']);
-            } else {
+            if (Video::isMediaFileMissing($vid->getFilename())) {
                 if (!User::isLogged()) {
                     gotToLoginAndComeBackHere();
                 } else {
@@ -468,6 +531,11 @@ if (empty($video)) {
 if (!User::canWatchVideoWithAds($video['id'])) {
     forbiddenPage('This video is private');
     exit;
+}
+
+// Refresh the editor's cached sources after playback checks. A broken status does not tell us the original visibility.
+if (!empty($recoverBrokenVideo)) {
+    Video::isMediaFileMissing($video['filename']);
 }
 
 // load the funcitons for chapters

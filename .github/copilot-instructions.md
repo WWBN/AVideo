@@ -429,7 +429,8 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
 - **Mandatory playback rules with rentals and ads** (`objects/PlaybackAccess.php`, FlixHouse After Dark): a rental
   passes a rule only with PayPerView `allowRentalOfGroupRestrictedVideos` (`PayPerView::purchaseSatisfiesPlaybackGroupRule()`);
   checkouts accept a refused title only through `PayPerView::canRentGroupRestrictedVideo($videos_id, $plan)`. When the
-  visibility-group SQL hides the requested title, `view/modeYoutube.php` falls back to a *different* video, so a restricted
+  visibility-group SQL hides the requested title, `view/modeYoutube.php` ends in the error/login path (a requested video is never
+  replaced by another one; only the home without a requested video picks one, never unlisted), so a restricted
   title reached without a group (free-with-ads mode, or a title rental) is resolved first with `getVideo(..., ignoreGroup)`.
   `AVideoPlugin::isPaidUser()` is what removes web IMA/ADs/FlixHouse SSAI ads site-wide; Subscription
   `plansThatRemoveAdsOnlyFromTheirVideos` keeps category-only plans out of it (no ads only where the plan's groups match the
