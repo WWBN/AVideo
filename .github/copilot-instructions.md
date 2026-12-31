@@ -297,7 +297,11 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   never evaluated (GHSA-vw5g-hfpm-2m4g). The same rule covers
   `NEW_CONNECTION`/`NEW_DISCONNECTION`/`ON_VIDEO_MSG`/`ON_LIVE_MSG` in `processSocketJson()`: honored only without a
   `webSocketToken`, otherwise any client could fire the presence hooks (LoginControl single-device logoff) for other
-  users (GHSA-79j5-8373-p8pp). Presence data (`selfURI` from the token, which anonymous callers choose via
+  users (GHSA-79j5-8373-p8pp). Node presence messages carry `users_id` at the top level (older servers: `msg.users_id`)
+  and no device id; do not add one. LoginControl `singleDeviceLogin` only uses them as the moment to ask
+  `plugin/LoginControl/checkDevice.json.php` about the browser's own session. Encoder and server-side logins also write
+  `logincontrol_history` rows, so `getLastLogin()` skips them (`tests/Security/LoginControlSingleDeviceCheckTest.php`,
+  `node --test plugin/LoginControl/tests/singleDevice.test.js`). Presence data (`selfURI` from the token, which anonymous callers choose via
   `webSocketSelfURI`; `page_title`, raw on the Node path) reaches the admin panel unfiltered, so
   `updateSocketUserCard()` escapes it and keeps only http(s)/relative links (GHSA-87w3-h5xx-x49x).
   `users_id_online` (with `selfURI`/`page_title`) goes to every client, anonymous included (only `users_uri` is

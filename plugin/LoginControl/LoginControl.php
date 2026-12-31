@@ -152,7 +152,7 @@ Best regards,
     }
 
     public static function createLog($users_id) {
-        global $loginControlCreateLog;
+        global $global, $loginControlCreateLog;
         if (empty($users_id)) {
             return false;
         }
@@ -162,7 +162,22 @@ Best regards,
             $ulh->setIp(getRealIpAddr());
             $ulh->setStatus(self::is2FAConfirmed($users_id) ? logincontrol_history_status::$CONFIRMED : logincontrol_history_status::$WAITING_CONFIRMATION);
             $ulh->setUniqidV4(getDeviceID());
-            $ulh->setUser_agent(@$_SERVER['HTTP_USER_AGENT']);
+            $agent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+            // Direct, social, WordPress and mobile sign-ins can use other fields than user/pass.
+            // Keep headerless clients in device selection without counting recording and CLI logins.
+            if ($agent === '') {
+                $script = str_replace('\\', '/', realpath($_SERVER['SCRIPT_FILENAME'] ?? '') ?: '');
+                if (!empty($global['switchUserFromRequestCredentials'])
+                    || (!empty($_REQUEST['user']) && !empty($_REQUEST['pass']))
+                    || !empty($_COOKIE['credentials'])
+                    || str_ends_with($script, '/objects/login.json.php')
+                    || str_ends_with($script, '/plugin/LoginSocialPlatforms/callback.php')
+                    || str_ends_with($script, '/plugin/LoginWordPress/view/login.json.php')
+                    || preg_match('~/plugin/(MobileManager|MobileYPT)/~', $script)) {
+                    $agent = logincontrol_history::API_WITHOUT_USER_AGENT;
+                }
+            }
+            $ulh->setUser_agent($agent);
             $ulh->setUsers_id($users_id);
             $ulh->setConfirmation_code(self::getConfirmationCode($users_id, getDeviceID()));
             $loginControlCreateLog = $ulh->save();
@@ -317,14 +332,16 @@ Best regards,
             return false;
         }
         $obj = $this->getDataObject();
-        if ($obj->singleDeviceLogin && !AVideoPlugin::isEnabledByName('YPTSocket')) {
+        // A page opened before YPTSocket was disabled can still ask for a read-only decision.
+        if ($obj->singleDeviceLogin && !AVideoPlugin::isEnabledByName('YPTSocket')
+            && realpath($_SERVER['SCRIPT_FILENAME']) !== __DIR__ . DIRECTORY_SEPARATOR . 'checkDevice.json.php') {
             $ignoreScriptList = ['/plugin/Live/stats.json.php'];
             if (in_array($_SERVER['SCRIPT_NAME'], $ignoreScriptList)) {
                 return false;
             }
 
             // check if the user is logged somewhere else and log him off
-            if (!User::isAdmin() && !self::isLoggedFromSameDevice()) {
+            if (self::isSingleDeviceLoginEnforced() && !self::isLoggedFromSameDevice()) {
                 $users_id = User::getId();
                 // build the explanation BEFORE logoff(), it needs the still-authenticated user id
                 $msg = self::getSingleDeviceLogoutMessage($users_id);
@@ -392,6 +409,47 @@ Best regards,
         return logincontrol_history::getLastConfirmedLogin($users_id);
     }
 
+    public static function isSingleDeviceLoginEnforced() {
+        global $global;
+        $obj = AVideoPlugin::getObjectDataIfEnabled("LoginControl");
+        if (empty($obj->singleDeviceLogin) || !User::isLogged() || User::isAdmin() || User::isSwapBackActive() || isAVideoEncoder()) {
+            return false;
+        }
+        if (!isAVideoMobileApp()) {
+            return true;
+        }
+        // The app sends credentials on its own requests. A WebView can then use just the session cookie.
+        // For those requests check the recorded sign-in for this account and device, not just today's user agent.
+        if (!empty($global['loggedInFromRequestCredentials'])) {
+            return false;
+        }
+        return !self::isLastSignInHereFromTheApp(User::getId());
+    }
+
+    private static function isLastSignInHereFromTheApp($users_id) {
+        $login = self::isUser2FAEnabled($users_id)
+            ? logincontrol_history::is2FAConfirmed($users_id, getDeviceID())
+            : logincontrol_history::getLastLoginAttempt($users_id, getDeviceID(), true);
+        return !empty($login['user_agent']) && isAVideoMobileApp($login['user_agent']);
+    }
+
+    /**
+     * For a request without a session: true when the remember-me cookie belongs to an account that already signed in on
+     * a newer device. Restoring that login would make this browser the newest device and sign the other one out.
+     */
+    public static function isRememberedLoginReplaced() {
+        $obj = AVideoPlugin::getObjectDataIfEnabled("LoginControl");
+        if (empty($obj->singleDeviceLogin) || isAVideoEncoder()) {
+            return false;
+        }
+        $cookie = User::getUserCookieCredentials();
+        $users_id = empty($cookie->users_id) ? 0 : intval($cookie->users_id);
+        if (empty($users_id) || User::isAdmin($users_id) || (isAVideoMobileApp() && self::isLastSignInHereFromTheApp($users_id))) {
+            return false;
+        }
+        return !self::isSameDeviceAsLastLogin($users_id, getDeviceID());
+    }
+
     public static function isLoggedFromSameDevice() {
         if (!User::isLogged()) {
             return true;
@@ -411,7 +469,7 @@ Best regards,
             _error_log("LoginControl::isSameDeviceAsLastLogin that is the user first login at all {$users_id} ");
             return true;
         }
-        _error_log("LoginControl::isSameDeviceAsLastLogin that is NOT the same device {$users_id} {$row['uniqidV4']} === $uniqidV4 " . json_encode($row));
+        _error_log("LoginControl::isSameDeviceAsLastLogin different device for user {$users_id}");
 
         return false;
     }
@@ -481,19 +539,17 @@ Best regards,
     }
 
     public function onUserSocketConnect() {
+        global $global;
         $obj = $this->getDataObject();
-        if (!User::isAdmin() && $obj->singleDeviceLogin && !preg_match('/Chat2/', $_SERVER["SCRIPT_FILENAME"])) {
-            echo ' if(response.msg.users_id && response.msg.users_id == "' . User::getId() . '" && response.msg.yptDeviceId  && response.msg.yptDeviceId !== "' . getDeviceID(false) . '"){
-                $.ajax({
-                    url: webSiteRootURL + "logoff",
-                    success: function (response) {
-                        $("video, iframe, audio").remove();
-                        modal.showPleaseWait();
-                        avideoAlertError("Disconnecting...");
-                        setTimeout(function () {location.reload();}, 3000);
-                    }
-                });
-            }';
+        if (preg_match('/Chat2/', $_SERVER["SCRIPT_FILENAME"]) || !$obj->singleDeviceLogin || !User::isLogged() || User::isAdmin()) {
+            return;
+        }
+        // The Cache plugin reuses a home page in all sessions of this user, so a page made for an exempt session ("Use
+        // this user", the app) must also carry the check. checkDevice.json.php answers that those sessions are allowed.
+        // It cannot see credentials sent only with this page, so an app page opened with them does not ask.
+        if (!isAVideoMobileApp() || empty($global['loggedInFromRequestCredentials'])) {
+            echo 'var loginControlUsersId = ' . intval(User::getId()) . ';' . PHP_EOL;
+            echo file_get_contents($global['systemRootPath'] . 'plugin/LoginControl/onUserSocketConnect.js');
         }
     }
 

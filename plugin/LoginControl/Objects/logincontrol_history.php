@@ -4,6 +4,11 @@ require_once dirname(__FILE__) . '/../../../videos/configuration.php';
 
 class logincontrol_history extends ObjectYPT
 {
+    // Encoder callbacks and server-side logins (live recording: nginx sends no user agent, the CLI has none) also add
+    // rows, each with a new device id. They are not a device of the user, so singleDeviceLogin must not compare with them.
+    const ONLY_USER_DEVICES_SQL = "AND user_agent <> '' AND user_agent NOT REGEXP 'AVideo(Encoder|Streamer|Storage|Restreamer)'";
+    const API_WITHOUT_USER_AGENT = 'API client (no User-Agent)';
+
     protected $id;
     protected $users_id;
     protected $uniqidV4;
@@ -65,7 +70,16 @@ class logincontrol_history extends ObjectYPT
     public function setUser_agent($user_agent)
     {
         // stored raw UA reaches the admin Login History DataTable unescaped, so sanitize on write
-        $this->user_agent = xss_esc($user_agent);
+        // column size: strict mode refuses the whole row, and singleDeviceLogin would sign this new login out
+        $maxLength = 255;
+        $agent = xss_esc($user_agent);
+        $this->user_agent = mb_substr($agent, 0, $maxLength, 'UTF-8');
+        // WebViews can append the app marker after a long browser string. Cookie-only checks need that marker.
+        if ($agent !== $this->user_agent && isAVideoMobileApp($agent) && !isAVideoMobileApp($this->user_agent)) {
+            global $AVideoMobileAPP_UA;
+            $suffix = ' ' . $AVideoMobileAPP_UA;
+            $this->user_agent = mb_substr($agent, 0, $maxLength - mb_strlen($suffix, 'UTF-8'), 'UTF-8') . $suffix;
+        }
     }
 
     public function setConfirmation_code($confirmation_code)
@@ -139,15 +153,18 @@ class logincontrol_history extends ObjectYPT
 
     public static function getDeviceName($user_agent)
     {
-        $device = getUserAgentInfo();
-        return $device;
+        if ($user_agent === self::API_WITHOUT_USER_AGENT) {
+            return self::API_WITHOUT_USER_AGENT;
+        }
+        // Stored rows can hold a raw (old) or already escaped user agent; the history table prints this as HTML
+        return empty($user_agent) ? '' : xss_esc_once(getUserAgentInfo($user_agent));
     }
 
     public static function getLastLogin($users_id)
     {
         global $global;
         $users_id = intval($users_id);
-        $sql = "SELECT * FROM " . static::getTableName() . " WHERE  users_id = ? ORDER BY modified DESC LIMIT 1";
+        $sql = "SELECT * FROM " . static::getTableName() . " WHERE  users_id = ? " . self::ONLY_USER_DEVICES_SQL . " ORDER BY modified DESC, id DESC LIMIT 1";
         // I had to add this because the about from customize plugin was not loading on the about page http://127.0.0.1/AVideo/about
         $res = sqlDAL::readSql($sql, "i", [$users_id]);
         $data = sqlDAL::fetchAssoc($res);
@@ -218,7 +235,7 @@ class logincontrol_history extends ObjectYPT
     {
         global $global;
         $users_id = intval($users_id);
-        $sql = "SELECT * FROM " . static::getTableName() . " WHERE  users_id = ? AND status = '".logincontrol_history_status::$CONFIRMED."' ORDER BY modified DESC LIMIT 1";
+        $sql = "SELECT * FROM " . static::getTableName() . " WHERE  users_id = ? AND status = '".logincontrol_history_status::$CONFIRMED."' " . self::ONLY_USER_DEVICES_SQL . " ORDER BY modified DESC, id DESC LIMIT 1";
         // I had to add this because the about from customize plugin was not loading on the about page http://127.0.0.1/AVideo/about
         $res = sqlDAL::readSql($sql, "i", [$users_id]);
         $data = sqlDAL::fetchAssoc($res);
@@ -241,7 +258,7 @@ class logincontrol_history extends ObjectYPT
     {
         global $global;
         $users_id = intval($users_id);
-        $sql = "SELECT * FROM " . static::getTableName() . " WHERE  users_id = ? AND uniqidV4 = ? AND status = '".logincontrol_history_status::$CONFIRMED."' ORDER BY modified DESC LIMIT 1";
+        $sql = "SELECT * FROM " . static::getTableName() . " WHERE  users_id = ? AND uniqidV4 = ? AND status = '".logincontrol_history_status::$CONFIRMED."' ORDER BY modified DESC, id DESC LIMIT 1";
         // I had to add this because the about from customize plugin was not loading on the about page http://127.0.0.1/AVideo/about
         $res = sqlDAL::readSql($sql, "is", [$users_id, $uniqidV4]);
         $data = sqlDAL::fetchAssoc($res);
@@ -258,7 +275,7 @@ class logincontrol_history extends ObjectYPT
     {
         global $global;
         $users_id = intval($users_id);
-        $sql = "SELECT * FROM " . static::getTableName() . " WHERE  users_id = ? AND uniqidV4 = ? ORDER BY modified DESC LIMIT 1";
+        $sql = "SELECT * FROM " . static::getTableName() . " WHERE  users_id = ? AND uniqidV4 = ? ORDER BY modified DESC, id DESC LIMIT 1";
         // I had to add this because the about from customize plugin was not loading on the about page http://127.0.0.1/AVideo/about
         // refreshCache: sqlDAL::readSql caches per request by SQL+values; a caller that just
         // inserted a matching row (e.g. LoginControl::createLog) must bypass the stale cache.
