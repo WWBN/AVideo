@@ -64,6 +64,9 @@
 .commentComposer textarea.form-control { min-height: 100px; resize: vertical; border-radius: 12px; }
 .commentComposerActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .commentComposerActions .btn { border-radius: 20px; padding: 9px 16px; }
+.commentsHeading { margin: 16px 0 0; font-size: 18px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; }
+#commentsCount { min-width: 2em; white-space: nowrap; }
+.videoDetailsSectionTitle:has(~ #commentsHeading) { display: none; }
 #commentSortToggle { display: inline-flex; flex-wrap: wrap; max-width: 100%; margin-top: 16px; }
 #commentSortToggle > .btn { min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 #commentSortToggle > .btn.active { font-weight: 600; box-shadow: inset 0 -3px currentColor; }

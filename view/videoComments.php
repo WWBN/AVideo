@@ -49,6 +49,11 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
         }
     ?>
 
+        <h3 id="commentsHeading" class="commentsHeading">
+            <i class="far fa-comments" aria-hidden="true"></i>
+            <span><?php echo htmlspecialchars(__('Comments'), ENT_QUOTES, 'UTF-8'); ?></span>
+            <span id="commentsCount" class="badge" aria-hidden="false" style="display:none"></span>
+        </h3>
         <div id="commentSortToggle" class="btn-group" role="group" aria-label="<?php echo htmlspecialchars(__('Sort by'), ENT_QUOTES, 'UTF-8'); ?>">
             <button type="button" class="btn btn-default" data-sort="likes" aria-pressed="false" aria-controls="commentsArea"><?php echo htmlspecialchars(__('Most popular'), ENT_QUOTES, 'UTF-8'); ?></button>
             <button type="button" class="btn btn-default active" data-sort="created" aria-pressed="true" aria-controls="commentsArea"><?php echo htmlspecialchars(__('Newest'), ENT_QUOTES, 'UTF-8'); ?></button>
@@ -365,6 +370,24 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
         var commentHighlightTimer;
         var commentsHaveMore = false;
         var commentTargetMissing = false;
+        var commentsTotal = null;
+
+        function updateCommentsCount(total) {
+            var count = typeof total === 'string' && /^\d+$/.test(total) ? Number(total) : total;
+            commentsTotal = Number.isSafeInteger(count) ? Math.max(0, count) : null;
+            $('#commentsCount').text(commentsTotal || 0).toggle(commentsTotal > 0);
+        }
+
+        function setCommentPageCount(response, page, hasMore) {
+            var size = Number(response.rowCount);
+            var expected = Math.min(size, Number(response.total) - (page - 1) * size);
+            var incomplete = commentsWereFiltered || response.rows.length < expected || (page > 1 && commentsTotal === null);
+            if (incomplete) {
+                updateCommentsCount(hasMore ? null : $('#commentsArea > .commentCard').length);
+            } else {
+                updateCommentsCount(response.total);
+            }
+        }
 
         function copyCommentLink(event) {
             event.stopPropagation();
@@ -563,6 +586,9 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
                         commentsHaveMore = hasMore;
                         $('#commentLoadMoreBtn').toggle(hasMore);
                         commentsWereFiltered = response.hiddenRows > 0 || (page > 1 && commentsWereFiltered);
+                        if (!forTarget && typeof setCommentPageCount === 'function') {
+                            setCommentPageCount(response, page, hasMore);
+                        }
                         var filteredEmpty = commentsWereFiltered && !hasMore && !$(selector).find('.commentCard').length;
                         $('#commentStatus').text(response.total == 0 || filteredEmpty ? <?php printJSString('No comments yet'); ?> : '');
                     }
@@ -615,7 +641,11 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
                                 if (typeof refreshMyComments === 'function') {
                                     refreshMyComments();
                                 } else {
-                                    $('#comment_' + comments_id).slideUp('fast', function() {
+                                    var card = $('#comment_' + comments_id);
+                                    if (typeof commentsTotal === 'number' && card.parent().is('#commentsArea')) {
+                                        updateCommentsCount(commentsTotal - 1);
+                                    }
+                                    card.slideUp('fast', function() {
                                         $(this).remove();
                                     });
                                 }
@@ -691,8 +721,13 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
                                 refreshMyComments();
                             } else if (!empty(response.comment)) {
                                 addComment(response.comment, response.replyed_to, false);
-                                if (commentsWereFiltered && !comments_id && !id) {
-                                    $('#commentStatus').text('');
+                                if (!comments_id && !id) {
+                                    if (commentsWereFiltered || (typeof commentsTotal === 'number' && commentsTotal === 0)) {
+                                        $('#commentStatus').text('');
+                                    }
+                                    if (typeof commentsTotal === 'number') {
+                                        updateCommentsCount(commentsTotal + 1);
+                                    }
                                 }
                             }
                             $(comments_id || id ? '#popupCommentTextarea' : '#comment').val('');
