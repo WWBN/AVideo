@@ -89,6 +89,7 @@
 .videoDetailsMetadata > .row > .clearfix { display: none; }
 .videoDetailsMetadata .btn { border-radius: var(--avideo-button-radius); white-space: normal; }
 .videoDetailsMetadata .descriptionArea { line-height: 1.7; }
+.videoDetailsMetadata .descriptionAreaContent { max-width: 75ch; }
 .videoDetailsMetadata .descriptionArea img { max-width: 100%; height: auto; }
 .videoDetailsSectionTitle { margin: 0 0 18px; padding: 0; font-size: 18px; font-weight: 600; line-height: 1.4; }
 .videoDetailsSectionTitle i { margin-right: 6px; }
