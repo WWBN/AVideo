@@ -138,7 +138,7 @@ h4 {
 }
 
 footer {
-    color: #AAA;
+    color: #595959;
     padding: 2px;
     background-color: #F2F2F2;
     border-top: 1px solid #DDD;
@@ -156,8 +156,8 @@ footer .btn-outline:active {
 }
 
 footer .btn-outline {
-    color: #AAA;
-    border: solid 1px #AAA;
+    color: #595959;
+    border: solid 1px #595959;
     background: transparent;
     transition: all 0.3s ease-in-out;
     margin: 0 2px;
