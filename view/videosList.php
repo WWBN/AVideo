@@ -151,7 +151,20 @@ $objGallery = AVideoPlugin::getObjectData("Gallery");
             $getVideosListItem .= Video::getVideosListItem($value['id']);
         }
         if ($getVideosListItem === '') {
-            echo '<div class="videosListEmpty text-muted"><i class="fas fa-film" aria-hidden="true"></i><p>' . __('No videos found') . '</p></div>';
+            ?>
+            <div class="videosListEmpty text-muted">
+                <i class="fas fa-film" aria-hidden="true"></i>
+                <p><?php echo xss_esc(__('No videos found')); ?></p>
+                <div class="videosListEmptyActions content-toolbar">
+                    <?php if (!empty($_GET['channelName']) && is_string($_GET['channelName']) && empty($advancedCustomUser->hideRemoveChannelFromModeYoutube)) { ?>
+                        <button type="button" class="btn btn-default videosListClearFilter">
+                            <i class="fas fa-times" aria-hidden="true"></i> <?php echo xss_esc(__('Clear filters')); ?>
+                        </button>
+                    <?php } ?>
+                    <a class="btn btn-link" href="<?php echo xss_esc($global['webSiteRootURL'] . 'trending'); ?>"><?php echo xss_esc(__('Trending')); ?></a>
+                </div>
+            </div>
+            <?php
         } else {
             echo $getVideosListItem;
         }
@@ -176,6 +189,11 @@ $objGallery = AVideoPlugin::getObjectData("Gallery");
 <script>
     $(function () {
         loadVideosListPageTransformLinks();
+        $(document).on('click', '.videosListClearFilter', function () {
+            var url = new URL(window.location.href);
+            url.searchParams.delete('channelName');
+            window.location.assign(url.href);
+        });
         $('#videosListStatus .videosListRetry').on('click', function () {
             loadVideosListPage(loadVideosListLastPage);
         });
