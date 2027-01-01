@@ -11,6 +11,7 @@ $global['doNotSearch'] = 0;
 $searchOptionsFilters = array(
     array('id' => 'searchFieldsNamesBelowNavbar-dropdown', 'icon' => 'fas fa-sliders-h', 'label' => __('Search in'), 'method' => 'getSearchOptionHTML'),
     array('id' => 'catNameBelowNavbar-dropdown', 'icon' => 'fas fa-list', 'label' => __('All Categories'), 'method' => 'getSearchCategoriesHTML'),
+    array('id' => 'typeBelowNavbar-dropdown', 'icon' => 'fas fa-film', 'label' => __('Type'), 'method' => 'getSearchTypeHTML'),
 );
 if (!empty($tags)) {
     $searchOptionsFilters[] = array('id' => 'tagNameBelowNavbar-dropdown', 'icon' => 'fas fa-tags', 'label' => __('Tags'), 'method' => 'getSearchTagsHTML');
@@ -27,7 +28,7 @@ $searchOptionsFilters[] = array('id' => 'viewsBelowNavbar-dropdown', 'icon' => '
             <div class="dropdown">
                 <button class="btn btn-default searchOptionsChip" type="button" data-toggle="dropdown" aria-expanded="false" id="<?php echo $searchOptionsFilter['id']; ?>">
                     <i class="<?php echo $searchOptionsFilter['icon']; ?>" aria-hidden="true"></i>
-                    <span class="searchOptionLabel" data-default-label="<?php echo htmlspecialchars($searchOptionsFilter['label'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo $searchOptionsFilter['label']; ?></span>
+                    <span class="searchOptionLabel" data-default-label="<?php echo htmlspecialchars($searchOptionsFilter['label'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($searchOptionsFilter['label'], ENT_QUOTES, 'UTF-8'); ?></span>
                     <span class="badge" hidden></span>
                     <i class="fas fa-chevron-down searchOptionsChevron" aria-hidden="true"></i>
                 </button>

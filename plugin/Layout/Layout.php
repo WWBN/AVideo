@@ -1132,6 +1132,29 @@ class Layout extends PluginAbstract
         self::getSearchHTML($elements, $name);
     }
 
+    static function getSearchTypeHTML()
+    {
+        $options = ['all' => __('All'), 'video' => __('Videos'), 'audio' => __('Audio')];
+        $selected = $_GET['searchType'] ?? 'all';
+        if (!in_array($selected, array_keys($options), true)) {
+            $selected = 'all';
+        }
+        ?>
+        <div class="panel panel-default searchHTML searchHTMLsearchType">
+            <div class="panel-body" role="radiogroup" aria-label="<?php echo htmlspecialchars(__('Type'), ENT_QUOTES, 'UTF-8'); ?>">
+                <?php foreach ($options as $value => $label) { ?>
+                    <div class="form-check">
+                        <label class="form-check-label">
+                            <input class="form-check-input" type="radio" name="searchType" value="<?php echo htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $selected === $value ? ' checked' : ''; ?>>
+                            <?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?>
+                        </label>
+                    </div>
+                <?php } ?>
+            </div>
+        </div>
+        <?php
+    }
+
     static function getSearchTagsHTML()
     {
         $name = 'tags_id';

@@ -11,6 +11,18 @@ function showThis($who)
     return false;
 }
 
+function gallerySearchType()
+{
+    global $global;
+    // Gallery temporarily clears the search while building some sections.
+    $type = filter_input(INPUT_GET, 'searchType') ?? ($_GET['searchType'] ?? '');
+    $query = filter_input(INPUT_GET, 'search') ?? ($_GET['search'] ?? '');
+    if (!empty($global['isChannel']) || !is_string($query) || trim($query) === '') {
+        return '';
+    }
+    return in_array($type, ['video', 'audio'], true) ? $type : '';
+}
+
 function createGallery($title, $sort, $rowCount, $getName, $mostWord, $lessWord, $orderString, $defaultSort = "ASC", $ignoreGroup = false, $icon = "fas fa-bookmark", $infinityScroll = false)
 {
     if (!showThis($getName)) {
@@ -24,8 +36,16 @@ function createGallery($title, $sort, $rowCount, $getName, $mostWord, $lessWord,
     if (!preg_match('/\/page\/[0-9]+\//', $url) && !preg_match('/\/page\/_pageNum_/', $url)) {
         $url .= '_pageNum_/';
     }
+    $searchType = gallerySearchType();
+    $typeFilter = [];
+    if ($searchType !== '') {
+        $typeFilter['type'] = $searchType === 'video' ? Video::$videoTypeVideo : Video::$videoTypeAudio;
+        $url = addQueryStringParameter($url, 'searchType', $searchType);
+    }
     foreach ($_REQUEST as $key => $value) {
-        $url = addQueryStringParameter($url, $key, $value);
+        if ($key !== 'searchType') {
+            $url = addQueryStringParameter($url, $key, $value);
+        }
     }
     if ((!empty($_GET['showOnly']) && !isInfiniteScroll())) {
         $rowCount = 24;
@@ -76,18 +96,18 @@ function createGallery($title, $sort, $rowCount, $getName, $mostWord, $lessWord,
             $videoStatus = Video::SORT_TYPE_PRIVATEONLY;
             $ignoreGroup = true;
         }
-        $total = Video::getTotalVideos($videoStatus, false, $ignoreGroup);
-        if (empty($contentSearchFound)) {
-            $contentSearchFound = !empty($total);
-        }
+        $total = Video::getTotalVideos($videoStatus, false, $ignoreGroup, ...$typeFilter);
         resetCurrentPage();
         $totalPages = ceil($total / $_REQUEST['rowCount']);
-        $videos = Video::getAllVideos($videoStatus, false, $ignoreGroup);
+        $videos = Video::getAllVideos($videoStatus, false, $ignoreGroup, ...$typeFilter);
         // need to add dechex because some times it return an negative value and make it fails on javascript playlists
         ?>
         <div class="gallerySectionContent<?php echo $getName; ?>">
             <?php
             $countCols = createGallerySection($videos);
+            if (empty($contentSearchFound)) {
+                $contentSearchFound = $searchType === '' ? !empty($total) : !empty($countCols);
+            }
             ?>
         </div>
         <?php
@@ -175,6 +195,14 @@ function createGallerySection($videos, $showChannel = true, $ignoreAds = false, 
     $program = AVideoPlugin::loadPluginIfEnabled('PlayLists');
     if (!is_array($videos)) {
         return '';
+    }
+    // Category and fallback sections can reach this renderer without createGallery().
+    $searchType = gallerySearchType();
+    if ($searchType !== '') {
+        $wantedTypes = $searchType === 'audio' ? [Video::$videoTypeAudio, 'audio', 'linkAudio'] : [Video::$videoTypeVideo];
+        $videos = array_filter($videos, function ($row) use ($wantedTypes) {
+            return in_array($row['type'] ?? '', $wantedTypes, true);
+        });
     }
     $videoCount = count($videos);
     $requestedCols = array($screenColsLarge, $screenColsMedium, $screenColsSmall, $screenColsXSmall);
