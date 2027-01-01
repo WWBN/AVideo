@@ -49,7 +49,24 @@ class TheaterButton extends PluginAbstract {
         }
         $css = '<link href="' .getURL('plugin/TheaterButton/style.css') .'" rel="stylesheet" type="text/css"/>';
         $css .= '<script>var videoJsId = "' . $tmp . '";</script>';
-        $css .= '<script>var isCompressed = ' . (self::isCompressed()?"true":"false") . ';</script>';
+        $labels = array('expand' => __('Expand'), 'compress' => __('Compress'));
+        $css .= '<script>var isCompressed = ' . (self::isCompressed()?"true":"false") . ';';
+        $css .= 'var avideoTheaterLabels = ' . json_encode($labels, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) . ';</script>';
+        $css .= '<style>
+@media (min-width: 992px) {
+    body.ypt-is-compressed #modeYoutubeBottomContent {
+        width: 100%;
+        float: none;
+        clear: both;
+    }
+    body.ypt-is-compressed #yptRightBar {
+        clear: both;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #modeYoutubeTop .main-video { transition: none; }
+}
+</style>';
         return $css;
     }
 
@@ -75,11 +92,13 @@ class TheaterButton extends PluginAbstract {
         $obj = $this->getDataObject();
         $js = '';
         
-        PlayerSkins::getStartPlayerJS("if(videojs.getComponent('Theater') != null){if (player.getChild('controlBar').getChild('PictureInPictureToggle')) {
-    player.getChild('controlBar').addChild('Theater', {}, getPlayerButtonIndex('PictureInPictureToggle') + 1);
-} else {
-    player.getChild('controlBar').addChild('Theater', {}, getPlayerButtonIndex('fullscreenToggle') - 1);
-}}");
+        PlayerSkins::getStartPlayerJS("if(document.getElementById('modeYoutubeTop') && videojs.getComponent('Theater') != null){
+    var theaterBar = player.getChild('controlBar');
+    var theaterIndex = theaterBar.getChild('PictureInPictureToggle') ? getPlayerButtonIndex('PictureInPictureToggle') + 1 : getPlayerButtonIndex('fullscreenToggle') - 1;
+    var theaterControl = theaterBar.addChild('Theater', {}, theaterIndex);
+    theaterControl.el().id = 'avideoTheaterButton';
+    updateTheaterButton();
+}");
         return $js;
     }
 
@@ -106,7 +125,12 @@ class TheaterButton extends PluginAbstract {
     
     public function getWatchActionButton($videos_id) {
         global $global;
+        if (isMobile()) {
+            return;
+        }
+        echo '<span class="hidden-sm hidden-xs">';
         include $global['systemRootPath'] . 'plugin/TheaterButton/actionButton.php';
+        echo '</span>';
     }
 
 }
