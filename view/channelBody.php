@@ -417,6 +417,68 @@ function tabContentClass(string $tab): string
                                     $obj->RemoveBigVideoDescription= true;
 
                                     include $global['systemRootPath'] . 'plugin/YouPHPFlix2/view/modeFlixBody.php';
+
+                                    if (class_exists('PlayList') && AVideoPlugin::isEnabledByName('PlayLists')
+                                        && function_exists('createGallerySection') && AVideoPlugin::loadPluginIfEnabled('PlayLists')) {
+                                        $homePlaylistRequest = [$_GET, $_POST, $_REQUEST];
+                                        $homePlaylistObj = $obj;
+                                        unset($_GET['channelName'], $_REQUEST['channelName'], $_REQUEST['searchPlaylist']);
+                                        $_GET['current'] = $_POST['current'] = $_REQUEST['current'] = 1;
+                                        $_POST['sort'] = ['created' => 'DESC'];
+                                        $homePlaylists = PlayList::getAllFromUser($user_id, true, false, 0, 0, false);
+                                        unset($_POST['sort']);
+                                        $homePlaylistCount = 0;
+                                        foreach ($homePlaylists ?: [] as $homePlaylist) {
+                                            $homePlaylistId = (int) ($homePlaylist['id'] ?? 0);
+                                            if ($homePlaylistId < 1 || ($homePlaylist['status'] ?? '') !== 'public'
+                                                || empty($homePlaylist['videos']) || !is_string($homePlaylist['name'] ?? null)
+                                                || trim($homePlaylist['name']) === '') {
+                                                continue;
+                                            }
+                                            // Shared playlist snapshots do not enforce the viewer's group and unlisted restrictions.
+                                            $homeVideoIds = PlayList::getVideosIdFromPlaylist($homePlaylistId);
+                                            if (empty($homeVideoIds)) {
+                                                continue;
+                                            }
+                                            $homeVideos = Video::getAllVideos(Video::SORT_TYPE_VIEWABLE, false, $isMyChannel, $homeVideoIds, false, $isMyChannel);
+                                            if (empty($homeVideos)) {
+                                                continue;
+                                            }
+                                            $homeSlice = array_slice(PlayList::sortVideos($homeVideos, $homeVideoIds), 0, 6);
+                                            $homePlaylistURL = htmlspecialchars(PlayLists::getLink($homePlaylistId), ENT_QUOTES, 'UTF-8');
+                                            if ($homePlaylistCount === 0) {
+                                    ?>
+                                        <style>
+                                            #channelHome .channelHomePlaylistRow { clear: both; }
+                                            #channelHome .channelHomePlaylistRow > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 20px 0 10px; }
+                                            #channelHome .channelHomePlaylistRow h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+                                            #channelHome .channelHomePlaylistRow > header a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
+                                            #channelHome .channelHomePlaylistRow > header a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+                                            @media (prefers-reduced-motion: reduce) {
+                                                #channelHome .channelHomePlaylistRow a { transition: none; }
+                                            }
+                                        </style>
+                                    <?php } ?>
+                                        <section class="channelHomePlaylistRow" aria-labelledby="chpl-<?php echo $homePlaylistId; ?>">
+                                            <header>
+                                                <h3 id="chpl-<?php echo $homePlaylistId; ?>">
+                                                    <a href="<?php echo $homePlaylistURL; ?>"><?php echo htmlspecialchars($homePlaylist['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false); ?></a>
+                                                </h3>
+                                                <a href="<?php echo $homePlaylistURL; ?>" aria-labelledby="chpl-link-<?php echo $homePlaylistId; ?> chpl-<?php echo $homePlaylistId; ?>">
+                                                    <span id="chpl-link-<?php echo $homePlaylistId; ?>"><?php echo htmlspecialchars(__('Playlist'), ENT_QUOTES, 'UTF-8'); ?></span>
+                                                    <i class="fas fa-angle-right fa-fw" aria-hidden="true"></i>
+                                                </a>
+                                            </header>
+                                            <?php createGallerySection($homeSlice, false, true, 6, 4, 3, 2, false); ?>
+                                        </section>
+                                    <?php
+                                            if (++$homePlaylistCount === 3) {
+                                                break;
+                                            }
+                                        }
+                                        [$_GET, $_POST, $_REQUEST] = $homePlaylistRequest;
+                                        $obj = $homePlaylistObj;
+                                    }
                                     ?>
                                 </div>
                             <?php } ?>
