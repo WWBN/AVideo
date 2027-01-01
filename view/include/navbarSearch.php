@@ -47,7 +47,27 @@
         searchSelectedTag = $('#filter-tags-tab .form-check-input:checked').closest('.form-check-label').text().trim();
     }
 
+    function searchFilterIsDirty() {
+        return $('#searchFilterPanel input').filter(function () {
+            return this.checked !== this.defaultChecked;
+        }).length > 0;
+    }
+
     $(document).ready(function () {
+        $('#searchFilterPanel').on('change', 'input', setSearchFilterIcon);
+        $('#searchFilterReset').on('click', function (event) {
+            event.stopPropagation();
+            // Keep the optional filter bar and saved filter choices in sync.
+            $('#searchFilterPanel input, #searchOptionsMenu .form-check-input').each(function () {
+                this.checked = this.defaultChecked;
+                if (this.name && $(this).is('.form-check-input') && typeof Cookies !== 'undefined') {
+                    Cookies.remove(this.name, {path: '/'});
+                }
+            });
+            setSearchFilterIcon();
+            var $first = $('#searchFilterPanel .tab-pane.active .form-check-input:enabled:visible').first();
+            ($first.length ? $first : $('#searchFilterPanel .filterTabs .active a')).trigger('focus');
+        });
         setSearchFilterIcon();
         $("#searchFormInput").val(getSearchParam("search"));
     });
@@ -81,6 +101,7 @@
                 .text(count).prop('hidden', !changed || !count);
         });
         $('#filterButton').toggleClass('active', active);
+        $('#searchFilterReset').prop('hidden', !searchFilterIsDirty());
     }
 
 </script>

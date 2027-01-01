@@ -651,8 +651,13 @@ li.navsub-toggle a+ul {
 .searchFilterPanel .form-check-label:has(:checked) { border-color: currentColor; background: color-mix(in srgb, currentColor 8%, transparent); font-weight: 600; }
 .searchFilterPanel .form-check-label:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
 .searchFilterPanel .form-check-label:focus-within { outline: 2px solid currentColor; outline-offset: -2px; }
-.searchFilterFooter { display: flex; justify-content: flex-end; }
-.searchFilterFooter .btn { border-radius: 8px; min-width: 120px; }
+.searchFilterFooter { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.searchFilterFooter .btn { border-radius: 8px; min-width: 120px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.searchFilterReset[hidden] { display: none; }
+.searchFilterFooter .searchFilterReset { margin-right: auto; }
+@media (max-width: 480px) {
+    .searchFilterFooter .btn { flex: 1 1 auto; min-height: 44px; min-width: 0; }
+}
 
 /* Shared topbar action menus. Panels retain their own content layouts. */
 #mainNavBar :is(.actionMenu, .items-container .dropdown-menu:where(:not(.panel, .notificationMenu))) { width: 320px; min-width: 0; max-width: calc(100vw - 16px); padding: 8px; border-radius: 14px; }

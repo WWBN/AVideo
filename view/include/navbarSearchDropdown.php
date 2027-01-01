@@ -56,6 +56,7 @@
             </div>
         </div>
         <div class="panel-footer searchFilterFooter">
+            <button type="button" id="searchFilterReset" class="btn btn-default searchFilterReset" hidden><i class="fas fa-undo" aria-hidden="true"></i> <?php echo htmlspecialchars(__('Reset filters'), ENT_QUOTES, 'UTF-8'); ?></button>
             <button type="submit" class="btn btn-primary"><i class="fas fa-search" aria-hidden="true"></i> <?php echo __('Search'); ?></button>
         </div>
     </div>
