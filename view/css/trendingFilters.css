@@ -15,6 +15,21 @@
     min-height: 36px;
 }
 
+.trending-filters .form-group:has(#trendingSort) {
+    min-width: min(12em, 100%);
+}
+
+.trending-filters,
+.trending-filters .form-group,
+.trending-filters .form-control {
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+.panel-body:has(> .trending-filters) {
+    overflow-x: clip;
+}
+
 .trending-chips {
     display: flex;
     flex-wrap: wrap;
@@ -86,10 +101,23 @@
         min-height: 36px;
     }
 
+    .trending-filters {
+        display: flex;
+        flex-wrap: wrap;
+    }
+
     .trending-filters .form-group,
     .trending-filters > .btn {
         flex: 1 1 100%;
         width: 100%;
+        min-width: 0;
+    }
+
+    .trending-filters select.form-control {
+        display: block;
+        width: 100%;
+        height: auto;
+        min-height: 44px;
     }
 
     .trending-filters .form-control,
