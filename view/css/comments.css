@@ -62,6 +62,8 @@
 .commentsList .repliesArea h3.media-heading { display: none; }
 .commentComposer { margin-top: 12px; }
 .commentComposer textarea.form-control { min-height: 100px; resize: vertical; border-radius: 12px; }
+.commentComposer textarea.form-control[disabled] { min-height: 56px; resize: none; cursor: not-allowed; border: 1px dashed currentColor; background-color: transparent; color: inherit; -webkit-text-fill-color: currentColor; opacity: 1; }
+.commentComposer textarea.form-control[disabled]::placeholder { color: inherit; opacity: 1; }
 .commentComposerActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .commentComposerActions .btn { border-radius: 20px; padding: 9px 16px; }
 .commentsHeading { margin: 16px 0 0; font-size: 18px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; }
