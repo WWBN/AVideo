@@ -130,6 +130,9 @@
     .videoDetailsActionButtons::-webkit-scrollbar { display: none; }
     .videoDetailsActionButtons > .btn { padding: 8px 12px; flex-shrink: 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
     .videoDetailsActionButtons > .btn:focus-visible { outline-offset: -3px; }
+    .videoDetailsMenus .nav-tabs { gap: 8px; }
+    .videoDetailsMenus .nav-tabs > li > a { min-height: 44px; display: flex; align-items: center; }
+    .videoDetailsMenus .nav-tabs > li > a { gap: 6px; }
     .videoDetailsMetadata > .row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     .videoDetailsMetadata > .row > .text-right:not(:first-child) { margin-top: 12px; }
 }
