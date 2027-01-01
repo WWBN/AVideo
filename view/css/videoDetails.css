@@ -107,6 +107,7 @@
 }
 @media (max-width: 767px) {
     .videoDetailsPanel { --video-details-gap: 14px; }
+    .videoDetailsMetadata .descriptionAreaShowMoreBtn { min-height: 44px; padding-inline: 14px; display: inline-flex; align-items: center; justify-content: center; }
     .videoDetailsCreator { flex-basis: 100%; }
     .videoDetailsAdminActions { justify-content: flex-start; }
     .videoDetailsActionButtons {
