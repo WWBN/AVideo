@@ -17,7 +17,8 @@
                         </button>
                     </span>
                 <?php } ?>
-                <input class="form-control globalsearchfield" type="text" name="search" placeholder="<?php echo __("Search"); ?>" aria-label="<?php echo __('Search'); ?>" enterkeyhint="search" id="searchFormInput">
+                <input class="form-control globalsearchfield" type="text" name="search" placeholder="<?php echo __("Search"); ?>" aria-label="<?php echo __('Search'); ?>" enterkeyhint="search" id="searchFormInput"
+                       autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="searchHistoryMenu">
                 <span class="input-group-append">
                     <button class="btn btn-default btn-outline-secondary border-right-0 border py-2 faa-parent animated-hover" type="submit" id="buttonSearch" aria-label="<?php echo __('Search'); ?>">
                         <i class="fas fa-search faa-shake notLoadingIcon" aria-hidden="true"></i>
@@ -28,12 +29,16 @@
                 <?php
                 echo getIncludeFileContent("{$global['systemRootPath']}view/include/navbarSearchDropdown.php", [], 'navbarSearchDropdown');
                 ?>
+                <ul id="searchHistoryMenu" class="panel panel-default" role="listbox" hidden
+                    aria-label="<?php echo htmlspecialchars(__('Recent searches'), ENT_QUOTES, 'UTF-8'); ?>"
+                    data-clear-label="<?php echo htmlspecialchars(__('Clear'), ENT_QUOTES, 'UTF-8'); ?>"></ul>
             </form>
 
         </div>
 
     </div>
 </li>
+<script src="<?php echo htmlspecialchars(getURL('view/js/searchHistory.js'), ENT_QUOTES, 'UTF-8'); ?>"></script>
 <script>
     var searchTotalSelectedSearchIn = 0;
     var searchSelectedCategoryVal = '';

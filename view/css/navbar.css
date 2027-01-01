@@ -207,9 +207,69 @@ body.youtube.compressedMenu #leftMenuUser .leftMenuUserImg{
 }
 
 #searchForm {
+    position: relative;
     width: 100%;
     margin: 0 5px;
     white-space: nowrap;
+}
+
+#mysearch.in,
+#searchForm {
+    overflow: visible;
+}
+
+#searchHistoryMenu[hidden] { display: none; }
+#searchHistoryMenu:not([hidden]) {
+    display: block;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 1040;
+    width: 100%;
+    max-height: min(420px, 50vh, var(--search-history-space, 420px));
+    max-height: min(420px, 50dvh, var(--search-history-space, 420px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 6px 0 0;
+    padding: 5px;
+    list-style: none;
+    border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    border-radius: 12px;
+    color: var(--navbar-menu-text, inherit);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .16);
+}
+#searchHistoryMenu > li {
+    display: block;
+    float: none;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+#searchHistoryMenu button {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+#searchHistoryMenu > li:last-child {
+    border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+    font-weight: 600;
+}
+#searchHistoryMenu button:hover,
+#searchHistoryMenu button[aria-selected="true"] {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
+#searchHistoryMenu button:focus-visible,
+#searchHistoryMenu button[aria-selected="true"] {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
 }
 
 #searchForm>span.input-group-prepend>button {
