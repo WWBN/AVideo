@@ -1,8 +1,8 @@
 <?php
 
 // Which YouTube channel, Facebook page/profile or Twitch channel an existing destination sends
-// to, for destinations connected before restream.ypt.me returned it. Read-only on the provider;
-// the answer is cached per destination.
+// to, for destinations connected before restream.ypt.me returned it or whose saved picture expired
+// (Facebook). Read-only on the provider; the answer is cached per destination.
 require_once '../../../../videos/configuration.php';
 require_once $global['systemRootPath'] . 'plugin/Live/Objects/Live_restreams.php';
 header('Content-Type: application/json');
@@ -30,17 +30,16 @@ if ($provider === '') {
     die(json_encode($obj));
 }
 
-$channel = LiveRestreamDestinationInfo::getChannelFromParameters($parameters);
 $status = Live_restreams::getDestinationStatus($live_restreams_id);
-if (empty($channel)) {
-    $channel = LiveRestreamDestinationInfo::normalizeChannel($status['channel'] ?? null, $provider);
-}
-if (empty($channel) && !empty($status['channel_lookup_failed_at']) && $status['channel_lookup_failed_at'] > time() - 3600) {
+$channel = LiveRestreamDestinationInfo::getCurrentChannel($parameters, $status['channel'] ?? null);
+$needsLookup = LiveRestreamDestinationInfo::needsLookup($channel);
+if ($needsLookup && !empty($status['channel_lookup_failed_at']) && $status['channel_lookup_failed_at'] > time() - 3600) {
     $obj->msg = 'The channel could not be read recently, try again later';
     die(json_encode($obj));
 }
 
-if (empty($channel)) {
+if ($needsLookup) {
+    $knownId = $channel['id'] ?? '';
     // channel_info.php answers for YouTube, Facebook and Twitch; youtube_channel_info.php is the
     // older YouTube-only lookup kept for brokers that do not have it yet.
     $base = empty($global['local_test_server']) ? 'https://restream.ypt.me/' : 'http://127.0.0.1/Restreamer/';
@@ -57,7 +56,7 @@ if (empty($channel)) {
         }
     }
     $channel = is_array($json) && empty($json['error']) ? LiveRestreamDestinationInfo::normalizeChannel($json['channel'] ?? null, $provider) : null;
-    if (empty($channel)) {
+    if (empty($channel) || ($knownId !== '' && $channel['id'] !== $knownId)) {
         _error_log("Live_restreams/channelInfo.json.php: could not read the {$provider} channel of live_restreams_id={$live_restreams_id}", AVideoLog::$WARNING);
         Live_restreams::saveDestinationStatus($live_restreams_id, array('channel_lookup_failed_at' => time()));
         $obj->msg = 'Could not read the channel';

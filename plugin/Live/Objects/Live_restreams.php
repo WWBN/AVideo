@@ -182,13 +182,7 @@ class Live_restreams extends ObjectYPT {
         foreach ($rows as $key => $row) {
             $id = intval($row['id'] ?? 0);
             $statuses[$id] = self::getDestinationStatus($id);
-            $channel = LiveRestreamDestinationInfo::getChannelFromParameters($row['parameters'] ?? '');
-            $provider = LiveRestreamDestinationInfo::getConnectedProvider($row['parameters'] ?? '');
-            if (empty($channel) && $provider !== '') {
-                // read later by channelInfo.json.php for destinations saved before the channel was stored
-                $channel = LiveRestreamDestinationInfo::normalizeChannel($statuses[$id]['channel'] ?? null, $provider);
-            }
-            $channels[$id] = $channel;
+            $channels[$id] = LiveRestreamDestinationInfo::getCurrentChannel($row['parameters'] ?? '', $statuses[$id]['channel'] ?? null);
         }
         $sameChannel = LiveRestreamDestinationInfo::getSameChannelDestinations($channels);
         foreach ($rows as $key => $row) {
@@ -204,7 +198,7 @@ class Live_restreams extends ObjectYPT {
             $rows[$key]['channel_html'] = LiveRestreamDestinationInfo::getChannelHtml($channel);
             $rows[$key]['status_hints'] = $hints;
             $rows[$key]['status_html'] = LiveRestreamDestinationInfo::getHintsHtml($hints, $tokenExpired ? $row['revalidateButton'] : '');
-            $rows[$key]['needs_channel_lookup'] = $isConnected && empty($channel) && !$lookupFailed;
+            $rows[$key]['needs_channel_lookup'] = $isConnected && LiveRestreamDestinationInfo::needsLookup($channel) && !$lookupFailed;
             $rows[$key]['same_channel_as'] = $sameChannel[$id] ?? [];
         }
         return $rows;

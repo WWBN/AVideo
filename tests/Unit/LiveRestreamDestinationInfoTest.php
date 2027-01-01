@@ -108,6 +108,67 @@ class LiveRestreamDestinationInfoTest extends TestCase
         $this->assertNull(\LiveRestreamDestinationInfo::normalizeChannel(['id' => 'abc'], 'twitch'));
     }
 
+    private function facebookPage($thumbnail, $overrides = [])
+    {
+        return array_merge(['provider' => 'facebook', 'kind' => 'page', 'id' => '1234567', 'title' => 'TIC', 'thumbnail' => $thumbnail], $overrides);
+    }
+
+    private function facebookParameters($channel)
+    {
+        return json_encode(['restream.ypt.me' => ['facebook' => ['broadcaster_id' => '1234567'], 'provider' => 'facebook', 'channel' => $channel]]);
+    }
+
+    public function testExpiredFacebookPicturesAreDetected(): void
+    {
+        $expires = 0x6B286099;
+        foreach (['https://scontent-iad3-2.xx.fbcdn.net/v/p.jpg?stp=x&oh=00_A&oe=6B286099',
+            "https://platform-lookaside.fbsbx.com/platform/profilepic/?asid=1&ext={$expires}&hash=x"] as $url) {
+            $this->assertFalse(\LiveRestreamDestinationInfo::isThumbnailExpired($url, $expires - 1), $url);
+            $this->assertTrue(\LiveRestreamDestinationInfo::isThumbnailExpired($url, $expires), $url);
+        }
+        foreach (['', null, 'https://scontent.xx.fbcdn.net/p.jpg', 'https://scontent.xx.fbcdn.net/p.jpg?oe=zz', 'https://scontent.xx.fbcdn.net/p.jpg?oe[]=1',
+            'https://yt3.ggpht.com/a=s88?oe=00000001', 'https://static-cdn.jtvnw.net/a.png?ext=100000000'] as $url) {
+            $this->assertFalse(\LiveRestreamDestinationInfo::isThumbnailExpired($url), (string) $url);
+        }
+    }
+
+    public function testExpiredPictureIsHiddenAndReplacedByTheOneReadLater(): void
+    {
+        $old = $this->facebookPage('https://scontent.xx.fbcdn.net/old.jpg?oe=00000001');
+        $new = $this->facebookPage('https://scontent.xx.fbcdn.net/new.jpg?oe=FFFFFFFF');
+        $parameters = $this->facebookParameters($old);
+
+        $html = \LiveRestreamDestinationInfo::getChannelHtml($old);
+        $this->assertStringNotContainsString('<img', $html, 'no broken picture');
+        $this->assertStringContainsString('TIC', $html);
+        $this->assertStringContainsString('onerror="this.remove()"', \LiveRestreamDestinationInfo::getChannelHtml($new));
+
+        $current = \LiveRestreamDestinationInfo::getCurrentChannel($parameters, null);
+        $this->assertSame('1234567', $current['id'], 'the page is still known');
+        $this->assertTrue(\LiveRestreamDestinationInfo::needsLookup($current));
+        $current = \LiveRestreamDestinationInfo::getCurrentChannel($parameters, $new);
+        $this->assertSame($new['thumbnail'], $current['thumbnail']);
+        $this->assertFalse(\LiveRestreamDestinationInfo::needsLookup($current));
+        $this->assertFalse(\LiveRestreamDestinationInfo::needsLookup(
+            \LiveRestreamDestinationInfo::getCurrentChannel($parameters, $this->facebookPage(''))), 'a page without a picture is not read again on every visit');
+        $other = \LiveRestreamDestinationInfo::getCurrentChannel($parameters, $this->facebookPage($new['thumbnail'], ['id' => '7654321']));
+        $this->assertSame('1234567', $other['id'], 'never another page');
+        $this->assertNull(\LiveRestreamDestinationInfo::getCurrentChannel('', $new));
+
+        $row = ['id' => 21, 'status' => 'a', 'name' => 'facebook', 'stream_url' => 'facebook', 'parameters' => $parameters, 'revalidateButton' => '', 'token_expired' => (object) []];
+        $this->assertTrue(Live_restreams::addDestinationStatus([$row])[0]['needs_channel_lookup']);
+        $statusDir = ObjectYPT::$dir . 'LiveRestreamDestinationStatus' . DIRECTORY_SEPARATOR;
+        mkdir($statusDir, 0777, true);
+        file_put_contents($statusDir . '21.json', json_encode(['channel_lookup_failed_at' => time()]));
+        $failed = Live_restreams::addDestinationStatus([$row])[0];
+        $this->assertFalse($failed['needs_channel_lookup'], 'a failed lookup waits one hour');
+        $this->assertStringNotContainsString('could not see', $failed['status_html'], 'the page is known, only its picture is missing');
+        file_put_contents($statusDir . '21.json', json_encode(['channel' => $new]));
+        $renewed = Live_restreams::addDestinationStatus([$row])[0];
+        $this->assertFalse($renewed['needs_channel_lookup']);
+        $this->assertStringContainsString('new.jpg', $renewed['channel_html']);
+    }
+
     public function testHintsUseTheRightWordForEachProvider(): void
     {
         $facebookRow = ['status' => 'a', 'stream_url' => 'rtmps://live-api-s.facebook.com:443/rtmp/',

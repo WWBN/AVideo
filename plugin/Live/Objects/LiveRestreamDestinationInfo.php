@@ -145,6 +145,53 @@ class LiveRestreamDestinationInfo
         return self::normalizeChannel($parameters['restream.ypt.me']['channel'] ?? null, $provider);
     }
 
+    /**
+     * Facebook pictures are signed links that stop working after some days: fbcdn.net carries the
+     * expiry time in "oe" (hexadecimal), fbsbx.com in "ext" (decimal). Other links do not expire.
+     */
+    public static function isThumbnailExpired($thumbnail, $now = null)
+    {
+        $host = is_string($thumbnail) ? strtolower((string) parse_url($thumbnail, PHP_URL_HOST)) : '';
+        if (!preg_match('/(^|\.)' . self::rules('facebook')['images'] . '\z/', $host)) {
+            return false;
+        }
+        parse_str((string) parse_url($thumbnail, PHP_URL_QUERY), $query);
+        $expires = 0;
+        if (is_string($query['oe'] ?? null) && preg_match('/^[0-9a-f]{8}\z/i', $query['oe'])) {
+            $expires = hexdec($query['oe']);
+        } elseif (is_string($query['ext'] ?? null) && preg_match('/^[0-9]{9,11}\z/', $query['ext'])) {
+            $expires = intval($query['ext']);
+        }
+        return $expires > 0 && $expires <= ($now === null ? time() : intval($now));
+    }
+
+    /**
+     * The channel to show: the one saved with the connection, or the one channelInfo.json.php read
+     * later when nothing was saved or the saved picture expired (same channel only).
+     */
+    public static function getCurrentChannel($parameters, $lookedUpChannel)
+    {
+        $provider = self::getConnectedProvider($parameters);
+        if ($provider === '') {
+            return null;
+        }
+        $saved = self::getChannelFromParameters($parameters);
+        if (!empty($saved) && !self::isThumbnailExpired($saved['thumbnail'])) {
+            return $saved;
+        }
+        $lookedUp = self::normalizeChannel($lookedUpChannel, $provider);
+        if (empty($saved) || (!empty($lookedUp) && $lookedUp['id'] === $saved['id'])) {
+            return $lookedUp;
+        }
+        return $saved;
+    }
+
+    /** True when the channel is unknown or its picture expired, so it must be read again. */
+    public static function needsLookup($channel)
+    {
+        return empty($channel) || self::isThumbnailExpired($channel['thumbnail'] ?? '');
+    }
+
     /** "page" for Facebook pages, "profile" for a Facebook profile, otherwise "channel". */
     public static function getChannelNoun($provider, $kind = 'channel')
     {
@@ -180,7 +227,7 @@ class LiveRestreamDestinationInfo
         return self::PROVIDERS[$channel['provider']] . ' ' . self::getChannelNoun($channel['provider'], $channel['kind']) . ' ' . self::getChannelLabel($channel);
     }
 
-    /** Small card for the destination name: picture, name, handle, link. */
+    /** Small card for the destination name: picture (only if it can still load), name, handle, link. */
     public static function getChannelHtml($channel)
     {
         $channel = self::normalizeChannel($channel);
@@ -189,8 +236,8 @@ class LiveRestreamDestinationInfo
         }
         $icons = array('youtube' => 'fa-youtube', 'facebook' => 'fa-facebook', 'twitch' => 'fa-twitch');
         $html = '<div class="restream-channel">';
-        if ($channel['thumbnail'] !== '') {
-            $html .= '<img src="' . self::e($channel['thumbnail']) . '" alt="" width="24" height="24" class="img-circle" loading="lazy" referrerpolicy="no-referrer"> ';
+        if ($channel['thumbnail'] !== '' && !self::isThumbnailExpired($channel['thumbnail'])) {
+            $html .= '<img src="' . self::e($channel['thumbnail']) . '" alt="" width="24" height="24" class="img-circle" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"> ';
         }
         $label = '<i class="fab ' . $icons[$channel['provider']] . '" aria-hidden="true"></i> ' . self::e(self::getChannelLabel($channel));
         if ($channel['url'] !== '') {

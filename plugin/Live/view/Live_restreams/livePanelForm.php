@@ -120,7 +120,7 @@ if (!Live::canRestream()) {
                             var json = JSON.parse(row.parameters);
                             //console.log('Live_restreamstableVar parameters', json);
                             if (!empty(json['restream.ypt.me'])) {
-                                return '<a href="<?php echo $global['webSiteRootURL']; ?>plugin/Live/view/Live_restreams/getLiveKey.json.php?live_restreams_id=' + row.id + '" target="_blank" style="color:#000;">' + data + '</a>' + (row.channel_html || '');
+                                return '<a href="<?php echo $global['webSiteRootURL']; ?>plugin/Live/view/Live_restreams/getLiveKey.json.php?live_restreams_id=' + row.id + '" target="_blank" style="color:inherit;">' + data + '</a>' + (row.channel_html || '');
                             }
 
                         }
@@ -145,8 +145,8 @@ if (!Live::canRestream()) {
             ],
             select: true,
         });
-        // YouTube destinations connected before the channel was saved: ask once per page which
-        // channel they use, then redraw so the panel names the channel that receives the live.
+        // Destinations connected before the channel was saved, or whose saved picture expired: ask
+        // once per page which channel they use, then redraw so the panel names (and shows) it.
         var restreamChannelLookups = {};
         Live_restreamstableVar.on('xhr.dt', function (e, settings, json) {
             if (!json || !Array.isArray(json.data)) {
