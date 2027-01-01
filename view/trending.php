@@ -121,6 +121,27 @@ $_page->setExtraStyles(
                     <a class="btn btn-default" href="<?php echo xss_esc($trendingURL); ?>"><?php echo xss_esc(__('Clear filters')); ?></a>
                 <?php } ?>
             </form>
+            <?php if (!empty($trendingCategories)) { ?>
+                <nav id="trendingCategoryChips" class="trending-category-chips" aria-label="<?php echo xss_esc($trendingChoices['cat'][0]); ?>">
+                    <ul>
+                        <?php foreach ($trendingChoices['cat'][1] as $categoryValue => $categoryLabel) {
+                            $categoryValue = (string) $categoryValue;
+                            $categoryActive = ($trendingFilters['cat'] ?? '') === $categoryValue;
+                            $categoryFilters = $trendingFilters;
+                            if ($categoryValue === '') {
+                                unset($categoryFilters['cat']);
+                            } else {
+                                $categoryFilters['cat'] = $categoryValue;
+                            }
+                            $categoryURL = $trendingURL . ($categoryFilters ? '?' . http_build_query($categoryFilters, '', '&', PHP_QUERY_RFC3986) : '');
+                        ?>
+                            <li>
+                                <a class="btn <?php echo $categoryActive ? 'btn-primary active' : 'btn-default'; ?>" href="<?php echo xss_esc($categoryURL); ?>"<?php echo $categoryActive ? ' aria-current="true"' : ''; ?>><?php echo xss_esc($categoryLabel); ?></a>
+                            </li>
+                        <?php } ?>
+                    </ul>
+                </nav>
+            <?php } ?>
             <?php if (!empty($trendingFilters)) { ?>
                 <ul id="trendingActiveFilters" class="trending-chips list-unstyled">
                     <?php foreach ($trendingFilters as $filterName => $filterValue) {

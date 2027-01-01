@@ -15,6 +15,45 @@
     min-height: 36px;
 }
 
+.trending-category-chips {
+    overflow-x: auto;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    margin: 0 0 12px;
+}
+
+.trending-category-chips ul {
+    display: flex;
+    gap: 8px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.trending-category-chips li {
+    flex: 0 0 auto;
+}
+
+.trending-category-chips .btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 6px 14px;
+    border-radius: 16px;
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    white-space: nowrap;
+}
+
+.trending-category-chips .btn:hover {
+    border-color: currentColor;
+}
+
+.trending-category-chips .btn:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+}
+
 .trending-chips {
     display: flex;
     flex-wrap: wrap;
@@ -81,6 +120,10 @@
 }
 
 @media (max-width: 767px) {
+    .trending-category-chips .btn {
+        min-height: 44px;
+    }
+
     .trending-chip .trending-chip-remove {
         min-width: 36px;
         min-height: 36px;
@@ -108,6 +151,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .trending-category-chips .btn,
     .trending-filters .form-control,
     .trending-filters .btn,
     .trending-empty .btn {
