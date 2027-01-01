@@ -25,6 +25,10 @@ require_once $global['systemRootPath'] . 'objects/category.php';
 $trendingTypes = ['video' => __('Video'), 'audio' => __('Audio')];
 $trendingDays = ['today' => 1, 'week' => 7, 'month' => 30];
 $trendingRanges = ['today' => __('Today'), 'week' => __('This week'), 'month' => __('This month')];
+$trendingSorts = ['hot' => __('Hot'), 'views' => __('Most watched'), 'popular' => __('Most popular')];
+if (!empty($advancedCustom->doNotDisplayViews)) {
+    unset($trendingSorts['views']);
+}
 $trendingCategories = [];
 foreach (Category::getAllCategories(hideNegativeOrder: true, ignorePagination: true) ?: [] as $trendingCategory) {
     if (isset($trendingCategory['clean_name'], $trendingCategory['name']) && $trendingCategory['clean_name'] !== '') {
@@ -36,11 +40,12 @@ $trendingChoices = [
     'type' => [__('Type'), ['' => __('All')] + $trendingTypes],
     'cat' => [__('Category'), ['' => __('All')] + $trendingCategories],
     'range' => [__('Time range'), ['' => __('Any time')] + $trendingRanges],
+    'order' => [__('Sort'), $trendingSorts],
 ];
 $trendingFilters = [];
 foreach ($trendingChoices as $filterName => $choice) {
     $filterValue = $_GET[$filterName] ?? '';
-    if (is_string($filterValue) && $filterValue !== '' && isset($choice[1][$filterValue])) {
+    if (is_string($filterValue) && $filterValue !== array_key_first($choice[1]) && isset($choice[1][$filterValue])) {
         $trendingFilters[$filterName] = $filterValue;
     }
 }
@@ -50,7 +55,15 @@ if (isset($trendingFilters['cat'])) {
 
 $_REQUEST['rowCount'] = 10;
 $_REQUEST['current'] = max(1, (int) getCurrentPage());
-$_GET['sort']['trending'] = 1;
+unset($_POST['sort']);
+$_GET['sort'] = match ($trendingFilters['order'] ?? 'hot') {
+    'views' => ['views_count' => 'DESC'],
+    'popular' => ['likes' => 'DESC'],
+    default => ['trending' => 1],
+};
+if (isset($trendingFilters['order'])) {
+    $_POST['sort'] = $_GET['sort'];
+}
 $trendingPageRadius = 5;
 
 $trendingArgs = [Video::SORT_TYPE_VIEWABLE, false, !isToHidePrivateVideos()];
@@ -106,12 +119,15 @@ $_page->setExtraStyles(
     <div class="panel panel-default">
         <div class="panel-body">
             <form id="trendingFilters" class="content-toolbar trending-filters" method="get" action="<?php echo xss_esc($trendingURL); ?>">
-                <?php foreach ($trendingChoices as $filterName => [$filterLabel, $filterOptions]) { ?>
+                <?php foreach ($trendingChoices as $filterName => [$filterLabel, $filterOptions]) {
+                    $filterId = $filterName === 'order' ? 'trendingSort' : 'trending-' . $filterName;
+                    $selectedValue = $trendingFilters[$filterName] ?? array_key_first($filterOptions);
+                ?>
                     <div class="form-group">
-                        <label for="trending-<?php echo xss_esc($filterName); ?>"><?php echo xss_esc($filterLabel); ?></label>
-                        <select class="form-control" id="trending-<?php echo xss_esc($filterName); ?>" name="<?php echo xss_esc($filterName); ?>">
+                        <label for="<?php echo xss_esc($filterId); ?>"><?php echo xss_esc($filterLabel); ?></label>
+                        <select class="form-control" id="<?php echo xss_esc($filterId); ?>" name="<?php echo xss_esc($filterName); ?>">
                             <?php foreach ($filterOptions as $optionValue => $optionLabel) { ?>
-                                <option value="<?php echo xss_esc((string) $optionValue); ?>"<?php echo ($trendingFilters[$filterName] ?? '') === (string) $optionValue ? ' selected' : ''; ?>><?php echo xss_esc($optionLabel); ?></option>
+                                <option value="<?php echo xss_esc((string) $optionValue); ?>"<?php echo $selectedValue === (string) $optionValue ? ' selected' : ''; ?>><?php echo xss_esc($optionLabel); ?></option>
                             <?php } ?>
                         </select>
                     </div>
@@ -134,7 +150,7 @@ $_page->setExtraStyles(
                     ?>
                         <li class="trending-chip label label-default">
                             <span><?php echo xss_esc($chipLabel); ?></span>
-                            <a class="trending-chip-remove" href="<?php echo xss_esc($removeURL); ?>" aria-label="<?php echo xss_esc($chipLabel); ?>" title="<?php echo xss_esc($chipLabel); ?>">&times;</a>
+                            <a class="trending-chip-remove" href="<?php echo xss_esc($removeURL); ?>" aria-label="<?php echo xss_esc(__('Reset') . ' ' . $chipLabel); ?>" title="<?php echo xss_esc(__('Reset') . ' ' . $chipLabel); ?>">&times;</a>
                         </li>
                     <?php } ?>
                 </ul>
@@ -329,6 +345,11 @@ $_page->setExtraStyles(
 ?>
 <script>
     $(document).ready(function() {
+        document.getElementById('trendingFilters').addEventListener('formdata', function(event) {
+            if (event.formData.get('order') === 'hot') {
+                event.formData.delete('order');
+            }
+        });
         $('#trendingFilters').on('change', 'select', function() {
             this.form.requestSubmit();
         });
