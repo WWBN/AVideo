@@ -282,9 +282,9 @@ unset($_POST['current']);
                                 if ($isMyChannel) {
                                 ?>
                                     <div>
-                                        <span style=" cursor: pointer;" class="btn-link text-primary removeVideo" playlist_id="<?php echo $playlist['id']; ?>" video_id="<?php echo $value['id']; ?>">
-                                            <i class="fa fa-trash"></i> <?php echo __("Remove"); ?>
-                                        </span>
+                                        <button type="button" style="min-height: 44px; padding: 0; border: 0; cursor: pointer;" class="btn-link text-primary removeVideo" playlist_id="<?php echo $playlist['id']; ?>" video_id="<?php echo $value['id']; ?>">
+                                            <i class="fa fa-trash" aria-hidden="true"></i> <?php echo __("Remove"); ?>
+                                        </button>
                                     </div>
                                 <?php }
                                 ?>
