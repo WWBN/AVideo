@@ -192,6 +192,21 @@
 #videosListItems[aria-busy="true"] > .videoListItem:not(.loadingVideosList) { opacity: .55; }
 #videosListItems .videosListEmpty { padding: 36px 12px; text-align: center; }
 #videosListItems .videosListEmpty > i { font-size: 28px; margin-bottom: 12px; }
+#videosListItems .videosListEmptyActions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+}
+#videosListItems .videosListEmptyActions > .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 @media (prefers-reduced-motion: reduce) {
     #videosListItems .loading-background::after { animation: none; }
     #videosListItems > .videoListItem::before { transition: none; }
