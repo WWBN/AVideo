@@ -88,5 +88,6 @@
 .commentsList .commentText a.commentTimestamp { color: var(--link-color, LinkText); font-variant-numeric: tabular-nums; }
 .commentsList .commentText a.commentTimestamp:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 @media (max-width: 767px) {
-    .commentsList .commentText a.commentTimestamp { display: inline-block; min-height: 32px; line-height: 32px; }
+    .commentsList .commentsButtonsGroup > .btn { min-height: 44px; padding: 6px 12px; }
+    .commentsList .commentText a.commentTimestamp { display: inline-block; min-height: 44px; line-height: 44px; padding: 0 6px; }
 }
