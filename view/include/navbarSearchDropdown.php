@@ -1,3 +1,18 @@
+<?php if (!class_exists('Layout')) { return; } ?>
+<style>
+    .searchFilterPanel .searchHTMLsearchType { margin: 0; }
+    @media (max-width: 767px) {
+        .searchFilterPanel .searchHTMLsearchType .form-check-label {
+            display: flex;
+            align-items: center;
+            min-height: 44px;
+            gap: 8px;
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        #searchFilterPanel .tab-pane.fade { transition: none; }
+    }
+</style>
 <div class="dropdown" id="filterDropdown">
     <?php
     if (class_exists('TagsHasVideos')) {
@@ -15,6 +30,7 @@
             <ul class="nav nav-pills filterTabs" role="tablist">
                 <li class="active"><a data-toggle="tab" href="#search-tab" id="search-tab-label" role="tab" aria-controls="search-tab" aria-selected="true" tabindex="0" rel="nofollow"><i class="fas fa-search" aria-hidden="true"></i> <span><?php echo __('Search in'); ?></span><span class="badge filterTabCount" hidden></span></a></li>
                 <li><a data-toggle="tab" href="#filter-tab" id="filter-tab-label" role="tab" aria-controls="filter-tab" aria-selected="false" tabindex="-1" rel="nofollow"><i class="fas fa-list" aria-hidden="true"></i> <span><?php echo __('Categories'); ?></span><span class="badge filterTabCount" hidden></span></a></li>
+                <li><a data-toggle="tab" href="#filter-type-tab" id="filter-type-tab-label" role="tab" aria-controls="filter-type-tab" aria-selected="false" tabindex="-1" rel="nofollow"><i class="fas fa-film" aria-hidden="true"></i> <span><?php echo htmlspecialchars(__('Type'), ENT_QUOTES, 'UTF-8'); ?></span><span class="badge filterTabCount" hidden></span></a></li>
                 <?php
                 if (!empty($tags)) {
                 ?>
@@ -37,6 +53,9 @@
                     <?php
                     Layout::getSearchCategoriesHTML();
                     ?>
+                </div>
+                <div id="filter-type-tab" role="tabpanel" aria-labelledby="filter-type-tab-label" class="tab-pane fade">
+                    <?php Layout::getSearchTypeHTML(); ?>
                 </div>
                 <div id="filter-tags-tab" role="tabpanel" aria-labelledby="filter-tags-tab-label" class="tab-pane fade">
                     <?php

@@ -8,13 +8,15 @@
         </div>
         <div class="input-group" id="mysearch">
             <form class="navbar-form form-inline input-group" role="search" id="searchForm" method="get" action="<?php echo $global['webSiteRootURL']; ?>">
-                <span class="input-group-prepend">
-                    <button type="button" id="filterButton"
-                            class="btn btn-default navbar-btn dropdown-toggle"
-                            aria-controls="searchFilterPanel" aria-label="<?php echo __('Filters'); ?>" aria-expanded="false">
-                        <i class="fas fa-sliders-h" aria-hidden="true"></i>
-                    </button>
-                </span>
+                <?php if (class_exists('Layout')) { ?>
+                    <span class="input-group-prepend">
+                        <button type="button" id="filterButton"
+                                class="btn btn-default navbar-btn dropdown-toggle"
+                                aria-controls="searchFilterPanel" aria-label="<?php echo htmlspecialchars(__('Filters'), ENT_QUOTES, 'UTF-8'); ?>" aria-expanded="false">
+                            <i class="fas fa-sliders-h" aria-hidden="true"></i>
+                        </button>
+                    </span>
+                <?php } ?>
                 <input class="form-control globalsearchfield" type="text" name="search" placeholder="<?php echo __("Search"); ?>" aria-label="<?php echo __('Search'); ?>" enterkeyhint="search" id="searchFormInput">
                 <span class="input-group-append">
                     <button class="btn btn-default btn-outline-secondary border-right-0 border py-2 faa-parent animated-hover" type="submit" id="buttonSearch" aria-label="<?php echo __('Search'); ?>">
@@ -47,6 +49,19 @@
         searchSelectedTag = $('#filter-tags-tab .form-check-input:checked').closest('.form-check-label').text().trim();
     }
 
+    function normalizeSearchType(value) {
+        return value === 'video' || value === 'audio' ? value : 'all';
+    }
+
+    function applySearchType(formData) {
+        var type = normalizeSearchType(formData.get('searchType'));
+        if (type === 'all') {
+            formData.delete('searchType');
+        } else {
+            formData.set('searchType', type);
+        }
+    }
+
     function searchFilterIsDirty() {
         return $('#searchFilterPanel input').filter(function () {
             return this.checked !== this.defaultChecked;
@@ -54,6 +69,36 @@
     }
 
     $(document).ready(function () {
+        var $types = $('.searchHTMLsearchType input[name="searchType"]');
+        var requestedTypes = new URLSearchParams(window.location.search).getAll('searchType');
+        var selectedType = normalizeSearchType(requestedTypes.pop());
+        // A restored choice is active, while Reset always returns to All.
+        $types.each(function () {
+            this.defaultChecked = this.value === 'all';
+            this.checked = this.value === selectedType;
+        }).on('change', function () {
+            var selected = normalizeSearchType(this.value);
+            $types.each(function () {
+                this.checked = this.value === selected;
+            });
+            setSearchFilterIcon();
+        }).on('keydown', function (event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                if ($(this).closest('#searchOptionsMenu').length) {
+                    searchOptionsButton();
+                } else {
+                    $('#searchForm').trigger('submit');
+                }
+            }
+        });
+        // The navbar also calls form.submit() directly, which skips submit listeners.
+        var form = document.getElementById('searchForm');
+        if (form) {
+            form.addEventListener('formdata', function (event) {
+                applySearchType(event.formData);
+            });
+        }
         $('#searchFilterPanel').on('change', 'input', setSearchFilterIcon);
         $('#searchFilterReset').on('click', function (event) {
             event.stopPropagation();
@@ -85,7 +130,8 @@
             }).length > 0;
             barActive = barActive || changed;
             $label.text(changed && isRadio ? $checked.closest('.form-check-label').text().trim() : $label.attr('data-default-label'));
-            $(this).find('.searchOptionsChip .badge').text($checked.length).prop('hidden', isRadio);
+            var isType = $inputs.is('[name="searchType"]');
+            $(this).find('.searchOptionsChip .badge').text($checked.length).prop('hidden', isType ? !changed : isRadio);
             $(this).children('.searchOptionsChip').toggleClass('btn-primary', changed).toggleClass('btn-default', !changed);
         });
         $('#searchOptionsClear').prop('hidden', !barActive);
