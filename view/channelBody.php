@@ -276,6 +276,15 @@ function tabContentClass(string $tab): string
                     echo $about;
                 } else {
                 ?>
+                    <style>
+                        @media (max-width: 767px) {
+                            #aboutAreaShowMoreBtn {
+                                min-height: 44px;
+                                padding: 8px 16px;
+                                font-size: 14px;
+                            }
+                        }
+                    </style>
                     <div id="aboutAreaPreContent">
                         <div id="aboutAreaContent">
                             <?php echo $about; ?>
