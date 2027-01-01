@@ -14,7 +14,8 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
         echo "<!-- advancedCustom->commentsNoIndex-->";
     }
     echo '<link rel="stylesheet" href="' . getURL('view/css/comments.css') . '">';
-    $commentTemplate = json_encode(file_get_contents($global['systemRootPath'] . 'view/videoComments_template.php'));
+    $commentTemplate = file_get_contents($global['systemRootPath'] . 'view/videoComments_template.php');
+    $commentTemplate = json_encode(str_replace('{copyLinkText}', htmlspecialchars(__('Copy link'), ENT_QUOTES, 'UTF-8'), $commentTemplate));
     if ($commentListsOnly) {
         // My Comments has multiple lists and a popup composer, without a new top-level comment.
         ?>
@@ -364,6 +365,24 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
         var commentHighlightTimer;
         var commentsHaveMore = false;
         var commentTargetMissing = false;
+
+        function copyCommentLink(event) {
+            event.stopPropagation();
+            var id = this.dataset.copyCommentId;
+            var videoId = this.dataset.videosId;
+            if (!/^[1-9]\d*$/.test(id) || !/^[1-9]\d*$/.test(videoId) ||
+                !Number.isSafeInteger(Number(id)) || !Number.isSafeInteger(Number(videoId))) return;
+
+            var url = webSiteRootURL + 'video/' + videoId + '#comment_' + id;
+            if (window.isSecureContext && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                return navigator.clipboard.writeText(url).then(function() {
+                    avideoToastSuccess(<?php echo json_encode(__('Copied!')); ?>);
+                }, function() {
+                    copyToClipboard(url);
+                });
+            }
+            copyToClipboard(url);
+        }
 
         function parseCommentHash() {
             if (typeof refreshMyComments === 'function') return 0;
@@ -840,6 +859,8 @@ if ($commentListsOnly || User::canSeeCommentTextarea()) {
             var selector = '#comment_' + comments_id + ' > .media-body > .commentsButtonsGroup .total_replies';
             $(selector).text(parseInt($(selector).text()) + total);
         }
+
+        $(document).on('click', '.commentCopyLinkBtn', copyCommentLink);
 
         <?php if (!$commentListsOnly) { ?>
         $(document).ready(function() {

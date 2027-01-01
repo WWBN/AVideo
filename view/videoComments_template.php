@@ -55,6 +55,9 @@
             <button class="btn btn-default no-outline btn-xs delete hideIfUserCanNotAdminComment" onclick="deleteComment({id})">
                 <i class="fa fa-trash" aria-hidden="true"></i>
             </button>
+            <button type="button" class="btn btn-default btn-xs commentCopyLinkBtn" data-copy-comment-id="{id}" data-videos-id="{videos_id}" title="{copyLinkText}">
+                <i class="fas fa-link" aria-hidden="true"></i> <span class="commentCopyLinkLabel">{copyLinkText}</span>
+            </button>
             <button class="btn btn-default no-outline btn-xs hideIfHasVideosId" onclick="document.location=webSiteRootURL+'video/{videos_id}#comment_{id}'">
                 <i class="fas fa-external-link-square-alt"></i> Go to video
             </button>
