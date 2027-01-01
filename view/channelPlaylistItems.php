@@ -52,6 +52,27 @@ $current = getCurrentPage();
 unset($_POST['current']);
 ?>
 <div class="programsContainerItem">
+    <style>
+        .programsContainerItem .plHeadingInfo { max-width: 100%; overflow-wrap: anywhere; }
+        .programsContainerItem .plSummary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
+        .programsContainerItem .plSummary > * { max-width: 100%; white-space: normal; }
+        .programsContainerItem .plPlayAll { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 5px 10px; }
+        .programsContainerItem .plPlayAll:focus { outline: 2px solid currentColor; outline-offset: -4px; }
+        .programsContainerItem .panel-heading .plHeadingInfo ~ a.playAll { display: none; }
+        .programsContainerItem .panel-heading .pull-right.btn-group { max-width: 100%; flex-wrap: wrap; }
+        @media (max-width: 767px) {
+            .programsContainerItem .panel[playListId] { min-width: 0; overflow-wrap: anywhere; }
+            .programsContainerItem .panel[playListId] > .panel-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+            .programsContainerItem .panel-heading > *,
+            .programsContainerItem .panel-heading .btn-group > *,
+            .programsContainerItem .galleryVideo { box-sizing: border-box; min-width: 0; max-width: 100%; }
+            .programsContainerItem .plHeadingInfo { flex-basis: 100%; }
+            .programsContainerItem .panel-heading .btn { white-space: normal; }
+            .programsContainerItem .panel[playListId] :is(img, video, iframe, input, textarea, pre) { box-sizing: border-box; max-width: 100%; }
+            .programsContainerItem .panel[playListId] pre { white-space: pre-wrap; }
+            .programsContainerItem .galleryVideo { position: relative; }
+        }
+    </style>
     <?php
     if (empty($playlists)) {
         if ($current == 1) {
@@ -72,12 +93,14 @@ unset($_POST['current']);
         $get = ['channelName' => $_GET['channelName']];
     }
     $program = AVideoPlugin::loadPluginIfEnabled('PlayLists');
+    $plVideosLabel = htmlspecialchars(__('Videos'), ENT_QUOTES, 'UTF-8');
     foreach ($playlists as $key => $playlist) {
         @$timesC[__LINE__] += microtime(true) - $startC;
         $startC = microtime(true);
         unsetCurrentPage();
         $_REQUEST['rowCount'] = 6;
         $videosArrayId = PlayList::getVideosIdFromPlaylist($playlist['id']);
+        $videosArrayId = is_array($videosArrayId) ? array_values($videosArrayId) : [];
         unsetCurrentPage();
         $_REQUEST['rowCount'] = 6;
         @$timesC[__LINE__] += microtime(true) - $startC;
@@ -86,21 +109,44 @@ unset($_POST['current']);
         $_REQUEST['rowCount'] = 6;
 
         //getAllVideos($status = Video::SORT_TYPE_VIEWABLE, $showOnlyLoggedUserVideos = false, $ignoreGroup = false, $videosArrayId = array(), $getStatistcs = false, $showUnlisted = false, $activeUsersOnly = true)
-        if (empty($videosArrayId) && ($playlist['status'] == "favorite" || $playlist['status'] == "watch_later")) {
-            unset($playlists[$key]);
-            continue;
-        } elseif (empty($videosArrayId)) {
+        if (empty($videosArrayId)) {
             $videosP = [];
         } else {
             // only the owner's own channel view may bypass group/unlisted restrictions here
+            // fetch every member so the count and the first episode are exact; only six tiles are shown below
+            $_REQUEST['rowCount'] = count($videosArrayId);
             $videosP = Video::getAllVideos(Video::SORT_TYPE_VIEWABLE, false, $isMyChannel, $videosArrayId, false, $isMyChannel);
-            //var_dump($videosArrayId);exit;
-        } //var_dump($videosArrayId, $videosP); exit;
-        $totalDuration = 0;
-        foreach ($videosP as $value) {
-            //var_dump($value['id'], $value['title'], $value['duration']);echo '<br>';
-            $totalDuration += durationToSeconds($value['duration']);
         }
+        $plPlayAllLink = '';
+        $plEpisodeLinks = [];
+        $plVideoCount = 0;
+        $videosById = is_array($videosP) ? array_column($videosP, null, 'id') : [];
+        $videosP = [];
+        $_REQUEST['site'] = get_domain($global['webSiteRootURL']);
+        // Preserve saved positions when the visibility filter omits an episode.
+        foreach ($videosArrayId as $plIndex => $plVideoId) {
+            $plVideo = $videosById[$plVideoId] ?? null;
+            if (empty($plVideo['created'])) {
+                continue;
+            }
+            $plVideoCount++;
+            if ($plVideoCount > 6) {
+                continue;
+            }
+            $videosP[$plIndex] = $plVideo;
+            if (!empty($program)) {
+                $cleanTitle = $plVideo['clean_title'] ?? '';
+                $episodeURL = PlayLists::getURL($playlist['id'], $plIndex, $channelName, $playlist['name'], $cleanTitle);
+                if (!empty($episodeURL) && $cleanTitle !== '' && !str_contains(rawurldecode($episodeURL), $cleanTitle)) {
+                    $episodeURL = addQueryStringParameter($episodeURL, 'clean_title', $cleanTitle);
+                }
+                $plEpisodeLinks[$plIndex] = $episodeURL;
+                if (count($videosP) === 1) {
+                    $plPlayAllLink = $plEpisodeLinks[$plIndex];
+                }
+            }
+        }
+        unset($videosById, $plVideo);
 
         $_REQUEST['rowCount'] = $rowCount;
         @$timesC[__LINE__] += microtime(true) - $startC;
@@ -116,19 +162,31 @@ unset($_POST['current']);
         $countSuccess++;
     ?>
         <!-- channelPlaylistItems -->
-        <div class="panel panel-default" playListId="<?php echo $playlist['id']; ?>">
+        <div class="panel panel-default" playListId="<?php echo (int) $playlist['id']; ?>">
             <div class="panel-heading clearfix">
-                <div class="pull-left">
+                <div class="pull-left plHeadingInfo">
                     <strong style="font-size: 1.1em;" class="playlistName">
                         <!-- <?php echo basename(__FILE__); ?> -->
                         <a href="<?php echo "{$global['webSiteRootURL']}viewProgram/{$playlist['id']}/" . urlencode($playlist['name']); ?>"><?php echo __($playlist['name']); ?></a>
-                    </strong><br>
-                    <small class="text-muted">
-                        <?php echo seconds2human(PlayList::getTotalDurationFromPlaylistInSeconds($playlist['id'])); ?>
-                    </small>
+                    </strong>
+                    <div class="plSummary">
+                        <small class="text-muted">
+                            <?php echo seconds2human(PlayList::getTotalDurationFromPlaylistInSeconds($playlist['id'])); ?>
+                        </small>
+                        <span class="badge plVideoCount" title="<?php echo $plVideosLabel; ?>">
+                            <i class="fas fa-film" aria-hidden="true"></i> <span class="plCountValue"><?php echo $plVideoCount; ?></span> <?php echo $plVideosLabel; ?>
+                        </span>
+                        <?php if (!empty($plPlayAllLink)) { ?>
+                            <a class="btn btn-xs btn-primary plPlayAll hrefLink" href="<?php echo htmlspecialchars($plPlayAllLink, ENT_QUOTES, 'UTF-8'); ?>">
+                                <i class="fas fa-play" aria-hidden="true"></i> <?php echo htmlspecialchars(__('Play All'), ENT_QUOTES, 'UTF-8'); ?>
+                            </a>
+                        <?php } ?>
+                    </div>
                 </div>
                 <?php
-                PlayLists::getPLButtons($playlist['id']);
+                if (!empty($program)) {
+                    PlayLists::getPLButtons($playlist['id']);
+                }
                 ?>
             </div>
 
@@ -137,7 +195,7 @@ unset($_POST['current']);
             ?>
                 <div class="panel-body">
                     <?php
-                    $serie = PlayLists::isPlayListASerie($playlist['id']);
+                    $serie = !empty($program) ? PlayLists::isPlayListASerie($playlist['id']) : false;
                     if (!empty($serie)) {
                         $category = new Category($serie['categories_id']);
                     ?>
@@ -205,17 +263,8 @@ unset($_POST['current']);
                     ?>
                     <div class="clearfix"></div>
                     <?php
-                    $count = 0;
-                    $_REQUEST['site'] = get_domain($global['webSiteRootURL']);
-                    foreach ($videosP as $value) {
-                        // make sure the video exists
-                        if (empty($value['created'])) {
-                            $count++;
-                            continue;
-                        }
-
-                        $episodeLink = PlayLists::getURL($playlist['id'], $count, $channelName, $playlist['name'], $value['clean_title']);
-                        $count++;
+                    foreach ($videosP as $plIndex => $value) {
+                        $episodeLink = $plEpisodeLinks[$plIndex] ?? Video::getLink($value['id'], $value['clean_title'] ?? '');
                         $name = User::getNameIdentificationById($value['users_id']);
                         $class = '';
                     ?>
@@ -223,7 +272,7 @@ unset($_POST['current']);
                             <?php
                             echo Video::getVideoImagewithHoverAnimationFromVideosId($value);
                             ?>
-                            <a class="h6 galleryLink hrefLink" href="<?php echo $episodeLink; ?>" title="<?php echo getSEOTitle($value['title']); ?>">
+                            <a class="h6 galleryLink hrefLink" href="<?php echo htmlspecialchars($episodeLink, ENT_QUOTES, 'UTF-8'); ?>" title="<?php echo getSEOTitle($value['title']); ?>">
                                 <strong class="title"><?php echo getSEOTitle($value['title']); ?></strong>
                             </a>
                             <div class="galeryDetails" style="min-height: 60px;">
@@ -296,7 +345,7 @@ unset($_POST['current']);
 
             <?php
             }
-            if (PlayLists::showTVFeatures()) {
+            if (!empty($program) && PlayLists::showTVFeatures()) {
             ?>
                 <div class="panel-footer">
                     <?php
@@ -318,9 +367,46 @@ unset($_POST['current']);
     $_GET['channelName'] = $channelName;
     ?>
     <script>
+        function updateChannelPlaylistAfterRemoval(tile) {
+            var panel = tile.closest('.panel[playListId]');
+            var links = Array.from(panel.querySelectorAll('.panel-body > .galleryVideo > a.galleryLink'));
+            var removed = links.indexOf(tile.querySelector(':scope > a.galleryLink'));
+            if (removed < 0) {
+                return;
+            }
+            var programPath = '/program/' + panel.getAttribute('playListId') + '/';
+            links.slice(removed + 1).forEach(function(link) {
+                var url = new URL(link.href);
+                var start = url.pathname.indexOf(programPath);
+                if (start < 0) {
+                    return;
+                }
+                start += programPath.length;
+                var position = url.pathname.slice(start).split('/')[0];
+                if (/^\d+$/.test(position) && Number(position) > 0) {
+                    url.pathname = url.pathname.slice(0, start) + (Number(position) - 1) + url.pathname.slice(start + position.length);
+                    link.href = url.href;
+                }
+            });
+            links.splice(removed, 1);
+            tile.remove();
+            var count = panel.querySelector('.plCountValue');
+            var remaining = Math.max(0, Number(count.textContent) - 1);
+            count.textContent = remaining;
+            var play = panel.querySelector('.plPlayAll');
+            if (play && links.length) {
+                play.href = links[0].href;
+            } else if (play) {
+                play.remove();
+            }
+            if (!links.length && remaining > 0) {
+                $('#channelPlaylists').load(webSiteRootURL + 'view/channelPlaylist.php?channelName=' + encodeURIComponent(channelName));
+            }
+        }
+
         $(function() {
             $('.removeVideo').click(function() {
-                currentObject = this;
+                var currentObject = this;
                 swal({
                         title: "<?php echo __("Are you sure?"); ?>",
                         text: "<?php echo __("You will not be able to recover this action!"); ?>",
@@ -342,9 +428,18 @@ unset($_POST['current']);
                                 },
                                 type: 'post',
                                 success: function(response) {
+                                    if (!response || !response.status || Number(response.status) <= 0) {
+                                        avideoToastError(__('An error occurred'));
+                                        return;
+                                    }
+                                    updateChannelPlaylistAfterRemoval(currentObject.closest('.galleryVideo'));
                                     reloadPlayLists();
                                     $(".playListsIds" + video_id).prop("checked", false);
-                                    $(currentObject).closest('.galleryVideo').fadeOut();
+                                },
+                                error: function() {
+                                    avideoToastError(__('An error occurred'));
+                                },
+                                complete: function() {
                                     modal.hidePleaseWait();
                                 }
                             });
