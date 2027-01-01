@@ -51,13 +51,13 @@ if (empty($GLOBALS['liveSignalPanelAssets'])) {
     </div>
     <div class="panel-body" style="overflow: hidden;">
 
-        <div class="form-group" id="ServerURL">
+        <div class="form-group clearfix" id="ServerURL" style="padding-bottom: 15px; margin-bottom: 20px; border-bottom: 1px solid currentColor; border-bottom-color: color-mix(in srgb, currentColor 25%, transparent);">
             <label for="server"><i class="fa fa-server"></i> <?php echo __("Server URL"); ?>:</label>
             <?php
             getInputCopyToClipboard('server', Live::getRTMPLinkWithOutKey(User::getId()));
             ?>
         </div>
-        <div class="form-group" id="ServerName">
+        <div class="form-group clearfix" id="ServerName" style="padding-bottom: 15px; margin-bottom: 20px; border-bottom: 1px solid currentColor; border-bottom-color: color-mix(in srgb, currentColor 25%, transparent);">
             <label for="streamkey" class="text-warning"><i class="fa fa-key"></i> <i class="fa fa-lock" aria-hidden="true"></i> <?php echo __("Stream name/key"); ?>: </label>
             <div class="input-group">
                 <span class="input-group-btn">
