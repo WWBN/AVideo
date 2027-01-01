@@ -458,8 +458,47 @@ $videoDetails['menus'] = _ob_get_clean();
                 <div class="col-xs-4 col-sm-2 col-lg-2 text-right"><strong><?php echo __("Description"); ?>:</strong></div>
                 <div class="col-xs-8 col-sm-10 col-lg-10 descriptionArea" itemprop="description">
                     <?php
+                    if (!function_exists('avideoLinkifyHashtags')) {
+                        function avideoLinkifyHashtags($html)
+                        {
+                            global $global;
+                            if (!is_string($html) || strpos($html, '#') === false || empty($global['webSiteRootURL'])) {
+                                return $html;
+                            }
+
+                            // Keep comments and quoted attributes containing > inside their tags.
+                            $parts = preg_split('~(<!--.*?-->|<(?:[^>"\x27]++|"[^"]*"|\x27[^\x27]*\x27)*>)~s', $html, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+                            if ($parts === false) {
+                                return $html;
+                            }
+                            $depth = 0;
+                            $pattern = '~(?<![\p{L}\p{M}\p{N}_&#/])#(\p{L}[\p{L}\p{M}\p{N}_]{0,49})(?![\p{L}\p{M}\p{N}_])~u';
+                            $searchURL = $global['webSiteRootURL'] . '?search=';
+                            $callback = function ($matches) use ($searchURL) {
+                                $href = htmlspecialchars($searchURL . urlencode($matches[1]), ENT_QUOTES, 'UTF-8');
+                                return '<a class="descriptionHashtag" href="' . $href . '">' . htmlspecialchars($matches[0], ENT_QUOTES, 'UTF-8') . '</a>';
+                            };
+                            foreach ($parts as $key => $part) {
+                                if ($part[0] === '<') {
+                                    if (preg_match('~^<(/?)(?:a|script|style|code|pre)(?=\s|/?>)~i', $part, $tag)) {
+                                        $depth = $tag[1] === '/' ? max(0, $depth - 1) : $depth + 1;
+                                    }
+                                } elseif ($depth === 0 && strpos($part, '#') !== false) {
+                                    // The description formatter may encode Unicode letters and marks as entities.
+                                    if (strpos($part, '&') !== false) {
+                                        $part = preg_replace_callback('~&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});~', function ($entity) {
+                                            $character = html_entity_decode($entity[0], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                                            return preg_match('~^[\p{L}\p{M}\p{N}]$~u', $character) ? $character : $entity[0];
+                                        }, $part) ?? $part;
+                                    }
+                                    $parts[$key] = preg_replace_callback($pattern, $callback, $part) ?? $part;
+                                }
+                            }
+                            return implode('', $parts);
+                        }
+                    }
                     // Timestamps (MM:SS / H:MM:SS) seek the player, as in comments
-                    $descriptionHTML = linkifyTimestamps(Video::htmlDescription($video['description']));
+                    $descriptionHTML = avideoLinkifyHashtags(linkifyTimestamps(Video::htmlDescription($video['description'])));
                     if (empty($advancedCustom->disableShowMOreLessDescription)) {
                     ?>
                         <div class="descriptionAreaPreContent">
