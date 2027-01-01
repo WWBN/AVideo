@@ -234,6 +234,29 @@ function tabContentClass(string $tab): string
                     font-size: 13px;
                     overflow-wrap: anywhere;
                 }
+                .channel-layout .channel-identity .social-network {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 8px;
+                }
+                .channel-layout .channel-identity .social-network li {
+                    margin: 0;
+                }
+                .channel-layout .channel-identity .social-network li a {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    min-width: 44px;
+                    min-height: 44px;
+                }
+                .channel-layout .channel-identity .social-network li a i {
+                    margin: 0;
+                    line-height: 1;
+                }
+                .channel-layout .channel-identity .social-network li a:focus-visible {
+                    outline: 2px solid currentColor;
+                    outline-offset: 2px;
+                }
             </style>
             <div class="row channel-heading">
                 <?php if ($channelShowBranding) { ?>
