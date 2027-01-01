@@ -225,7 +225,7 @@ $_page->setExtraStyles(
                                             <?php
                                             if (!empty($value['iconClass'])) {
                                             ?>
-                                                <i class="<?php echo $value['iconClass']; ?>"></i>
+                                                <i aria-hidden="true" class="<?php echo $value['iconClass']; ?>"></i>
                                             <?php
                                             }
                                             ?>
@@ -248,7 +248,7 @@ $_page->setExtraStyles(
                                 if (empty($advancedCustom->doNotDisplayViews)) {
                                 ?>
                                     <div>
-                                        <i class="fa fa-eye"></i>
+                                        <i aria-hidden="true" class="fa fa-eye"></i>
                                         <span itemprop="interactionCount">
                                             <?php echo number_format_short($value['views_count']); ?> <?php echo __("Views"); ?>
                                         </span>
@@ -258,7 +258,7 @@ $_page->setExtraStyles(
                                 if (!empty($advancedCustom->showCreationTimeOnVideoItem)) {
                                 ?>
                                     <div>
-                                        <i class="far fa-clock"></i>
+                                        <i aria-hidden="true" class="far fa-clock"></i>
                                         <?php echo humanTiming(strtotime($value['videoCreation']), 0, true, true); ?>
                                     </div>
                                 <?php
@@ -269,7 +269,7 @@ $_page->setExtraStyles(
                                 ?>
                                     <div>
                                         <a href="<?php echo User::getChannelLink($value['users_id']); ?>">
-                                            <i class="fa fa-user"></i>
+                                            <i aria-hidden="true" class="fa fa-user"></i>
                                             <?php echo User::getNameIdentificationById($value['users_id']); ?>
                                         </a>
                                         <?php if ((!empty($value['description'])) && !empty($obj->Description)) { ?>
@@ -281,7 +281,7 @@ $_page->setExtraStyles(
                                 if (Video::canEdit($value['id'])) { ?>
                                     <div>
                                         <a href="<?php echo $global['webSiteRootURL']; ?>mvideos?video_id=<?php echo $value['id']; ?>">
-                                            <i class="fa fa-edit"></i> <?php echo __("Edit Video"); ?>
+                                            <i aria-hidden="true" class="fa fa-edit"></i> <?php echo __("Edit Video"); ?>
                                         </a>
                                     </div>
                                 <?php
