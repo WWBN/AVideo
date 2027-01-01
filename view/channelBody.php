@@ -225,6 +225,16 @@ function tabContentClass(string $tab): string
                 </a>
             <?php } ?>
 
+            <style>
+                .channel-layout .channel-identity .channel-stats {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 4px 6px;
+                    margin: 4px 0 8px;
+                    font-size: 13px;
+                    overflow-wrap: anywhere;
+                }
+            </style>
             <div class="row channel-heading">
                 <?php if ($channelShowBranding) { ?>
                     <div class="channel-avatar">
@@ -236,6 +246,33 @@ function tabContentClass(string $tab): string
                         <?php echo $user->getNameIdentificationBd(); ?>
                         <?php echo User::getEmailVerifiedIcon($user_id); ?>
                     </h1>
+                    <?php
+                    $channelStats = [];
+                    if ($showChannelVideosTab && !User::hasBLockedUser($user_id)) {
+                        $channelStats[] = $uploadedTotalVideos . ' ' . __('Videos');
+                        // Filtered or incomplete listings cannot provide a channel view total.
+                        if ($channelSearch === '' && empty($advancedCustom->doNotDisplayViews) && is_array($uploadedVideos)
+                            && count($uploadedVideos) === $uploadedTotalVideos) {
+                            $channelViewCounts = array_column($uploadedVideos, 'views_count');
+                            if (count($channelViewCounts) === $uploadedTotalVideos
+                                && count(array_filter($channelViewCounts, 'is_numeric')) === $uploadedTotalVideos) {
+                                $channelStats[] = number_format(array_sum($channelViewCounts)) . ' ' . __('Views');
+                            }
+                        }
+                    }
+                    $channelCreated = is_callable([$user, 'getCreated']) ? $user->getCreated() : ($user->created ?? null);
+                    if (is_string($channelCreated) && preg_match('/^(\d{4})-(\d{2})-(\d{2})(?: [01]\d:[0-5]\d:[0-5]\d| 2[0-3]:[0-5]\d:[0-5]\d)?$/D', $channelCreated, $channelDate)
+                        && checkdate((int) $channelDate[2], (int) $channelDate[3], (int) $channelDate[1])) {
+                        $channelStats[] = __('Joined') . ' ' . $channelDate[1];
+                    }
+                    if (!empty($channelStats)) { ?>
+                        <p class="channel-stats text-muted">
+                            <?php foreach ($channelStats as $channelStatIndex => $channelStat) { ?>
+                                <?php if ($channelStatIndex > 0) { ?><span aria-hidden="true">&middot;</span><?php } ?>
+                                <span><?php echo htmlspecialchars($channelStat, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></span>
+                            <?php } ?>
+                        </p>
+                    <?php } ?>
                     <ul class="social-network social-circle">
                         <?php
                         $socialMedia = CustomizeUser::getSocialMedia();
@@ -316,6 +353,29 @@ function tabContentClass(string $tab): string
                         <?php if (!empty($availableTabs)) { ?>
                         <style>
                             @media (max-width: 767px) {
+                                .channel-page {
+                                    max-width: 100%;
+                                    overflow-x: clip;
+                                }
+                                .channel-layout .galleryLayout > .row {
+                                    margin-left: 0;
+                                    margin-right: 0;
+                                }
+                                .channel-layout .channel-heading {
+                                    display: flex;
+                                    flex-wrap: wrap;
+                                }
+                                .channel-layout .channel-identity,
+                                .channel-layout .channel-identity .channel-stats,
+                                .channel-layout .channel-identity .channel-stats > span {
+                                    min-width: 0;
+                                    max-width: 100%;
+                                    white-space: normal;
+                                    overflow-wrap: anywhere;
+                                }
+                                .channel-layout .channel-identity {
+                                    flex: 1 1 160px;
+                                }
                                 .channel-layout .tabbable-line > ul.nav.nav-tabs {
                                     display: flex;
                                     flex-wrap: nowrap;
