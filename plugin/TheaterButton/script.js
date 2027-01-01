@@ -1,55 +1,96 @@
 
-function compress() {
-    console.log("compress");
-    $("body").removeClass('ypt-is-expanded');
-    $("body").addClass('ypt-is-compressed');
-    $("#modeYoutubeTop").prependTo("#modeYoutubeBottomContent");
-    $("#avideoTheaterButton").removeClass('ypt-compress');
-    $("#avideoTheaterButton").addClass('ypt-expand');
-    $("#avideoTheaterButton").attr("title","Switch to Theater Mode");
-    $("#avideoTheaterButton").find('.vjs-control-text').text("Switch to Theater Mode");
-    
-    Cookies.set('compress', true, {
-        path: '/',
-        expires: 365
-    });
-    isCompressed = true;
-}
-function expand() {
-    console.log("expand");
-    $("body").removeClass('ypt-is-compressed');
-    $("body").addClass('ypt-is-expanded');
-    $("#modeYoutubeTop").prependTo("#modeYoutubePrincipal");
-    $("#avideoTheaterButton").removeClass('ypt-expand');
-    $("#avideoTheaterButton").addClass('ypt-compress');
-    $("#avideoTheaterButton").attr("title","Switch to Compressed Mode");
-    $("#avideoTheaterButton").find('.vjs-control-text').text("Switch to Compressed Mode");
-    
-    Cookies.set('compress', false, {
-        path: '/',
-        expires: 365
-    });
-    isCompressed = false;
+var avideoTheaterKey = 'avideo.theater.compressed';
+var avideoTheaterPreference;
+
+function isCompressedVar() {
+    return typeof isCompressed !== 'undefined' && !!isCompressed;
 }
 
-function isCompressedVar(){
-    if(typeof isCompressed === 'undefined'){
-        return false;
+function updateTheaterButton() {
+    var button = document.getElementById('avideoTheaterButton');
+    if (!button) {
+        return;
     }
-    return !empty(isCompressed);
+    var on = isCompressedVar();
+    var labels = window.avideoTheaterLabels || {};
+    var label = on ? (labels.compress || 'Compress') : (labels.expand || 'Expand');
+    $(button).toggleClass('ypt-expand', on).toggleClass('ypt-compress', !on)
+        .attr('title', label).attr('aria-pressed', String(on))
+        .find('.vjs-control-text').text(label);
+}
+
+function applyTheater(on) {
+    var top = document.getElementById('modeYoutubeTop');
+    var target = document.getElementById(on ? 'modeYoutubeBottomContent' : 'modeYoutubePrincipal');
+    if (!top || !target) {
+        return;
+    }
+    var button = document.getElementById('avideoTheaterButton');
+    var focused = button && button.contains(document.activeElement);
+    isCompressed = on;
+    $('body').toggleClass('ypt-is-compressed', on).toggleClass('ypt-is-expanded', !on);
+    if (top.parentNode !== target) {
+        $(top).prependTo(target);
+        if (focused) {
+            button.focus({preventScroll: true});
+        }
+    }
+    updateTheaterButton();
+}
+
+function chooseTheater(on) {
+    if (window.innerWidth < 992 || !document.getElementById('modeYoutubeTop')) {
+        return;
+    }
+    applyTheater(on);
+    if (isCompressedVar() !== on) {
+        return;
+    }
+    avideoTheaterPreference = on;
+    try {
+        localStorage.setItem(avideoTheaterKey, on ? '1' : '0');
+    } catch (error) {
+        // Keep the choice in memory and use the existing cookie when storage is blocked.
+    }
+    if (typeof Cookies !== 'undefined') {
+        Cookies.set('compress', on, {path: '/', expires: 365});
+    }
+}
+
+function compress() {
+    chooseTheater(true);
+}
+
+function expand() {
+    chooseTheater(false);
 }
 
 function toogleEC() {
-    if (isCompressedVar()) {
-        expand();
-    } else {
-        compress();
-    }
+    chooseTheater(!isCompressedVar());
 }
+
 $(function () {
-    if (isCompressedVar()) {
-        compress();
-    } else {
-        expand();
+    if (!document.getElementById('modeYoutubeTop')) {
+        return;
     }
+    avideoTheaterPreference = isCompressedVar();
+    try {
+        var saved = localStorage.getItem(avideoTheaterKey);
+        if (saved === '1' || saved === '0') {
+            avideoTheaterPreference = saved === '1';
+        }
+    } catch (error) {
+        // The PHP cookie state remains the fallback.
+    }
+
+    function restoreTheater() {
+        applyTheater(window.innerWidth >= 992 && avideoTheaterPreference);
+    }
+
+    restoreTheater();
+    var resizeTimer;
+    $(window).on('resize', function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(restoreTheater, 120);
+    });
 });
