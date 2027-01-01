@@ -715,8 +715,11 @@ li.navsub-toggle a+ul {
 .searchFilterFooter .btn { border-radius: 8px; min-width: 120px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .searchFilterReset[hidden] { display: none; }
 .searchFilterFooter .searchFilterReset { margin-right: auto; }
-@media (max-width: 480px) {
-    .searchFilterFooter .btn { flex: 1 1 auto; min-height: 44px; min-width: 0; }
+@media (max-width: 767px) {
+    .searchFilterPanel .form-check-label,
+    .searchFilterClose,
+    .filterTabs > li > a { min-height: 44px; }
+    .searchFilterFooter .btn { flex: 1 1 auto; width: 100%; min-height: 44px; min-width: 0; }
 }
 
 /* Shared topbar action menus. Panels retain their own content layouts. */
