@@ -24,6 +24,53 @@
 .videosListToolbar .select2-selection--single { height: 38px; border-radius: var(--avideo-button-radius); }
 .videosListToolbar .select2-selection--single .select2-selection__rendered { line-height: 36px; }
 .videosListToolbar .select2-selection--single .select2-selection__arrow { height: 36px; }
+.videosListChips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 8px;
+}
+.videosListChips[hidden] { display: none; }
+.videosListChip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 2px 2px 2px 12px;
+    border-radius: 20px;
+    background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.videosListChip > .label {
+    min-width: 0;
+    padding: 0;
+    color: inherit;
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+}
+.videosListChipReset {
+    flex: none;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+.videosListChipReset:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.videosListChipReset:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+@media (max-width: 767px) {
+    .videosListChipReset { min-width: 40px; min-height: 40px; }
+    .videosListChip { border-radius: 24px; }
+}
 #videosListStatus {
     display: flex;
     align-items: center;

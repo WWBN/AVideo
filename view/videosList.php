@@ -23,28 +23,33 @@ if (empty($advancedCustom->doNotDisplayViews)) {
     $sortOptions[] = ['key' => 'views_count', 'order' => 'desc', 'sortBy' => 'views_count', 'label' => __("Most watched"), 'data-icon' => '<i class="fas fa-eye"></i>'];
 }
 
-$sortBy = $advancedCustom->sortVideoListByDefault->value;
-if (!empty($_REQUEST['sortBy'])) {
+$videosListSortLabels = array_column($sortOptions, 'label', 'sortBy');
+$videosListSortValues = array_change_key_case(array_combine(array_keys($videosListSortLabels), array_keys($videosListSortLabels)));
+$videosListDefaultSort = $advancedCustom->sortVideoListByDefault->value ?? 'newest';
+$videosListDefaultSort = is_string($videosListDefaultSort) ? ($videosListSortValues[strtolower($videosListDefaultSort)] ?? 'newest') : 'newest';
+$sortBy = $videosListDefaultSort;
+if (!empty($_REQUEST['sortBy']) && is_string($_REQUEST['sortBy'])) {
     $sortBy = $_REQUEST['sortBy'];
-} else if (!empty($_SESSION['sortBy'])) {
+} else if (!empty($_SESSION['sortBy']) && is_string($_SESSION['sortBy'])) {
     $sortBy = $_SESSION['sortBy'];
 }
-$sortBy = strtolower($sortBy);
+$sortBy = strtolower($videosListSortValues[strtolower($sortBy)] ?? $videosListDefaultSort);
 
 _session_start();
-if (empty($_REQUEST['rowCount']) && empty($_SESSION['rowCount'])) {
-    $_SESSION['rowCount'] = getRowCount();
-} else if (!empty($_REQUEST['rowCount'])) {
-    $_SESSION['rowCount'] = $_REQUEST['rowCount'];
+$jsonRowCountArray = _json_decode($advancedCustom->videosListRowCount ?? '[]');
+if (is_array($jsonRowCountArray)) {
+    $jsonRowCountArray = array_values(array_filter($jsonRowCountArray, function ($item) {
+        return (is_int($item) || is_string($item)) && filter_var($item, FILTER_VALIDATE_INT) !== false && ((int) $item > 0 || (int) $item === -1);
+    }));
 }
-
-$jsonRowCountArray = _json_decode($advancedCustom->videosListRowCount);
-
-if(empty($jsonRowCountArray) || !is_array($jsonRowCountArray)){
+if (empty($jsonRowCountArray) || !is_array($jsonRowCountArray)) {
     $jsonRowCountArray = [10,20,30,40,50];
 }
 
-if (!in_array($_SESSION['rowCount'], $jsonRowCountArray)) {
+if (!empty($_REQUEST['rowCount'])) {
+    $_SESSION['rowCount'] = $_REQUEST['rowCount'];
+}
+if (empty($_SESSION['rowCount']) || !is_scalar($_SESSION['rowCount']) || !in_array((string) $_SESSION['rowCount'], array_map('strval', $jsonRowCountArray), true)) {
     $_SESSION['rowCount'] = $jsonRowCountArray[0];
 }
 
@@ -121,7 +126,7 @@ $objGallery = AVideoPlugin::getObjectData("Gallery");
                 <?php
             } else {
                 ?>
-                <option <?php echo (!empty($_REQUEST['rowCount']) && $_REQUEST['rowCount'] == $item) ? "selected='selected'" : "" ?>><?php echo $item; ?></option>
+                <option <?php echo (!empty($_REQUEST['rowCount']) && $_REQUEST['rowCount'] == $item) ? "selected='selected'" : "" ?>><?php echo xss_esc((string) $item); ?></option>
                 <?php
             }
         }
@@ -129,6 +134,7 @@ $objGallery = AVideoPlugin::getObjectData("Gallery");
     </select>
 </div>
 </div>
+<div id="videosListChips" class="videosListChips" role="group" aria-label="<?php echo xss_esc(__('Sort by') . ', ' . __('Items per page')); ?>" aria-live="polite" aria-atomic="true" hidden></div>
 <div id="videosListStatus" class="text-muted" role="status" aria-live="polite">
     <span class="videosListLoadingText"><?php echo __('Loading...'); ?></span>
     <span class="videosListErrorText" hidden><?php echo __('Could not load videos. Please try again.'); ?></span>
@@ -187,6 +193,56 @@ $objGallery = AVideoPlugin::getObjectData("Gallery");
     ?>
 </div>
 <script>
+    var videosListChipOptions = <?php echo json_encode([
+        'defaults' => ['sortBy' => $videosListDefaultSort, 'rowCount' => (string) $jsonRowCountArray[0]],
+        'labels' => ['sortBy' => __('Sort by'), 'rowCount' => __('Items per page')],
+        'sortLabels' => $videosListSortLabels,
+        'reset' => __('Reset')
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE); ?>;
+
+    function updateVideosListChips() {
+        var row = document.getElementById('videosListChips');
+        if (!row) {
+            return;
+        }
+        var options = videosListChipOptions;
+        ['sortBy', 'rowCount'].forEach(function (id) {
+            var select = document.getElementById(id);
+            var option = select && select.options[select.selectedIndex];
+            var chip = row.querySelector('[data-control="' + id + '"]');
+            if (!option || option.value === options.defaults[id]) {
+                if (chip) {
+                    chip.remove();
+                }
+                return;
+            }
+            var value = id === 'sortBy' ? options.sortLabels[option.value] : option.text;
+            var text = options.labels[id] + ': ' + value;
+            if (!chip) {
+                chip = document.createElement('span');
+                chip.className = 'videosListChip';
+                chip.dataset.control = id;
+                var label = document.createElement('span');
+                label.className = 'label';
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'videosListChipReset';
+                button.textContent = '×';
+                chip.append(label, button);
+                if (id === 'sortBy') {
+                    row.prepend(chip);
+                } else {
+                    row.append(chip);
+                }
+            }
+            if (chip.firstElementChild.textContent !== text) {
+                chip.firstElementChild.textContent = text;
+                chip.lastElementChild.setAttribute('aria-label', options.reset + ' ' + text);
+            }
+        });
+        row.hidden = row.childElementCount === 0;
+    }
+
     $(function () {
         loadVideosListPageTransformLinks();
         $(document).on('click', '.videosListClearFilter', function () {
@@ -198,14 +254,28 @@ $objGallery = AVideoPlugin::getObjectData("Gallery");
             loadVideosListPage(loadVideosListLastPage);
         });
         $('#videosListStatus .videosListLoadingText').prop('hidden', $('#videosListItems').attr('aria-busy') !== 'true');
-        $('#sortBy, #rowCount').change(function () {
+        $('#sortBy, #rowCount').on('change', function () {
+            updateVideosListChips();
             loadVideosListPage(1);
+        });
+        $('#videosListChips').on('click', '.videosListChipReset', function () {
+            var id = this.parentElement.dataset.control;
+            if (id !== 'sortBy' && id !== 'rowCount') {
+                return;
+            }
+            $('#' + id).val(videosListChipOptions.defaults[id]).trigger('change');
+            var next = document.querySelector('#videosListChips button') ||
+                document.querySelector('.videosListSort .select2-selection') || document.getElementById('sortBy');
+            if (next) {
+                next.focus();
+            }
         });
 <?php
 if (!$searchForVideosNow) {
     echo 'videosListDidNotSearchForVideos();';
 }
 ?>
+        updateVideosListChips();
     });
 
     var loadVideosListPagerowCount = 'loadVideosListPagerowCount<?php User::getId(); ?>';
@@ -256,6 +326,7 @@ if (!$searchForVideosNow) {
             lazyImage();
             avideoSocket();
             loadVideosListPageTransformLinks();
+            updateVideosListChips();
         }).fail(function () {
             if (loadVideosListPendingPage === null) {
                 videosListLoadFailed();
@@ -288,11 +359,11 @@ if (!$searchForVideosNow) {
     }
     function videosListDidNotSearchForVideos(){
         var rowCount = Cookies.get(loadVideosListPagerowCount);
-        if(!empty(rowCount)){
+        if (rowCount && $('#rowCount option').filter(function () { return this.value === rowCount; }).length) {
             $('#rowCount').val(rowCount);
         }
         var sortBy = Cookies.get(loadVideosListPagesortBy);
-        if(!empty(sortBy)){
+        if (sortBy && Object.prototype.hasOwnProperty.call(videosListChipOptions.sortLabels, sortBy)) {
             $('#sortBy').val(sortBy).trigger('change.select2');
         }
         loadVideosListPage(1);
