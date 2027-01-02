@@ -22,6 +22,70 @@ $_page = new Page(array('Help'));
             <?php if (User::isAdmin()) { ?>
                 <h2><?php echo __('Admin\'s manual'); ?></h2>
                 <p><?php echo __('Only you can see this, because you are an admin.'); ?></p>
+                <?php
+                $serverInfoUnavailable = __('n/a');
+                $serverInfoTitle = htmlspecialchars(__('Server info'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                try {
+                    $serverInfoDatabase = $global['mysqli']->server_info ?? $serverInfoUnavailable;
+                } catch (Throwable $th) {
+                    $serverInfoDatabase = $serverInfoUnavailable;
+                }
+                $serverInfoDisk = $serverInfoUnavailable;
+                try {
+                    $serverInfoDir = getVideosDir();
+                    $serverInfoFree = @disk_free_space($serverInfoDir);
+                    $serverInfoTotal = @disk_total_space($serverInfoDir);
+                    if ($serverInfoFree !== false && $serverInfoTotal > 0) {
+                        $serverInfoDisk = humanFileSize($serverInfoFree) . ' (' . sprintf('%.2f', $serverInfoFree / $serverInfoTotal * 100) . '%)';
+                    }
+                } catch (Throwable $th) {
+                    $serverInfoDisk = $serverInfoUnavailable;
+                }
+                try {
+                    $serverInfoWritable = @is_writable(getVideosDir()) ? __('Yes') : __('No');
+                } catch (Throwable $th) {
+                    $serverInfoWritable = $serverInfoUnavailable;
+                }
+                $serverInfoUrl = $serverInfoUnavailable;
+                $serverInfoParts = parse_url($global['webSiteRootURL'] ?? '');
+                if (!empty($serverInfoParts['host']) && in_array(strtolower($serverInfoParts['scheme'] ?? ''), ['http', 'https'], true)) {
+                    $serverInfoUrl = $serverInfoParts['scheme'] . '://' . $serverInfoParts['host']
+                        . (isset($serverInfoParts['port']) ? ':' . $serverInfoParts['port'] : '')
+                        . ($serverInfoParts['path'] ?? '/');
+                }
+                $serverInfoValues = [
+                    'AVideo ' . __('Version') => trim($config->getVersion()),
+                    __('PHP') => PHP_VERSION,
+                    __('Web server') => $_SERVER['SERVER_SOFTWARE'] ?? $serverInfoUnavailable,
+                    __('Database') => $serverInfoDatabase,
+                    __('Free disk space') => $serverInfoDisk,
+                    __('Videos folder writable') => $serverInfoWritable,
+                    __('Site URL') => $serverInfoUrl,
+                ];
+                $serverInfoLines = [];
+                foreach ($serverInfoValues as $serverInfoLabel => $serverInfoValue) {
+                    if (!is_scalar($serverInfoValue) || trim((string) $serverInfoValue) === ''
+                        || preg_match('/[@\r\n]|%40|(?:password|secret|(?:api[_-]?)?key|salt)\s*[:=]/i', (string) $serverInfoValue)) {
+                        $serverInfoValue = $serverInfoUnavailable;
+                    }
+                    $serverInfoLines[] = $serverInfoLabel . ': ' . $serverInfoValue;
+                }
+                $serverInfoText = implode("\n", $serverInfoLines);
+                ?>
+                <div class="panel panel-default">
+                    <div class="panel-heading">
+                        <h3 class="panel-title"><?php echo $serverInfoTitle; ?></h3>
+                    </div>
+                    <div class="panel-body">
+                        <div class="form-group">
+                            <textarea id="serverInfoText" class="form-control" readonly rows="7" wrap="soft" aria-label="<?php echo $serverInfoTitle; ?>"><?php echo htmlspecialchars($serverInfoText, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></textarea>
+                        </div>
+                        <button type="button" id="serverInfoCopy" class="btn btn-primary">
+                            <i class="fas fa-copy" aria-hidden="true"></i> <?php echo htmlspecialchars(__('Copy to clipboard'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
+                        </button>
+                        <span class="small" role="status" aria-live="polite" id="serverInfoCopied" data-success="<?php echo htmlspecialchars(__('Copied'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" data-failure="<?php echo htmlspecialchars(__('Please copy the selected text manually.'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"></span>
+                    </div>
+                </div>
                 <h3><?php echo __('Settings and plugins'); ?></h3>
                 <p><?php echo __('The default'); ?> <a href='<?php echo $global['webSiteRootURL']; ?>siteConfigurations'><?php echo __('site config'); ?></a>, <?php echo __('you can find on the menu-point. But there are more settings avaible; go to the'); ?> <a href='<?php echo $global['webSiteRootURL']; ?>plugins'><?php echo __('plugins'); ?></a> <?php echo __('and check the'); ?> "CustomiseAdvanced"<?php echo __('-Plugin'); ?>.</p>
                 <p><?php echo __('Like on a lot of plugins, on the right site, you will find a button'); ?> "<i class="fa-solid fa-pen-to-square"></i><?php echo __('Edit parameters'); ?>". <?php echo __('This button is always a click worth'); ?>.</p>
@@ -119,6 +183,37 @@ $_page = new Page(array('Help'));
         </div>
     </div>
 </div><!--/.container-->
+
+<?php if (User::isAdmin()) { ?>
+<script>
+document.getElementById('serverInfoCopy').addEventListener('click', async function () {
+    const field = document.getElementById('serverInfoText');
+    const status = document.getElementById('serverInfoCopied');
+    status.textContent = '';
+    let copied = false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && typeof copyToClipboard === 'function') {
+        try {
+            copied = (await copyToClipboard($('#serverInfoText').val())) !== false;
+        } catch (error) {
+            copied = false;
+        }
+    }
+    if (!copied) {
+        field.focus();
+        field.select();
+        try {
+            copied = document.execCommand('copy');
+        } catch (error) {
+            copied = false;
+        }
+        if (copied) {
+            this.focus();
+        }
+    }
+    status.textContent = copied ? status.dataset.success : status.dataset.failure;
+});
+</script>
+<?php } ?>
 
 <?php
 $_page->print();
