@@ -54,7 +54,8 @@ $_page = new Page(array('Help'));
             <p><?php echo __('Here you find information about how to handle videos.'); ?></p>
             <h3><?php echo __('Add videos'); ?></h3>
             <p><?php echo __('There are various kinds of media you can integrate here. They are working different'); ?>:</p>
-            <table class='table'>
+            <div class="table-responsive">
+                <table class='table table-striped'>
                 <thead>
                     <tr>
                         <th><?php echo __('Mediatype'); ?></th>
@@ -89,7 +90,8 @@ $_page = new Page(array('Help'));
                         <td><?php echo __('Only direct mp4-files - if you download it with the link, it should be a movie-file. No google-drive or stream-hoster. Also, do not mix https and http.'); ?></td>
                     </tr>
                 </tbody>
-            </table>
+                </table>
+            </div>
             <hr />
             <h3><?php echo __('Edit videos'); ?></h3>
             <p><?php echo __('After you add any kind of video, you can find it in'); ?> <?php echo __('My videos'); ?></p>
