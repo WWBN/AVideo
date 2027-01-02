@@ -38,7 +38,7 @@ $columnCallbackFunctions = ['text'];
         <?php
         } else {
         ?>
-            <button class="btn btn-success btn-block" onclick="generateAITranslations()">
+            <button class="btn btn-success btn-block" data-ai-action="translation" data-ai-units="languages" onclick="generateAITranslations()">
                 <i class="fa-solid fa-language"></i> <?php echo __('Generate Translations') ?>
                 <?php
                 if (!empty($priceForTranslation)) {

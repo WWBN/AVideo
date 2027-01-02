@@ -1,0 +1,80 @@
+.ai-cost-modal .modal-dialog {
+    max-width: 460px;
+    margin: 5vh auto;
+    width: calc(100% - 24px);
+    overflow-wrap: anywhere;
+}
+
+.ai-cost-list {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.ai-cost-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 12px 0;
+}
+
+.ai-cost-row + .ai-cost-row {
+    border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.ai-cost-row dd {
+    margin: 0;
+    text-align: end;
+    font-weight: 600;
+}
+
+.ai-cost-estimate {
+    font-size: 18px;
+}
+
+.ai-cost-warning {
+    margin: 12px 0 0;
+}
+
+.ai-cost-wallet {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: underline;
+}
+
+.ai-cost-actions .btn {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    white-space: normal;
+}
+
+.ai-cost-actions .btn + .btn {
+    margin: 10px 0 0;
+}
+
+.ai-cost-modal .btn:focus-visible,
+.ai-cost-wallet:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+@media (max-width: 479px) {
+    .ai-cost-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+        padding: 9px 0;
+    }
+
+    .ai-cost-row dd {
+        text-align: start;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ai-cost-modal, .ai-cost-modal * {
+        transition: none;
+        animation: none;
+    }
+}

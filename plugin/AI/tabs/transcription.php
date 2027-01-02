@@ -97,7 +97,7 @@ $columnCallbackFunctions = ['text'];
                                 </select>
                             </div>
                             <div class="col-sm-9">
-                                <button class="btn btn-success btn-block" onclick="generateAITranscription()">
+                                <button class="btn btn-success btn-block" data-ai-action="captions" onclick="generateAITranscription()">
                                     <i class="fas fa-microphone-alt"></i> <?php echo __('Generate Transcription') ?>
                                     <?php
                                     if (!empty($priceForTranscription)) {

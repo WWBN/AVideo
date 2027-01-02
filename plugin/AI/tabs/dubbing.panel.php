@@ -32,7 +32,7 @@ $hlsIsEnabled = AVideoPlugin::loadPluginIfEnabled('VideoHLS');
                 </div>
                 <div class="col-sm-6">
                     <label>&nbsp;</label>
-                    <button class="btn btn-success btn-block" onclick="generateDubbing()">
+                    <button class="btn btn-success btn-block" data-ai-action="dubbing" onclick="generateDubbing()">
                         <i class="fas fa-microphone-alt"></i> <?php echo __('Generate Dubbing') ?>
                         <?php
                         if (!empty($priceForDubbing)) {

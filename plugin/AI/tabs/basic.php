@@ -34,7 +34,7 @@
         </table>
     </div>
     <div class="panel-footer">
-        <button class="btn btn-success btn-block" onclick="generateAIIdeas()">
+        <button class="btn btn-success btn-block" data-ai-action="description" onclick="generateAIIdeas()">
             <i class="fa-solid fa-lightbulb"></i> <?php echo __('Generate Basic Ideas') ?>
             <?php
             if (!empty($priceForBasic)) {
