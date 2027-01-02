@@ -47,12 +47,25 @@ $priceForShorts = $objAI->priceForShorts;
 $priceForDubbing = $objAI->priceForDubbing;
 $priceForAll = $priceForTranscription + $priceForBasic + $priceForShorts;
 
-$priceForBasicText = AI::formatPrice($priceForBasic);
-$priceForTranscriptionText = AI::formatPrice($priceForTranscription);
-$priceForTranslationText = AI::formatPrice($priceForTranslation);
-$priceForShortsText = AI::formatPrice($priceForShorts);
-$priceForAllText = AI::formatPrice($priceForAll);
-$priceForDubbingText = AI::formatPrice($priceForDubbing);
+$aiWallet = AVideoPlugin::loadPluginIfEnabled('YPTWallet');
+if ($aiWallet && $priceForAll > 0) {
+    // The Create all scheduler skips services that already have results.
+    $priceForAll = 0;
+    foreach ([AI::$typeTranscription => $priceForTranscription, AI::$typeBasic => $priceForBasic, AI::$typeShorts => $priceForShorts] as $aiType => $aiFee) {
+        if ($aiFee > 0 && !AI::AIAlreadyHave($videos_id, $aiType)) {
+            $priceForAll += $aiFee;
+        }
+    }
+}
+$aiFormatPrice = static function ($amount) {
+    return class_exists('YPTWallet') ? AI::formatPrice($amount) : number_format((float) $amount, AI::getPriceDecimals($amount));
+};
+$priceForBasicText = $aiFormatPrice($priceForBasic);
+$priceForTranscriptionText = $aiFormatPrice($priceForTranscription);
+$priceForTranslationText = $aiFormatPrice($priceForTranslation);
+$priceForShortsText = $aiFormatPrice($priceForShorts);
+$priceForAllText = $aiFormatPrice($priceForAll);
+$priceForDubbingText = $aiFormatPrice($priceForDubbing);
 /*
 if (User::isAdmin()) {
     $_1hour = 60 * 60;
@@ -77,7 +90,92 @@ if (User::isAdmin()) {
 
 $video = new Video('', '', $videos_id);
 $_page = new Page(['Video Metatags']);
+$aiDuration = (float) $video->getDuration_in_seconds();
+$aiBalance = null;
+$aiBalanceText = null;
+if ($aiWallet) {
+    try {
+        $aiValue = $aiWallet->getBalance(User::getId());
+        if (is_numeric($aiValue) && is_finite((float) $aiValue)) {
+            $aiBalance = (float) $aiValue;
+            $aiBalanceText = AI::getPriceDecimals($aiBalance) === 2 && is_callable([$aiWallet, 'getBalanceFormated'])
+                ? $aiWallet->getBalanceFormated(User::getId()) : $aiFormatPrice($aiBalance);
+        }
+    } catch (Throwable $th) {
+        _error_log($th->getMessage());
+    }
+}
+// The Marketplace lookup above is commented out. Never initiate a lookup for a preview.
+$aiRates = is_string($pricesJson ?? null) ? json_decode($pricesJson, true) : (array) ($pricesJson ?? []);
+$aiPrices = [];
+$aiLocalPrices = [];
+$aiAmounts = [];
+$aiServices = [
+    'captions' => ['priceForTranscription', $priceForTranscription],
+    'translation' => ['priceForTranslation', $priceForTranslation],
+    'dubbing' => ['priceForDubbing', $priceForDubbing],
+    'description' => ['priceForBasic', $priceForBasic],
+    'all' => ['priceForAll', $priceForAll],
+];
+foreach ($aiServices as $aiAction => [$aiKey, $aiLocal]) {
+    $aiRate = $aiRates[$aiKey] ?? null;
+    if (is_numeric($aiRate) && is_finite((float) $aiRate) && $aiRate >= 0) {
+        $aiPrices[$aiAction] = (float) $aiRate;
+    }
+    // AI::chargeUser skips local transfers when YPTWallet is disabled.
+    if ($aiWallet && is_numeric($aiLocal) && is_finite((float) $aiLocal) && $aiLocal > 0) {
+        $aiLocalPrices[$aiAction] = (float) $aiLocal;
+    }
+    $aiUnitCost = $aiLocalPrices[$aiAction] ?? null;
+    if ($aiUnitCost !== null && $aiAction === 'dubbing') {
+        $aiUnitCost *= $aiDuration > 0 ? $aiDuration : 600;
+    } elseif ($aiUnitCost === null && isset($aiPrices[$aiAction]) && $aiDuration > 0) {
+        $aiUnitCost = $aiPrices[$aiAction] * $aiDuration / 60;
+    }
+    if ($aiUnitCost === null || !is_finite($aiUnitCost)) {
+        continue;
+    }
+    $aiMaxUnits = $aiAction === 'translation' ? count(AI::LANGS) : 1;
+    for ($aiUnits = 1; $aiUnits <= $aiMaxUnits; $aiUnits++) {
+        $aiTotal = $aiUnitCost * $aiUnits;
+        $aiAmounts[$aiAction][$aiUnits] = [
+            'cost' => $aiFormatPrice($aiTotal),
+            'after' => $aiBalance === null ? null : $aiFormatPrice(round($aiBalance - $aiTotal, 8)),
+        ];
+    }
+}
 ?>
+<script>
+    window.aiCostConfirm = <?php echo json_encode([
+        'durationSeconds' => is_finite($aiDuration) && $aiDuration > 0 ? $aiDuration : null,
+        'prices' => $aiPrices ?: null,
+        'localPrices' => $aiLocalPrices,
+        'amounts' => $aiAmounts,
+        'balance' => $aiBalance,
+        'balanceText' => $aiBalanceText,
+        'walletUrl' => $aiWallet ? $global['webSiteRootURL'] . 'plugin/YPTWallet/view/addFunds.php' : null,
+        'labels' => [
+            'captions' => __('Generate Transcription'),
+            'translation' => __('Generate Translations'),
+            'dubbing' => __('Generate Dubbing'),
+            'description' => __('Generate Basic Ideas'),
+            'all' => __('Create all'),
+            'duration' => __('Video length'),
+            'languages' => __('Target languages'),
+            'selectLanguage' => __('Select at least one target language.'),
+            'estimate' => __('Estimated site wallet charge'),
+            'balance' => __('Site wallet balance when this page opened'),
+            'after' => __('Estimated site wallet balance after this action'),
+            'unknown' => __('Estimate unavailable'),
+            'unavailable' => __('Unavailable'),
+            'low' => __('Insufficient wallet balance.'),
+            'missing' => __('Wallet balance unavailable.'),
+            'funds' => __('Add funds to your wallet'),
+            'cancel' => __('Cancel'),
+            'confirm' => __('Confirm'),
+        ],
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE); ?>;
+</script>
 <style>
     .aiItem {
         margin: 4px 0;
@@ -152,7 +250,7 @@ $_page = new Page(['Video Metatags']);
         <div class="col-sm-12 col-md-9 col-lg-10">
             <div class="panel panel-default">
                 <div class="panel-heading clearfix">
-                    <button class="btn btn-primary pull-right" onclick="createAllAI();" data-toggle="tooltip" data-placement="bottom" title="Transcription + basic + Shorts">
+                    <button class="btn btn-primary pull-right" data-ai-action="all" onclick="createAllAI();" data-toggle="tooltip" data-placement="bottom" title="Transcription + basic + Shorts">
                         <i class="fa-solid fa-check-double"></i>
                         <?php echo __("Create all"); ?>
                         <?php
@@ -568,6 +666,7 @@ $_page = new Page(['Video Metatags']);
     });
 </script>
 <?php
-$_page->setExtraStyles(['plugin/AI/View/pricing.css']);
+$_page->setExtraStyles(['plugin/AI/View/pricing.css', 'plugin/AI/View/costConfirm.css']);
+$_page->setExtraScripts(['plugin/AI/View/costConfirm.js']);
 $_page->print();
 ?>
