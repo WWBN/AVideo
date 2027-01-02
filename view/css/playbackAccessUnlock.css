@@ -352,6 +352,13 @@
     color: var(--avideo-unlock-text);
 }
 
+.avideoUnlock-btn:focus-visible,
+.avideoUnlock-link:focus-visible {
+    outline: 3px solid var(--avideo-unlock-accent);
+    outline-offset: 2px;
+    opacity: 1;
+}
+
 @media (max-width: 991px) {
     .avideoUnlock-title {
         font-size: 2.4em;
