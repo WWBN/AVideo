@@ -178,6 +178,27 @@ if (!is_string($activeTab) || !isset($availableTabs[$activeTab])) {
     $activeTab = $defaultTab;
 }
 
+$channelFeatureId = 0;
+$channelFeatureChoices = [];
+$channelFeature = null;
+$channelFeatureEditor = $isMyChannel && $advancedCustomUser->showChannelHomeTab && $ownerCanUplaodVideos
+    && isset($channelFeaturedVideos) && is_callable($channelFeaturedVideos);
+$featureResult = $_GET['featuredResult'] ?? '';
+$showFeatureResult = in_array($featureResult, ['saved', 'failed'], true);
+$editChannelFeature = $channelFeatureEditor && (($_GET['editFeatured'] ?? '') === '1' || $showFeatureResult);
+if (isset($channelFeaturedVideos) && is_callable($channelFeaturedVideos) && ($editChannelFeature || $showChannelHomeTab)) {
+    $storedFeature = $user->getExternalOption('channelFeaturedVideoId');
+    if ((is_int($storedFeature) || is_string($storedFeature)) && (string) (int) $storedFeature === (string) $storedFeature && (int) $storedFeature > 0) {
+        $channelFeatureId = (int) $storedFeature;
+    }
+    if ($editChannelFeature) {
+        $channelFeatureChoices = $channelFeaturedVideos($user_id);
+    } elseif ($channelFeatureId && !User::hasBLockedUser($user_id)) {
+        $channelFeatureChoices = $channelFeaturedVideos($user_id, $channelFeatureId);
+    }
+    $channelFeature = $channelFeatureChoices[$channelFeatureId] ?? null;
+}
+
 // Helpers to produce CSS classes
 function tabButtonClass(string $tab): string
 {
@@ -253,9 +274,45 @@ function tabContentClass(string $tab): string
                     margin: 0;
                     line-height: 1;
                 }
-                .channel-layout .channel-identity .social-network li a:focus-visible {
+                .channel-layout .channel-identity .social-network li a:focus-visible,
+                #channelFeaturedSettings:focus-visible,
+                #channelFeaturedSettings :focus-visible,
+                #channelFeaturedPlayer:focus-visible {
                     outline: 2px solid currentColor;
                     outline-offset: 2px;
+                }
+                #channelFeaturedSettings { margin: 8px 0 16px; max-width: 100%; scroll-margin-top: calc(var(--navbar-height, 50px) + 12px); }
+                a#channelFeaturedSettings, #channelFeaturedSettings summary { cursor: pointer; display: list-item; width: fit-content; max-width: 100%; padding: 12px 0; font-weight: bold; }
+                a#channelFeaturedSettings { display: inline-block; min-height: 44px; }
+                details#channelFeaturedSettings { min-width: 0; width: 100%; box-sizing: border-box; }
+                #channelFeaturedSettings form {
+                    display: block;
+                    width: 100%;
+                    max-width: 42em;
+                    min-width: 0;
+                    box-sizing: border-box;
+                }
+                #channelFeaturedSettings select, #channelFeaturedSettings button {
+                    display: block;
+                    float: none;
+                    width: 100%;
+                    max-width: 100%;
+                    min-width: 0;
+                    min-height: 44px;
+                    margin: 0;
+                    box-sizing: border-box;
+                }
+                #channelFeaturedSettings button { margin-top: 8px; }
+                @media (min-width: 768px) {
+                    #channelFeaturedSettings form { display: flex; align-items: center; gap: 8px; }
+                    #channelFeaturedSettings select { flex: 1 1 0; }
+                    #channelFeaturedSettings button { width: auto; margin-top: 0; }
+                }
+                #channelFeaturedHero { margin-bottom: 20px; }
+                #channelFeaturedHero h2 { overflow-wrap: anywhere; }
+                #channelFeaturedPlayer { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; }
+                @media (prefers-reduced-motion: reduce) {
+                    #channelFeaturedSettings .form-control, #channelFeaturedSettings .btn { transition: none; }
                 }
             </style>
             <div class="row channel-heading">
@@ -320,6 +377,36 @@ function tabContentClass(string $tab): string
                     <?php echo AVideoPlugin::getChannelPageButtons($user_id); ?>
                 </div>
             </div>
+
+            <?php if ($channelFeatureEditor) {
+                $featureLabel = htmlspecialchars(__('Featured video'), ENT_QUOTES, 'UTF-8');
+                if (!$editChannelFeature) { ?>
+                <a id="channelFeaturedSettings" href="<?php echo htmlspecialchars($channelURL . '?editFeatured=1#channelFeaturedSettings', ENT_QUOTES, 'UTF-8'); ?>"><?php echo $featureLabel; ?></a>
+                <?php } else { ?>
+                <details id="channelFeaturedSettings" open>
+                    <summary><?php echo $featureLabel; ?></summary>
+                    <?php if ($showFeatureResult) { ?>
+                        <?php if ($featureResult === 'saved') { ?>
+                            <p class="alert alert-success" role="status"><?php echo htmlspecialchars(__('Featured video saved.'), ENT_QUOTES, 'UTF-8'); ?></p>
+                        <?php } else { ?>
+                            <p class="alert alert-danger" role="alert"><?php echo htmlspecialchars(__('Could not save the featured video. Please try again.'), ENT_QUOTES, 'UTF-8'); ?></p>
+                        <?php } ?>
+                    <?php } ?>
+                    <form method="post" action="<?php echo htmlspecialchars($channelURL, ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="hidden" name="channelAction" value="saveFeaturedVideo">
+                        <input type="hidden" name="globalToken" value="<?php echo htmlspecialchars(getToken(), ENT_QUOTES, 'UTF-8'); ?>">
+                        <label class="sr-only" for="channelFeaturedVideo"><?php echo $featureLabel; ?></label>
+                        <select id="channelFeaturedVideo" name="featuredVideo" class="form-control">
+                            <option value="0"<?php echo !$channelFeature ? ' selected' : ''; ?>><?php echo htmlspecialchars(__('None'), ENT_QUOTES, 'UTF-8'); ?></option>
+                            <?php foreach ($channelFeatureChoices as $featureId => $featureChoice) { ?>
+                                <option value="<?php echo (int) $featureId; ?>"<?php echo $featureId === $channelFeatureId ? ' selected' : ''; ?>><?php echo htmlspecialchars($featureChoice['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false); ?></option>
+                            <?php } ?>
+                        </select>
+                        <button type="submit" class="btn btn-primary"><?php echo htmlspecialchars(__('Save'), ENT_QUOTES, 'UTF-8'); ?></button>
+                    </form>
+                </details>
+                <?php } ?>
+            <?php } ?>
 
             <?php
             $about = html_entity_decode($user->getAbout(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -476,11 +563,35 @@ function tabContentClass(string $tab): string
                                 <style>#bigVideo { top: 0 !important; }</style>
                                 <div class="tab-pane <?php echo tabContentClass('channelHome'); ?>" id="channelHome">
                                     <?php
+                                    $featuredEmbed = '';
+                                    if ($channelFeature) {
+                                        $featuredEmbed = $global['webSiteRootURL'] . 'view/videoEmbeded.php?v=' . (int) $channelFeatureId . '&autoplay=0&controls=1';
+                                    }
+                                    if (!empty($featuredEmbed)) {
+                                        $featuredTitle = htmlspecialchars($channelFeature['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+                                    ?>
+                                        <section id="channelFeaturedHero" class="row clearfix" aria-labelledby="channelFeaturedTitle">
+                                            <div class="col-xs-12">
+                                                <h2 id="channelFeaturedTitle"><?php echo $featuredTitle; ?></h2>
+                                                <iframe id="channelFeaturedPlayer" loading="lazy" title="<?php echo $featuredTitle; ?>" src="<?php echo htmlspecialchars($featuredEmbed, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false); ?>" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>
+                                                <script>
+                                                    $(document).on('hidden.bs.tab', '.channel-layout a[href="#channelHome"]', function () {
+                                                        const frame = document.getElementById('channelFeaturedPlayer');
+                                                        frame?.contentDocument?.querySelectorAll('video, audio').forEach(media => media.pause());
+                                                    });
+                                                </script>
+                                            </div>
+                                        </section>
+                                    <?php } ?>
+                                    <?php
                                     // Keep original YouPHPFlix2 setup
                                     $obj = AVideoPlugin::getObjectData("YouPHPFlix2");
+                                    if (!is_object($obj)) {
+                                        $obj = new stdClass();
+                                    }
                                     // this plugin's own copy of the flag may be stale if the operator manages it via a different gallery plugin
                                     $obj->hidePrivateVideos = isToHidePrivateVideos();
-                                    $obj->BigVideo                 = true;
+                                    $obj->BigVideo                 = empty($featuredEmbed);
                                     $obj->PlayList                 = false;
                                     $obj->Channels                 = false;
                                     $obj->Trending                 = false;
