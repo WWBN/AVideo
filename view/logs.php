@@ -173,8 +173,10 @@ $outputText .= $collapsibleClose;
             .logIgnore{
 
             }
-            .logCode{
+            pre.logCode{
                 padding-left: 47px;
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
             }
             .collapsibleBtn{
                 position: absolute;
@@ -193,6 +195,8 @@ $outputText .= $collapsibleClose;
             }
             .logLine{
                 margin: 0;
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
             }
             .collapsible-content .logLine{
                 line-height: 1em;
@@ -205,6 +209,10 @@ $outputText .= $collapsibleClose;
                 -webkit-user-select: none;
                 -ms-user-select: none;
                 user-select: none;
+            }
+            .terminal-card .btn-group{
+                display: flex;
+                flex-wrap: wrap;
             }
             .terminal-card .btn{
                 padding: 2px 15px;
