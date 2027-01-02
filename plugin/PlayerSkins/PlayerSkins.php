@@ -357,6 +357,13 @@ class PlayerSkins extends PluginAbstract
             }
 
             $js .= "<script src=\"" . getURL('plugin/PlayerSkins/player.js') . "\"></script>";
+            if (empty($global['doNotLoadPlayer'])) {
+                $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
+                $js .= '<script>window.avideoSiteLang = ' . json_encode($global['_lang'] ?? '', $jsonFlags)
+                    . ';window.avideoSubtitlesLabel = ' . json_encode(__('Subtitles'), $jsonFlags) . ';</script>';
+                $js .= '<script src="' . htmlspecialchars(getURL('plugin/PlayerSkins/subtitleDefault.js'), ENT_QUOTES, 'UTF-8') . '"></script>';
+                self::prepareStartPlayerJS('if (typeof window.avideoInitSubtitles === "function") { window.avideoInitSubtitles(player); }');
+            }
             if ($obj->showLogoOnEmbed && isEmbed() || $obj->showLogo) {
                 $logo = "{$global['webSiteRootURL']}" . $config->getLogo(true);
                 $css .= "<style>"

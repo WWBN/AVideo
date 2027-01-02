@@ -123,3 +123,29 @@ body.vjs-full-window .fixed-top {
         font-size: 0.7em !important;
     }
 }
+
+.video-js :is(.vjs-subs-caps-button, .vjs-subtitles-button, .vjs-captions-button) .vjs-menu-item:is(:focus-visible, .vjs-selected) {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+}
+
+@media all and (max-width: 767px) {
+    .video-js .vjs-control-bar :is(.vjs-subs-caps-button, .vjs-subtitles-button, .vjs-captions-button),
+    .video-js :is(.vjs-subs-caps-button, .vjs-subtitles-button, .vjs-captions-button) > button {
+        min-width: 44px;
+        min-height: 44px;
+        align-self: flex-end;
+    }
+
+    .video-js :is(.vjs-subs-caps-button, .vjs-subtitles-button, .vjs-captions-button) .vjs-menu-content {
+        max-height: min(60vh, calc(56.25vw - 48px));
+        overflow-y: auto;
+    }
+
+    .video-js :is(.vjs-subs-caps-button, .vjs-subtitles-button, .vjs-captions-button) .vjs-menu-item {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
