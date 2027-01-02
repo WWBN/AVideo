@@ -133,6 +133,16 @@ if (empty($advancedCustomUser->doNotShowRightProfile) && (User::isLogged() || em
                             </li>
                             <?php
                             print AVideoPlugin::navBarProfileButtons();
+                            if (User::isAdmin()) {
+                                ?>
+                                <li>
+                                    <a href="<?php echo htmlspecialchars($global['webSiteRootURL'] . 'view/siteHealth.php', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
+                                        <i class="fas fa-heartbeat" aria-hidden="true"></i>
+                                        <?php echo htmlspecialchars(__('Site Health'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
+                                    </a>
+                                </li>
+                                <?php
+                            }
 
                             if ((($config->getAuthCanViewChart() == 0) && (User::canUpload())) || (($config->getAuthCanViewChart() == 1) && (User::canViewChart()))) {
                                 ?>

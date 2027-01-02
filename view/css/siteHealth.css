@@ -1,0 +1,37 @@
+#siteHealth .siteHealthTitle { font-size: 24px; margin: 0; }
+#siteHealth .siteHealthGroup { margin-bottom: 20px; }
+#siteHealth .siteHealthGroup h2 { font-size: 18px; margin: 0 0 10px; }
+#siteHealth .siteHealthList { list-style: none; margin: 0; padding: 0; }
+#siteHealth .siteHealthItem {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    border-inline-start-width: 6px;
+    border-radius: 4px;
+}
+#siteHealth .siteHealthBody { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+#siteHealth .siteHealthText { margin: 4px 0 0; }
+#siteHealth .siteHealthBadge {
+    margin-inline-start: 8px;
+    padding: 1px 6px;
+    font-size: 12px;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+}
+#siteHealth .siteHealthItem[data-status="critical"] { border-inline-start-color: #d9534f; }
+#siteHealth .siteHealthItem[data-status="critical"] .siteHealthIcon { color: #d9534f; }
+#siteHealth .siteHealthItem[data-status="recommended"] { border-inline-start-color: #f0ad4e; }
+#siteHealth .siteHealthItem[data-status="recommended"] .siteHealthIcon { color: #f0ad4e; }
+#siteHealth .siteHealthItem[data-status="ok"] { border-inline-start-color: #5cb85c; }
+#siteHealth .siteHealthItem[data-status="ok"] .siteHealthIcon { color: #5cb85c; }
+#siteHealth .siteHealthFix, #siteHealth #siteHealthCopy { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+#siteHealth #siteHealthText[hidden] { display: none; }
+#siteHealth #siteHealthText { margin-top: 10px; max-width: 100%; }
+#siteHealth :focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+@media (max-width: 767px) {
+    #siteHealth .siteHealthItem { flex-direction: column; align-items: stretch; }
+    #siteHealth .siteHealthFix, #siteHealth #siteHealthCopy { width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}
