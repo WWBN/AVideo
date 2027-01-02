@@ -3964,6 +3964,34 @@ function decryptString($string)
 }
 
 /**
+ * encryptString() has no integrity check and visitors choose part of some encrypted texts, so blocks of genuine tokens
+ * can be joined into a new one. A token that grants something is therefore signed, for one purpose only.
+ * 16 raw bytes (128 bits) save space in the RTMP URL. Its total length also depends on the key and both site addresses.
+ */
+function getSignedTokenSignature($json, $purpose)
+{
+    global $global;
+    return substr(hash_hmac('sha256', "avideo-{$purpose}|{$json}", ($global['saltV2'] ?? '') . $global['salt'], true), 0, 16);
+}
+
+function encryptSignedToken($obj, $purpose)
+{
+    $json = _json_encode($obj);
+    return encryptString(getSignedTokenSignature($json, $purpose) . $json);
+}
+
+/** The object inside an encryptSignedToken() token of this purpose, or false. */
+function decryptSignedToken($token, $purpose)
+{
+    $text = is_string($token) ? decryptString($token) : false;
+    if (!is_string($text) || !hash_equals(getSignedTokenSignature(substr($text, 16), $purpose), substr($text, 0, 16))) {
+        return false;
+    }
+    $obj = json_decode(substr($text, 16));
+    return is_object($obj) ? $obj : false;
+}
+
+/**
  * Proves inside a getToken() payload that it was minted here for this $salt, without carrying the installation salt:
  * every public page renders a token and encryptString() has no integrity check, so its plaintext must hold no secret
  * (GHSA-h24h-wr68-cfw4). saltV2 is part of the key because the salt of old installations (uniqid) can be guessed offline.

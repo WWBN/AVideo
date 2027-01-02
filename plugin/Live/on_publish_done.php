@@ -26,12 +26,13 @@ _error_log("NGINX ON Publish Done  parse_str: " . json_encode($_GET), AVideoLog:
 $_GET = object_to_array($_GET);
 
 if (!empty($_GET['e']) && empty($_GET['p'])) {
-    $obj = json_decode(decryptString($_GET['e']));
-    if (empty($objE)) {
-        $objE = json_decode(decryptString(base64_decode($_GET['e'])));
-    }
-    if (!empty($obj->users_id)) {
-        $user = new User($obj->users_id);
+    [$_GET['e'], $publishName] = Live::splitPublishToken($_GET['e']);
+    $publish_users_id = Live::getUsersIdFromPublishToken($_GET['e']);
+    if (!empty($publish_users_id)) {
+        if (empty($_POST['name']) && !empty($publishName)) {
+            $_POST['name'] = $publishName;
+        }
+        $user = new User($publish_users_id);
         $_GET['p'] = $user->getPassword();
     }
 }

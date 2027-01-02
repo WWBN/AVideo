@@ -467,12 +467,12 @@ class AI extends PluginAbstract
         $obj->param = $param;
         $obj->created = time();
 
-        return encryptString(_json_encode($obj));
+        return encryptSignedToken($obj, 'ai-callback');
     }
 
 
     // SECURITY REVIEW (2026-10-23, GHSA-v64v-r7qm-w5x4): "token never expires / not bound to the requester" -
-    // DO NOT FIX. The payload is encrypted with the site salt (cannot be forged) and names one video its
+    // DO NOT FIX. The payload is signed with the site salt (cannot be forged) and names one video its
     // holder could already edit when the job started. The AI service calls back server-to-server with no
     // user session, so binding it to the requester would break every callback. The path traversal it led
     // to is closed in Ai_transcribe_responses::getVTTPaths().
@@ -483,19 +483,7 @@ class AI extends PluginAbstract
             return false;
         }
 
-        $string = decryptString($_REQUEST['token']);
-
-        if (empty($string)) {
-            return false;
-        }
-
-        $json = _json_decode($string);
-
-        if (empty($json)) {
-            return false;
-        }
-
-        return $json;
+        return decryptSignedToken($_REQUEST['token'], 'ai-callback');
     }
 
     static function getMP3Path($videos_id)

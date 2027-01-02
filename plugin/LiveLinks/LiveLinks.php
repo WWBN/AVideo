@@ -484,7 +484,7 @@ class LiveLinks extends PluginAbstract {
         $video->title = $title;
         $video->users_id = $owner_users_id;
 
-        $hash = encryptString(_json_encode($video));
+        $hash = encryptSignedToken($video, 'livelinks-dynamic');
 
         return "{$global['webSiteRootURL']}liveLink/0/?hash={$hash}";
     }
@@ -495,9 +495,10 @@ class LiveLinks extends PluginAbstract {
             return false;
         }
 
-        $string = decryptString($_REQUEST['hash']);
-        $video = _json_decode($string);
-        //var_dump($video);exit;
+        $video = decryptSignedToken($_REQUEST['hash'], 'livelinks-dynamic');
+        if (empty($video)) {
+            return false;
+        }
         $t = array();
         $t['id'] = -1;
         $t['users_id'] = $video->users_id;

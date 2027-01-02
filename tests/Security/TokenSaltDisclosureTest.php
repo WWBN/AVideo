@@ -35,7 +35,7 @@ function productionFunction($relativePath, $name, $prefix = '')
 function productionCode()
 {
     $code = '';
-    foreach (['encrypt_decrypt', 'encryptString', 'decryptString', 'getTokenSaltVerifier', 'isTokenSaltValid', 'getToken', 'verifyToken', 'object_to_array'] as $name) {
+    foreach (['encrypt_decrypt', 'encryptString', 'decryptString', 'getSignedTokenSignature', 'encryptSignedToken', 'decryptSignedToken', 'getTokenSaltVerifier', 'isTokenSaltValid', 'getToken', 'verifyToken', 'object_to_array'] as $name) {
         $code .= productionFunction('objects/functions.php', $name);
     }
     return $code . productionFunction('objects/functionsPHP.php', '_json_decode')
@@ -436,7 +436,17 @@ PHP,
     /** @dataProvider incompleteData */
     public function testIncompleteCallbackDataUsesTheSameInvalidResponse($endpoint, $parameter, $data, $extra = [])
     {
-        $this->assertSame($this->request($endpoint, [$parameter => 'invalid'] + $extra), $this->request($endpoint, [$parameter => encryptString($data)] + $extra));
+        $token = $parameter === 'token' ? encryptSignedToken($data, 'ai-callback') : encryptString($data);
+        $this->assertSame($this->request($endpoint, [$parameter => 'invalid'] + $extra), $this->request($endpoint, [$parameter => $token] + $extra));
+    }
+
+    public function testAiCallbackRefusesACompleteTokenWithoutSignature()
+    {
+        $extra = ['type' => 'translation', 'response' => ['vtt' => 'WEBVTT', 'lang' => 'en', 'text' => 'Hello', 'total_price' => 1]];
+        $token = encryptString(['videos_id' => 18, 'users_id' => 5, 'ai_responses_id' => 42, 'param' => [], 'created' => time()]);
+        $this->assertSame($this->request('plugin/AI/receiveAsync.json.php', ['token' => 'invalid'] + $extra),
+            $this->request('plugin/AI/receiveAsync.json.php', ['token' => $token] + $extra));
+        $this->assertFileDoesNotExist(self::$root . '18-en.vtt');
     }
 
     public function testAiTranslationCallbackSavesTheResponse()

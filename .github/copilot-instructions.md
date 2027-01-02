@@ -465,7 +465,9 @@ real video/stream is processed) and are hard to unit test. Treat changes here as
   `signature` field of `Live_restreams_logs` action tokens, both through `Live_restreams::signRestreamTokenData()`
   (GHSA-34m8-8x26-hhf7, `tests/Security/LiveRestreamTokenForgeryTest.php`). The same applies to the external FFmpeg
   worker's `notifyCode` (`getFFMPEGNotifyCode()`/`isFFMPEGNotifyCodeValid()`, `<time>-<HMAC>`, echoed back unchanged by
-  `plugin/API/standAlone/ffmpeg.json.php`; GHSA-4jfq-4x9v-jhxq, `tests/Security/NotifyFFmpegCodeForgeryTest.php`). `getToken()` carries
+  `plugin/API/standAlone/ffmpeg.json.php`; GHSA-4jfq-4x9v-jhxq, `tests/Security/NotifyFFmpegCodeForgeryTest.php`). For a new
+  token use `encryptSignedToken($obj, '<purpose>')`/`decryptSignedToken()` (HMAC over purpose + JSON; AI callback, dynamic
+  LiveLink and RTMP `e` tokens; GHSA-6c35-grpg-vr4m, `tests/Security/SignedTokenTest.php`). `getToken()` carries
   `saltVerifier`, an HMAC of its `$salt` argument (`getTokenSaltVerifier()`/`isTokenSaltValid()`; the raw-salt field of older
   tokens is still accepted), and a plain `getToken()` proves nothing about purpose: every public page renders one
   (`globalToken`). Never put `$global['salt']`/`saltV2` or another secret in an `encryptString()` payload that leaves the server,

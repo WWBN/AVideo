@@ -5062,10 +5062,10 @@ Click <a href=\"{link}\">here</a> to join our live.";
             $obj = new stdClass();
             $obj->users_id = $users_id;
             $obj->key = $key;
-            $encrypt = encryptString($obj);
+            $encrypt = encryptSignedToken($obj, 'live-publish');
 
             $url = Live::getServer();
-            $url = addQueryStringParameter($url, 'e', base64_encode($encrypt));
+            $url = addQueryStringParameter($url, 'e', $encrypt);
         } else {
             $str = "{$key}";
             $encrypt = encryptString($str);
@@ -5076,6 +5076,20 @@ Click <a href=\"{link}\">here</a> to join our live.";
         $url = addQueryStringParameter($url, 'webSiteRootURL', base64_encode($global['webSiteRootURL']));
         $url = str_replace('%3D', '', $url);
         return $url;
+    }
+
+    /** Some RTMP clients append the stream name to "e" instead of posting it separately. */
+    public static function splitPublishToken($value)
+    {
+        $parts = is_string($value) ? explode('/', $value, 3) : [];
+        return [$parts[0] ?? '', $parts[1] ?? ''];
+    }
+
+    /** Account that the "e" token of getServerURL() lets publish, or 0. */
+    public static function getUsersIdFromPublishToken($token)
+    {
+        $obj = decryptSignedToken($token, 'live-publish');
+        return empty($obj->users_id) ? 0 : intval($obj->users_id);
     }
 
     /**

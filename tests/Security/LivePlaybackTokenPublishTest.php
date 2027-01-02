@@ -25,10 +25,10 @@ class LivePlaybackTokenPublishTest extends TestCase
             mkdir(self::$root . $dir, 0777, true);
         }
         $live = 'plugin/Live/Live.php';
-        $functions = extractProductionMethods('objects/functions.php', ['encrypt_decrypt', 'encryptString', 'decryptString', 'object_to_array', 'getLivePlaylistId'])
-            . extractProductionMethods('objects/functionsPHP.php', ['_json_decode']);
+        $functions = extractProductionMethods('objects/functions.php', ['encrypt_decrypt', 'encryptString', 'decryptString', 'getSignedTokenSignature', 'encryptSignedToken', 'decryptSignedToken', 'object_to_array', 'getLivePlaylistId'])
+            . extractProductionMethods('objects/functionsPHP.php', ['_json_decode', '_json_encode', '_utf8_encode_recursive', 'is_utf8']);
         $liveMethods = extractProductionMethods($live, ['getLiveParametersFromKey', 'cleanUpKey', 'isAdaptiveTransmition', 'isPlayListTransmition',
-            'isSubTransmition', 'getLiveKeyFromRequest', 'getServerURL', 'getPlaybackToken', 'getKeyFromPlaybackPayload']);
+            'isSubTransmition', 'getLiveKeyFromRequest', 'getServerURL', 'splitPublishToken', 'getUsersIdFromPublishToken', 'getPlaybackToken', 'getKeyFromPlaybackPayload']);
         // __construct belongs to LiveStreamObject only
         $streamMethods = extractProductionMethods($live, ['__construct', 'getKeyWithIndex', 'getM3U8']);
         $files = [
@@ -42,6 +42,8 @@ class LivePlaybackTokenPublishTest extends TestCase
             'plugin/Live/Objects/StreamAuthCache.php' => '<?php',
             'plugin/Live/on_publish.php' => preg_replace('/^<\?php/', "<?php\nnamespace Fixture;\nuse stdClass;\n",
                 file_get_contents(dirname(__DIR__, 2) . '/plugin/Live/on_publish.php'), 1),
+            'plugin/Live/on_publish_done.php' => preg_replace('/^<\?php/', "<?php\nnamespace Fixture;\nuse stdClass;\n",
+                file_get_contents(dirname(__DIR__, 2) . '/plugin/Live/on_publish_done.php'), 1),
             'plugin/Live/urls.php' => <<<'PHP'
 <?php
 namespace Fixture;
@@ -71,7 +73,7 @@ PHP,
     {
         return <<<'PHP'
 $global = ['salt' => 'fixture', 'saltV2' => 'fixture-salt-v2', 'systemRootPath' => '/fixture/avideo/', 'webSiteRootURL' => 'https://site.test/'];
-if (basename($_SERVER['SCRIPT_NAME']) === 'on_publish.php') {
+if (in_array(basename($_SERVER['SCRIPT_NAME']), ['on_publish.php', 'on_publish_done.php'], true)) {
     $_POST = json_decode(base64_decode($argv[1]), true);
 }
 class AVideoLog { public static $DEBUG = 0, $WARNING = 1, $ERROR = 2, $SECURITY = 3; }
@@ -89,11 +91,16 @@ class LiveStub
     public static function getPlayerServer() { return 'https://live.test/live'; }
     public static function getBroadcastTitleHTML($key, $row) { return ''; }
     public static function getStatsCacheVersion($rotate) {}
+    public static function checkAllFromStats() {}
     public static function _on_publish($id, $isReconnection) { echo 'PUBLISHED ' . LiveTransmitionHistory::$savedKey; }
 }
 class LiveRestreamWatchdog { public static function maskSecret($value) { return ''; } }
 class Live_servers { public static function getServerIdFromRTMPHost($url) { return 0; } }
-class StreamAuthCache { public static function get($key, $ip) { return false; } }
+class StreamAuthCache
+{
+    public static function get($key, $ip) { return $ip === '203.0.113.8' && $key === '65f0c1d2e3a4b' ? ['users_id' => 5] : false; }
+    public static function delete($key, $ip = null) {}
+}
 class LiveTransmition
 {
     public static function getFromKey($key) { return self::keyExists($key); }
@@ -108,7 +115,13 @@ class LiveTransmitionHistory
 {
     public static $reconnectionTimeoutInMinutes = 10;
     public static $savedKey;
-    public static function getLatestFromKeyAndServer($key, $live_servers_id) { return false; }
+    public static function getLatestFromKeyAndServer($key, $live_servers_id)
+    {
+        if (basename($_SERVER['SCRIPT_NAME']) === 'on_publish_done.php') {
+            echo json_encode([$key, !empty($_GET['p'])]);
+        }
+        return false;
+    }
     public function setKey($key) { self::$savedKey = $key; }
     public function save() { return 30; }
     public function __call($name, $arguments) {}
@@ -179,7 +192,48 @@ PHP;
         foreach (['s', 'e'] as $parameter) {
             $this->assertSame("200 PUBLISHED {$name}", $this->publish($parameter, $tokens[$parameter], $name), $parameter);
         }
-        $this->assertSame("200 PUBLISHED {$name}", $this->publish('s', "{$tokens['s']}/{$name}", ''));
+        foreach (['s', 'e'] as $parameter) {
+            $this->assertSame("200 PUBLISHED {$name}", $this->publish($parameter, "{$tokens[$parameter]}/{$name}", ''), $parameter);
+        }
+        $this->assertSame("200 PUBLISHED {$name}", $this->publish('p', 'fixture-password-hash', $name));
+    }
+
+    /** encryptString() has no integrity check, so a value that only decrypts to a users_id is not a publish token. */
+    public function testAnUnsignedUserIdNeverPublishes()
+    {
+        $token = $this->tokens('', json_encode(['users_id' => 5, 'key' => self::KEY]))['payload'];
+        foreach ([$token, base64_encode($token)] as $value) {
+            $this->assertSame('401 ', $this->publish('e', $value, self::KEY));
+            $this->assertSame('401 ', $this->publish('e', $value . '/' . self::KEY, ''));
+        }
+    }
+
+    public function testNonStringPublishTokenGetsTheNormalDenial()
+    {
+        $this->assertSame('401 ', $this->publish('e', ['invalid'], self::KEY));
+    }
+
+    public function testPublishDoneRecognizesTheSameLongAddressAsPublish()
+    {
+        $token = $this->tokens()['e'];
+        $name = self::KEY . '-2';
+        foreach ([[$token, $name, $name, true], ["{$token}/{$name}", '', $name, true],
+            ["{$token}/other", $name, $name, true], ['invalid', $name, $name, false],
+            ['invalid/other', '', '', false], [['invalid'], $name, $name, false]] as [$value, $posted, $expected, $accepted]) {
+            $output = $this->runScript('on_publish_done.php', ['name' => $posted,
+                'tcurl' => 'rtmp://live.test/live?' . http_build_query(['e' => $value])]);
+            $this->assertSame([$expected, $accepted], json_decode($output, true));
+        }
+    }
+
+    public function testPreAuthorizationStillUsesThePublishedName()
+    {
+        $name = self::KEY . '-2';
+        foreach (['', '?e=invalid'] as $query) {
+            $this->assertSame("200 PUBLISHED {$name}", $this->runScript('on_publish.php', [
+                'name' => $name, 'app' => 'live', 'addr' => '203.0.113.8', 'tcurl' => 'rtmp://live.test/live' . $query,
+            ]));
+        }
     }
 
     /** The pages encode the name (LiveStreamNameOutputEncodingTest), so names in use must not be refused or changed here. */

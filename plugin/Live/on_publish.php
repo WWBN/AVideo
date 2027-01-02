@@ -33,24 +33,16 @@ if (!empty($parts["query"])) {
 
 if (empty($_GET['p'])) {
     if (!empty($_GET['e'])) {
-        if (strpos($_GET['e'], '/') !== false) {
-            $parts = explode("/", $_GET['e']);
-            if (!empty($parts[1])) {
-                if (empty($_POST['name'])) {
-                    $_POST['name'] = $parts[1];
-                }
-            }
-            $_GET['e'] = $parts[0];
+        [$_GET['e'], $publishName] = Live::splitPublishToken($_GET['e']);
+        if (empty($_POST['name']) && !empty($publishName)) {
+            $_POST['name'] = $publishName;
         }
-        $objE = _json_decode(decryptString($_GET['e']));
-        if (empty($objE)) {
-            $objE = _json_decode(decryptString(base64_decode($_GET['e'])));
-        }
+        $publish_users_id = Live::getUsersIdFromPublishToken($_GET['e']);
 
-        if (!empty($objE->users_id)) {
-            $user = new User($objE->users_id);
+        if (!empty($publish_users_id)) {
+            $user = new User($publish_users_id);
             $_GET['p'] = $user->getPassword();
-            _error_log("Live publish: encrypted token accepted users_id=" . intval($objE->users_id), AVideoLog::$DEBUG, true);
+            _error_log("Live publish: encrypted token accepted users_id=" . $publish_users_id, AVideoLog::$DEBUG, true);
         } else {
             _error_log("Live publish: invalid encrypted token", AVideoLog::$WARNING, true);
         }
