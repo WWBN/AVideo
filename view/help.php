@@ -5,20 +5,77 @@ if (!isset($global['systemRootPath'])) {
 }
 
 $_page = new Page(array('Help'));
+$helpSearchLabel = htmlspecialchars(__('Search the help'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$helpContentsLabel = htmlspecialchars(__('Contents'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 ?>
+<style>
+    #helpPage { --help-offset: calc(var(--navbar-height, 50px) + 12px); }
+    #helpPage [hidden] { display: none !important; }
+    #helpSearch, #helpTocToggle { width: 100%; min-height: 44px; }
+    #helpTocToggle { white-space: normal; }
+    #helpLayout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    #helpManual, #helpToc { min-width: 0; }
+    #helpManual h2, #helpManual h3 { scroll-margin-top: var(--help-offset); }
+    #helpManual code { white-space: normal; overflow-wrap: anywhere; }
+    #helpManual img { max-width: 100%; height: auto; }
+    #helpToc ul { list-style: none; margin: 0; padding: 0; }
+    #helpToc ul ul { padding-inline-start: 1em; }
+    #helpTocList > li > a { font-weight: 600; }
+    #helpToc a {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 6px 10px;
+        overflow-wrap: anywhere;
+        border-radius: var(--avideo-button-radius);
+    }
+    #helpToc a:hover, #helpToc a:focus-visible { text-decoration: underline; }
+    #helpPage :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+    #helpTocList { display: none; }
+    #helpTocToggle[aria-expanded="true"] + #helpTocList { display: block; }
+    #helpTocToggle[aria-expanded="true"] .caret { transform: rotate(180deg); }
+    @media (min-width: 992px) {
+        #helpPage { max-width: 78em; }
+        #helpLayout { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 24px; }
+        #helpToc {
+            position: sticky;
+            align-self: start;
+            top: var(--help-offset);
+            max-height: calc(100vh - var(--help-offset));
+            overflow: auto;
+        }
+        #helpTocToggle { display: none; }
+        #helpTocList { display: block; }
+    }
+</style>
 <div class="container-fluid">
-    <div class="panel panel-default content-reading">
+    <div class="panel panel-default content-reading" id="helpPage">
         <div class="panel-heading content-page-header">
             <h1 class="content-heading"><i class="fas fa-book-open text-primary" aria-hidden="true"></i> <span><?php echo __("User-manual of");
                 echo " ";
                 echo $config->getWebSiteTitle(); ?></span></h1>
         </div>
         <div class="panel-body">
-            <?php echo AVideoPlugin::getHelpToc(); ?>
-            <ul>
-                <li><a href="#Videoshelp"><?php echo __('Videos'); ?></a></li>
-            </ul>
-            <p><?php echo __('Here you can find help, how this platform works.'); ?></p>
+            <div class="form-group">
+                <label class="sr-only" for="helpSearch"><?php echo $helpSearchLabel; ?></label>
+                <input type="search" id="helpSearch" class="form-control" autocomplete="off" placeholder="<?php echo $helpSearchLabel; ?>">
+            </div>
+            <div role="status" aria-live="polite">
+                <p id="helpNoResults" hidden><?php echo htmlspecialchars(__('No results found'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p>
+            </div>
+            <div id="helpLayout">
+                <nav id="helpToc" aria-label="<?php echo $helpContentsLabel; ?>">
+                    <button type="button" id="helpTocToggle" class="btn btn-default" aria-expanded="false" aria-controls="helpTocList"><?php echo $helpContentsLabel; ?> <span class="caret" aria-hidden="true"></span></button>
+                    <ul id="helpTocList"></ul>
+                </nav>
+                <div id="helpManual">
+            <div id="helpIntro">
+                <?php echo AVideoPlugin::getHelpToc(); ?>
+                <noscript><ul>
+                    <li><a href="#Videoshelp"><?php echo __('Videos'); ?></a></li>
+                </ul></noscript>
+                <p><?php echo __('Here you can find help, how this platform works.'); ?></p>
+            </div>
             <?php if (User::isAdmin()) { ?>
                 <h2><?php echo __('Admin\'s manual'); ?></h2>
                 <p><?php echo __('Only you can see this, because you are an admin.'); ?></p>
@@ -72,7 +129,7 @@ $_page = new Page(array('Help'));
                 }
                 $serverInfoText = implode("\n", $serverInfoLines);
                 ?>
-                <div class="panel panel-default">
+                <div class="panel panel-default" data-help-section>
                     <div class="panel-heading">
                         <h3 class="panel-title"><?php echo $serverInfoTitle; ?></h3>
                     </div>
@@ -178,11 +235,156 @@ $_page = new Page(array('Help'));
             <?php
             echo AVideoPlugin::getHelp();
             ?>
-
-
+                </div>
+            </div>
         </div>
     </div>
 </div><!--/.container-->
+
+<script>
+$(function () {
+    const manual = document.getElementById('helpManual');
+    const search = document.getElementById('helpSearch');
+    const list = document.getElementById('helpTocList');
+    const toggle = document.getElementById('helpTocToggle');
+    const empty = document.getElementById('helpNoResults');
+    const intro = document.getElementById('helpIntro');
+    const sections = [];
+    let parent = null;
+    let current = null;
+
+    function headingId(heading, title) {
+        if (heading.id) {
+            return heading.id;
+        }
+        const slug = (title.toLowerCase().match(/[\p{L}\p{N}]+/gu) || ['help-section']).join('-');
+        let id = slug;
+        let suffix = 2;
+        while (document.getElementById(id)) {
+            id = slug + '-' + suffix++;
+        }
+        heading.id = id;
+        return id;
+    }
+
+    function jump(heading) {
+        toggle.setAttribute('aria-expanded', 'false');
+        heading.tabIndex = -1;
+        heading.focus({preventScroll: true});
+        heading.scrollIntoView({block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+    }
+
+    function addSection(heading) {
+        const title = heading.textContent.trim();
+        const id = headingId(heading, title);
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        const hash = '#' + encodeURIComponent(id);
+        link.setAttribute('href', hash);
+        link.textContent = title || id;
+        link.addEventListener('click', function (event) {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+                return;
+            }
+            event.preventDefault();
+            if (location.hash !== hash) {
+                history.pushState(history.state, '', location.pathname + location.search + hash);
+            }
+            jump(heading);
+        });
+        item.appendChild(link);
+        current = {heading, item, nodes: [], text: title.toLowerCase(), children: []};
+        sections.push(current);
+        if (heading.tagName === 'H2') {
+            parent = current;
+            list.appendChild(item);
+        } else if (parent) {
+            if (!parent.sublist) {
+                parent.sublist = document.createElement('ul');
+                parent.item.appendChild(parent.sublist);
+            }
+            parent.sublist.appendChild(item);
+            parent.children.push(current);
+        } else {
+            list.appendChild(item);
+        }
+    }
+
+    // Descend into plugin wrappers without replacing their links or controls.
+    function indexContent(container) {
+        for (const node of container.children) {
+            if (node === intro || node.hidden || node.matches('script, style, template, noscript')) {
+                continue;
+            }
+            if (node.matches('h2, h3')) {
+                addSection(node);
+                continue;
+            }
+            const heading = node.querySelector('h2, h3');
+            if (heading && node.hasAttribute('data-help-section')) {
+                addSection(heading);
+            } else if (heading) {
+                indexContent(node);
+                continue;
+            }
+            if (current) {
+                current.nodes.push(node);
+                current.text += ' ' + node.textContent.toLowerCase();
+            }
+        }
+    }
+
+    function filterSections() {
+        const query = search.value.trim().toLowerCase();
+        const words = query ? query.split(/\s+/) : [];
+        let found = false;
+        intro.hidden = !!query;
+        // Visit children first so a matching subsection keeps its parent heading.
+        for (let i = sections.length - 1; i >= 0; i--) {
+            const section = sections[i];
+            const matches = words.every(word => section.text.includes(word));
+            section.visible = matches || section.children.some(child => child.visible);
+            section.heading.hidden = !section.visible;
+            section.item.hidden = !section.visible;
+            section.nodes.forEach(node => { node.hidden = !matches; });
+            found = found || section.visible;
+        }
+        empty.hidden = !query || found;
+        toggle.hidden = !found;
+    }
+
+    indexContent(manual);
+    toggle.addEventListener('click', function () {
+        toggle.setAttribute('aria-expanded', toggle.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+    });
+    search.addEventListener('input', filterSections);
+    search.addEventListener('keydown', function (event) {
+        if (event.isComposing) {
+            return;
+        }
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            search.value = '';
+            filterSections();
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+        }
+    });
+    filterSections();
+    if (location.hash) {
+        let id = location.hash.slice(1);
+        try {
+            id = decodeURIComponent(id);
+        } catch (error) {
+            // A literal percent sign can be part of an existing heading id.
+        }
+        const target = sections.find(section => section.heading.id === id);
+        if (target) {
+            jump(target.heading);
+        }
+    }
+});
+</script>
 
 <?php if (User::isAdmin()) { ?>
 <script>
